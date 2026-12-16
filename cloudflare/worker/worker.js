@@ -29,7 +29,10 @@ function fromBase64(value) { return Uint8Array.from(atob(value), (c) => c.charCo
 async function sha256(value) { return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))); }
 async function constantTimeEqual(left, right) {
   const [a, b] = await Promise.all([sha256(String(left || "")), sha256(String(right || ""))]);
-  return crypto.subtle.timingSafeEqual(fromHex(a), fromHex(b));
+  const aa = fromHex(a), bb = fromHex(b);
+  let difference = 0;
+  for (let i = 0; i < aa.length; i++) difference |= aa[i] ^ bb[i];
+  return difference === 0;
 }
 async function passwordHash(password, salt, iterations = PBKDF2_ITERATIONS) {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -366,5 +369,4 @@ async function compat(request, env, user, body) {
   if (method === "listarUnidades") return success({ success:true, data:await getUnits(env) });
 
   if (method === "buscarTodosRegistros") {
-    const records = await fetchRecords(env,user,front);
-    if (front === "units") return success(JSON.stringify({ success:true,  --- TRUNCATED --- 39,214 chars
+    const records = await fetchRec --- TRUNCATED --- 39,308 chars
