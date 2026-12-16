@@ -17,7 +17,8 @@
 - `super_admin`: administração global, criação de administradores e supervisores.
 - `admin`: administração geral de usuários e registros.
 - `director`, `supervisor`, `sme`, `cme`: acesso ao Controle Geral limitado às unidades associadas em `user_unit_access`.
-- `unit`: acesso operacional restrito à unidade associada à conta.
+- `unit`: acesso operacional normal restrito à unidade associada à conta.
+- `operator`: acesso operacional individual de tipo Master, restrito à unidade associada; substitui a senha Master compartilhada por uma credencial própria por unidade.
 
 O formulário de login das unidades identifica a conta por unidade e senha, seguindo o desenho original. Por isso, há uma conta operacional ativa por unidade. Perfis de supervisão podem ser associados a várias unidades.
 
