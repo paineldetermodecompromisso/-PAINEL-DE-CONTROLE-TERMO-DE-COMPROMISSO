@@ -19,8 +19,9 @@ Migração do ecossistema institucional de controle de termos de compromisso das
 - Banco D1 criado e com as 28 unidades iniciais.
 - Worker publicado com binding D1 e rotina programada de recálculo por minuto.
 - Telas Admin e Unidades adicionadas, com autenticação e camada de compatibilidade.
+- Perfis `unit` e `operator` previstos por unidade; `operator` substitui a antiga senha Master compartilhada.
 - Nenhum usuário, termo ou dado pessoal importado.
-- Projeto Vercel criado, ainda sem implantação e sem conexão GitHub confirmada.
+- Projeto Vercel criado, ainda sem implantação e sem conexão GitHub confirmada. A proteção SSO padrão também precisa ser revisada ou associada a um domínio institucional autorizado antes de liberar acesso externo.
 
 ## Segurança
 Não reutilizar as senhas compartilhadas nem credenciais antigas do Google Apps Script. O primeiro superadministrador é criado uma única vez em `/setup/`, após configurar o segredo `BOOTSTRAP_TOKEN`. Usuários novos devem alterar a senha provisória no primeiro acesso. Dados sensíveis de cadastro são criptografados com AES-GCM e isolados por unidade.
