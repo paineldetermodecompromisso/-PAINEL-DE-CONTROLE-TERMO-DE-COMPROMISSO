@@ -1,0 +1,26 @@
+(function () {
+  const style=document.createElement("style");
+  style.textContent="#adminAuthOverlay{position:fixed;inset:0;z-index:20000;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(135deg,#1c4774 0%,#597ba6 55%,#1b3e66 100%);font-family:Inter,'Segoe UI',sans-serif}#adminAuthCard{width:min(440px,94vw);background:#fff;border-radius:18px;padding:34px;box-shadow:0 22px 60px rgba(0,0,0,.28);text-align:center}#adminAuthCard h1{font-size:22px;color:#183657;margin:0 0 8px;font-weight:800}#adminAuthCard p{color:#667085;font-size:13px;line-height:1.5;margin:0 0 24px}#adminAuthCard label{display:block;text-align:left;font-size:11px;font-weight:700;color:#344054;margin:14px 0 6px;text-transform:uppercase}#adminAuthCard input{width:100%;height:44px;border:1px solid #d0d5dd;border-radius:9px;padding:0 12px;font-size:14px;box-sizing:border-box}#adminAuthSubmit{width:100%;height:46px;margin-top:22px;border:0;border-radius:9px;background:linear-gradient(135deg,#1f6fd0 0%,#0b3a6e 100%);color:#fff;font-weight:800;font-size:14px;cursor:pointer}#adminAuthError{display:none;margin-top:14px;padding:10px;border-radius:8px;background:#fff0f0;color:#b42318;font-size:12px}#adminAuthFoot{margin-top:20px!important;margin-bottom:0!important;font-size:10px!important}#adminAuthLogout{position:fixed;z-index:20001;right:18px;top:12px;padding:9px 14px;border:1px solid rgba(255,255,255,.5);border-radius:8px;background:#163b63;color:#fff;font-weight:700;cursor:pointer;display:none}";
+  document.head.appendChild(style);
+  const overlay=document.createElement("div");overlay.id="adminAuthOverlay";
+  overlay.innerHTML='<form id="adminAuthCard" autocomplete="on"><div style="font-size:34px;margin-bottom:12px">🔐</div><h1>CONTROLE GERAL — ADMIN</h1><p>Acesso restrito a diretores e responsáveis autorizados pela supervisão e monitoramento eletrônico.</p><label for="adminAuthUser">Usuário</label><input id="adminAuthUser" name="username" autocomplete="username" required><label for="adminAuthPassword">Senha</label><input id="adminAuthPassword" name="password" type="password" autocomplete="current-password" required><button id="adminAuthSubmit" type="submit">ACESSAR PAINEL</button><div id="adminAuthError" role="alert"></div><p id="adminAuthFoot">SEAP · MARANHÃO · SESSÃO SEGURA</p></form>';
+  document.body.appendChild(overlay);
+  const usersLink=document.createElement("button");usersLink.type="button";usersLink.textContent="USUÁRIOS";usersLink.style.cssText="position:fixed;z-index:20001;right:92px;top:12px;padding:9px 14px;border:1px solid rgba(255,255,255,.5);border-radius:8px;background:#1f6fd0;color:#fff;font-weight:700;cursor:pointer;display:none";document.body.appendChild(usersLink);
+  const logout=document.createElement("button");logout.id="adminAuthLogout";logout.textContent="SAIR";logout.type="button";document.body.appendChild(logout);
+  let readyCallback=null,loginStarted=false;
+  function setError(message){const el=document.getElementById("adminAuthError");el.textContent=message;el.style.display="block";}
+  function showOverlay(){overlay.style.display="flex";logout.style.display="none";usersLink.style.display="none";document.getElementById("adminAuthUser").focus();}
+  function authenticated(user){
+    const finish=()=>{overlay.style.display="none";logout.style.display="block";usersLink.style.display=user&&["super_admin","admin"].includes(user.role)?"block":"none";if(typeof readyCallback==="function")readyCallback(user);};
+    if(user&&user.mustChangePassword&&window.APP_PASSWORD)window.APP_PASSWORD.requireChange(user,finish);else finish();
+  }
+  window.APP_AUTH={guard(callback){readyCallback=callback;google.script.run.withSuccessHandler(result=>{if(result&&result.success&&result.user&&["super_admin","admin","director","supervisor","sme","cme"].includes(result.user.role))authenticated(result.user);else showOverlay();}).withFailureHandler(showOverlay).authMe();}};
+  document.getElementById("adminAuthCard").addEventListener("submit",event=>{
+    event.preventDefault();if(loginStarted)return;loginStarted=true;
+    const button=document.getElementById("adminAuthSubmit");button.disabled=true;button.textContent="VERIFICANDO...";document.getElementById("adminAuthError").style.display="none";
+    const username=document.getElementById("adminAuthUser").value.trim(),password=document.getElementById("adminAuthPassword").value;
+    google.script.run.withSuccessHandler(result=>{loginStarted=false;button.disabled=false;button.textContent="ACESSAR PAINEL";if(result&&result.success){document.getElementById("adminAuthPassword").value="";authenticated(result.user);}else setError(result&&result.error?result.error:"Não foi possível autenticar.");}).withFailureHandler(error=>{loginStarted=false;button.disabled=false;button.textContent="ACESSAR PAINEL";setError(error&&error.message?error.message:"Falha de comunicação.");}).loginAdmin(username,password);
+  });
+  usersLink.addEventListener("click",()=>{window.location.href="/admin/usuarios/";});
+  logout.addEventListener("click",()=>{google.script.run.withSuccessHandler(()=>window.location.reload()).logoutSession();});
+})();
