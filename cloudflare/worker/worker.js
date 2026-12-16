@@ -366,4 +366,209 @@ async function compat(request, env, user, body) {
     return success({success:true,message:"Senha alterada com sucesso."});
   }
   if (method === "authMe") {
-    return success({ success:true, user:{ id --- TRUNCATED --- 39,921 chars
+    return success({ success:true, user:{ id:user.id, username:user.username, displayName:user.display_name, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password } });
+  }
+  if (method === "logoutSession") return await logout(request,env);
+  if (method === "loginAdmin") return json({ success:false, error:"Use a tela de autenticação administrativa para iniciar sessão." }, 400);
+  if (method === "listarUnidades") return success({ success:true, data:await getUnits(env) });
+
+  if (method === "buscarTodosRegistros") {
+    const records = await fetchRecords(env,user,front);
+    if (front === "units") return success(JSON.stringify({ success:true, data:records }));
+    const units = [...new Set(records.map(r=>r.colI_local).filter(Boolean))];
+    const situations = [...new Set(records.map(r=>r.colG_status).filter(Boolean))];
+    return success({ success:true, data:records, filtros:{ unidades:units, situacoes:situations }, estatisticas:calculateStats(records), estatisticasExtras:calculateStats(records) });
+  }
+  if (method === "buscarRegistroPorID") {
+    const id = String(args[0] ?? "");
+    const recs = await fetchRecords(env,user,"units");
+    const record = recs.find(r=>String(r.colA_id)===id);
+    return success(JSON.stringify(record ? { success:true, registro:record } : { success:false, error:"ID não encontrado" }));
+  }
+  if (method === "obterEstatisticas") {
+    const records = await fetchRecords(env,user,front);
+    const stats = calculateStats(records);
+    return success({ success:true, stats });
+  }
+  if (method === "validarSenhaAdmin") {
+    const senha = String(args[0] || "");
+    return (await verifyCurrentPassword(env,user.id,senha)) ? success({success:true}) : fail("Senha incorreta.",401);
+  }
+  if (method === "validarLogin") {
+    // The legacy page calls this method; login itself is handled before the authenticated bridge.
+    return fail("A sessão de login não foi iniciada.",401);
+  }
+  if (method === "validarUnidadeParaMaster") return fail("O acesso Master por senha compartilhada foi desativado. Use uma conta individual.",403);
+
+  if (method === "inserirRegistro") {
+    const d = args[0] || {};
+    const unitCode = await unitCodeFromName(env,d.local || await unitNameFromCode(env,unit));
+    if (!unitCode || !(await canAccessUnit(env,user,unitCode))) return fail("Acesso negado para esta unidade.",403);
+    const matricula = String(d.id || "").trim();
+    const personName = String(d.nome || "").trim();
+    const situation = String(d.situacao || "").trim();
+    const initial = parseDate(d.dataInicial) || localDateString();
+    if (!matricula || !personName || !situation) return fail("Preencha matrícula, nome e situação.");
+    const dupe = await env.DB.prepare("SELECT row_id FROM terms WHERE unit_code=? AND matricula=? AND active=1 LIMIT 1").bind(unitCode,matricula).first();
+    if (dupe) return fail("Matrícula já cadastrada nesta unidade. Use a edição do registro existente.");
+    const finalDate = returnDateFor(situation,initial);
+    const uuid = crypto.randomUUID();
+    const status = computeStatus(d.finalizado || "PENDENTE",finalDate);
+    const result = await env.DB.prepare(`INSERT INTO terms(record_uuid,matricula,person_name,situation,initial_date,initial_time,final_date,status,finalization_status,unit_code,server_name,observations,first_term_date,term_type,monitored_type,transfer_history,office_issued,created_by,updated_by)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid,matricula,personName,situation,initial,localTimeString(),finalDate,status,d.finalizado || "PENDENTE",unitCode,d.servidor || "",d.observacoes || "",parseDate(d.dataPrimeiroTermo),d.tipoTermo || "",d.tipoMonitorado || "",d.historicoTransferencia || "",d.oficioEmitido || "",user.id,user.id).run();
+    await audit(env,user,"CREATE","term",uuid,unitCode,{matricula});
+    return success({success:true,message:`Registro ${matricula} inserido com sucesso!`,row:result.meta?.last_row_id});
+  }
+  if (method === "editarRegistro") {
+    const d=args[0] || {};
+    const rowId=Number(d.rowNumber);
+    if (!Number.isInteger(rowId) || rowId <= 0) return fail("Registro inválido.");
+    const current = await env.DB.prepare("SELECT * FROM terms WHERE row_id=? AND active=1").bind(rowId).first();
+    if (!current || !(await canAccessUnit(env,user,current.unit_code))) return fail("Registro não encontrado ou sem permissão.",403);
+    const initial = parseDate(d.dataInicial) || current.initial_date;
+    const situation = d.situacao ?? current.situation;
+    const finalization = d.finalizado ?? current.finalization_status;
+    const finalDate = returnDateFor(situation,initial) || current.final_date;
+    const status=computeStatus(finalization,finalDate);
+    await env.DB.prepare(`UPDATE terms SET person_name=?,situation=?,initial_date=?,final_date=?,status=?,finalization_status=?,server_name=?,observations=?,first_term_date=?,term_type=?,monitored_type=?,office_issued=?,updated_by=?,updated_at=?,version=version+1,archived_for_unit=CASE WHEN ?='FINALIZADO' THEN 1 ELSE archived_for_unit END WHERE row_id=?`)
+      .bind(d.nome ?? current.person_name,situation,initial,finalDate,status,finalization,d.servidor ?? current.server_name,d.observacoes ?? current.observations,parseDate(d.dataPrimeiroTermo) || current.first_term_date,d.tipoTermo ?? current.term_type,d.tipoMonitorado ?? current.monitored_type,d.oficioEmitido ?? current.office_issued,user.id,nowIso(),finalization,rowId).run();
+    await audit(env,user,"UPDATE","term",current.record_uuid,current.unit_code,{fields:Object.keys(d).filter(k=>k!=="rowNumber")});
+    if (finalization === "FINALIZADO") await env.DB.prepare("DELETE FROM cadastro_sensitive WHERE unit_code=? AND matricula=?").bind(current.unit_code,current.matricula).run();
+    return success({success:true,message:`Registro ${current.matricula} atualizado com sucesso!`});
+  }
+  if (method === "excluirRegistro" || method === "limparRegistro") {
+    const rowId=Number(args[0]);
+    const current=await env.DB.prepare("SELECT * FROM terms WHERE row_id=? AND active=1").bind(rowId).first();
+    if (!current || !(await canAccessUnit(env,user,current.unit_code))) return fail("Registro não encontrado ou sem permissão.",403);
+    if (method === "excluirRegistro" && front === "admin") {
+      if (!args[1] || !await verifyCurrentPassword(env,user.id,String(args[1]))) return fail("Confirme sua senha atual para excluir este registro.",401);
+      if (!args[2] || String(args[2]).trim()!==String(current.matricula).trim()) return fail("Os dados mudaram. Atualize a tela e tente novamente.",409);
+    } else if (method === "excluirRegistro" && args[1]) {
+      if (!await verifyCurrentPassword(env,user.id,String(args[1]))) return fail("Senha incorreta.",401);
+    }
+    await env.DB.prepare("UPDATE terms SET active=0,deleted_at=?,deleted_by=?,updated_at=?,version=version+1 WHERE row_id=?").bind(nowIso(),user.id,nowIso(),rowId).run();
+    await env.DB.prepare("DELETE FROM cadastro_sensitive WHERE unit_code=? AND matricula=?").bind(current.unit_code,current.matricula).run();
+    await audit(env,user,method === "excluirRegistro" ? "DELETE" : "CLEAR","term",current.record_uuid,current.unit_code,{matricula:current.matricula});
+    return success({success:true,message:method === "excluirRegistro" ? `Registro ${current.matricula} excluído com sucesso!` : "Registro limpo com sucesso!"});
+  }
+  if (method === "transferirRegistro") {
+    const [id,originName,destName,server,history]=args;
+    const origin=await unitCodeFromName(env,originName), destination=await unitCodeFromName(env,destName);
+    if (!origin || !destination || !(await canAccessUnit(env,user,origin))) return fail("Acesso negado para a unidade de origem.",403);
+    if (origin===destination) return fail("A unidade de destino deve ser diferente da origem.");
+    if (!server) return fail("Informe o servidor responsável pela transferência.");
+    const record=await env.DB.prepare("SELECT * FROM terms WHERE matricula=? AND unit_code=? AND active=1 ORDER BY row_id DESC LIMIT 1").bind(String(id),origin).first();
+    if (!record) return fail("Registro não encontrado nesta unidade.");
+    const duplicateAtDestination = await env.DB.prepare("SELECT row_id FROM terms WHERE matricula=? AND unit_code=? AND active=1 AND row_id<>? LIMIT 1")
+      .bind(String(id),destination,record.row_id).first();
+    if (duplicateAtDestination) return fail("A matrícula já possui um registro ativo na unidade de destino.",409);
+    const historyText=history || `${originName} / ${destName}`;
+    await env.DB.batch([
+      env.DB.prepare("UPDATE terms SET unit_code=?,server_name=?,transfer_history=?,archived_for_unit=0,updated_by=?,updated_at=?,version=version+1 WHERE row_id=?").bind(destination,String(server).toUpperCase(),historyText,user.id,nowIso(),record.row_id),
+      env.DB.prepare("INSERT INTO term_transfers(id,record_uuid,from_unit_code,to_unit_code,transfer_server,history_text,transferred_by) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),record.record_uuid,origin,destination,String(server).toUpperCase(),historyText,user.id),
+      env.DB.prepare("UPDATE cadastro_sensitive SET unit_code=?,updated_at=? WHERE unit_code=? AND matricula=?").bind(destination,nowIso(),origin,record.matricula)
+    ]);
+    await audit(env,user,"TRANSFER","term",record.record_uuid,origin,{to:destination,matricula:String(id)});
+    return success({success:true,message:`Registro ${id} transferido com sucesso de ${originName} para ${destName} por ${server}!`});
+  }
+  if (method === "buscarBaseCadastro") {
+    const matricula=String(args[0] || "");
+    const linked=await findAccessibleTermForMatricula(env,user,matricula);
+    if (!linked) return fail("Sem autorização para consultar este cadastro.",403);
+    const row=await env.DB.prepare("SELECT * FROM cadastro_sensitive WHERE unit_code=? AND matricula=?").bind(linked.unit_code,matricula).first();
+    if (!row) return success(JSON.stringify({success:true,encontrado:false}));
+    const data=await sensitiveDecrypt(env,row);
+    return success(JSON.stringify({success:true,encontrado:true,dados:data}));
+  }
+  if (method === "salvarBaseCadastro") {
+    const data=args[0] || {};
+    const matricula=String(data.matricula || "");
+    if (!matricula) return fail("Matrícula não informada.");
+    const record=await findAccessibleTermForMatricula(env,user,matricula);
+    if (!record) return fail("Sem autorização para atualizar este cadastro.",403);
+    const encrypted=await sensitiveEncrypt(env,{cpf:data.cpf || "",rg:data.rg || "",tzpr:data.tzpr || "",nomeMae:data.nomeMae || "",nomePai:data.nomePai || ""});
+    await env.DB.prepare(`INSERT INTO cadastro_sensitive(unit_code,matricula,payload_ciphertext,payload_nonce,key_version,updated_by,updated_at)
+      VALUES(?,?,?,?,?,?,?) ON CONFLICT(unit_code,matricula) DO UPDATE SET payload_ciphertext=excluded.payload_ciphertext,payload_nonce=excluded.payload_nonce,key_version=excluded.key_version,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
+      .bind(record.unit_code,matricula,encrypted.payload_ciphertext,encrypted.payload_nonce,"v1",user.id,nowIso()).run();
+    await audit(env,user,"UPSERT","cadastro_sensitive",matricula,record.unit_code,{});
+    return success({success:true});
+  }
+  if (method === "removerDaBaseCadastro") {
+    const matricula=String(args[0] || "");
+    const record=await findAccessibleTermForMatricula(env,user,matricula);
+    if (record) await env.DB.prepare("DELETE FROM cadastro_sensitive WHERE unit_code=? AND matricula=?").bind(record.unit_code,matricula).run();
+    return success({success:true});
+  }
+  if (method === "forcarProcessoAutomatico" || method === "executarProcessamento") {
+    if (method === "executarProcessamento") {
+      if (!admin || !await verifyCurrentPassword(env,user.id,String(args[0] || ""))) return fail("Senha incorreta ou perfil não autorizado.",403);
+    } else if (!(manager || ["unit","operator"].includes(user.role))) return fail("Perfil não autorizado para processamento.",403);
+    await recalcAll(env,admin ? null : unit);
+    await env.DB.prepare(`UPDATE terms SET archived_for_unit=1 WHERE active=1 AND finalization_status='FINALIZADO' ${admin ? "" : "AND unit_code=?"}`).bind(...(admin ? [] : [unit])).run();
+    await audit(env,user,"PROCESS","terms",null,unit,{});
+    return success({success:true,message:"Processamento executado com sucesso!",mensagem:"Processamento executado com sucesso!"});
+  }
+  if (method === "limparCacheHTML") return success({success:true,message:"Não há cache legado de planilha para limpar na nova plataforma."});
+
+  return fail(`Operação não implementada no adaptador: ${method}`,404);
+}
+
+export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil((async () => {
+      await recalcAll(env);
+      await env.DB.prepare(`UPDATE terms SET archived_for_unit=1,updated_at=? WHERE active=1 AND finalization_status='FINALIZADO' AND archived_for_unit=0`).bind(nowIso()).run();
+    })());
+  },
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === "/health" && request.method === "GET") return json({ ok:true, service:"termo-compromisso-api", database:!!env.DB });
+    if (!(await proxyAuthorized(request,env))) return json({ success:false,error:"Proxy não autorizado." },403);
+    try {
+      if (url.pathname === "/api/auth/bootstrap" && request.method === "POST") {
+        const body=await readJson(request);
+        const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM users").first();
+        if ((count?.total || 0) > 0 || !env.BOOTSTRAP_TOKEN || !(await constantTimeEqual(body.token || "",env.BOOTSTRAP_TOKEN))) return json({success:false,error:"Configuração inicial não autorizada ou já concluída."},403);
+        const username=String(body.username || "").trim();
+        const displayName=String(body.displayName || "").trim();
+        const password=String(body.password || "");
+        if (!username || !displayName || password.length < 14) return json({success:false,error:"Informe usuário, nome e senha com pelo menos 14 caracteres."},400);
+        const salt=randomHex(16), digest=await passwordHash(password,salt,PBKDF2_ITERATIONS), id=crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO users(id,username,display_name,role,password_hash,password_salt,password_iterations,must_change_password,active) VALUES(?,?,?,'super_admin',?,?,?,0,1)")
+          .bind(id,username,displayName,digest,salt,PBKDF2_ITERATIONS).run();
+        const token=await createLoginSession(env,request,{id});
+        await audit(env,{id,role:"super_admin"},"BOOTSTRAP","user",id,null,{});
+        return json({success:true,message:"Administrador inicial criado."},200,{"set-cookie":sessionCookie(token)});
+      }
+      if (url.pathname === "/api/auth/login" && request.method === "POST") return await handleLogin(request,env,await readJson(request));
+      if (url.pathname === "/api/auth/logout" && request.method === "POST") return await logout(request,env);
+      if (url.pathname === "/api/auth/me" && request.method === "GET") {
+        const user=await getSession(request,env);
+        if (!user) return json({success:false,error:"Sessão expirada."},401);
+        return json({success:true,user:{id:user.id,username:user.username,displayName:user.display_name,role:user.role,unitCode:user.unit_code,unitName:await unitNameFromCode(env,user.unit_code),mustChangePassword:!!user.must_change_password}});
+      }
+      if (url.pathname.startsWith("/api/compat/") && request.method === "POST") {
+        const method=url.pathname.slice("/api/compat/".length);
+        const body=await readJson(request);
+        if (method === "validarLogin") {
+          const [unit,password]=body.args || [];
+          return await handleLogin(request,env,{front:"units",unit,password});
+        }
+        if (method === "loginAdmin") {
+          const [username,password]=body.args || [];
+          return await handleLogin(request,env,{front:"admin",username,password});
+        }
+        const user=await getSession(request,env);
+        if (!user) return json({success:false,error:"Sessão expirada. Faça login novamente."},401);
+        if (user.must_change_password && !["changePassword","authMe","logoutSession"].includes(method)) {
+          return json({success:false,error:"Atualize sua senha provisória para continuar."},428);
+        }
+        return await compat(request,env,user,{...body,method});
+      }
+      return json({success:false,error:"Rota não encontrada."},404);
+    } catch (error) {
+      console.error(JSON.stringify({message:"api request failed",path:url.pathname,error:error instanceof Error ? error.message : String(error)}));
+      return json({success:false,error:"Falha interna ao processar a solicitação."},500);
+    }
+  },
+};
