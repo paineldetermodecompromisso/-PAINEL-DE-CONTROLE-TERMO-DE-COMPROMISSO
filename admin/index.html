@@ -297,8 +297,7 @@
     .modal-unidades-scroll { overflow-y: auto; padding: 24px 30px 30px 30px; }
     .unidade-bloco-secao { margin-bottom: 28px; }
     .unidade-bloco-secao:last-child { margin-bottom: 0; }
-    .unidade-bloco-titulo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 2px solid var(--navy-2); padding-bottom: 8px; margin-bottom: 12px; cursor: pointer; user-select: none; }
-    .unidade-bloco-titulo-esq { display: flex; align-items: center; gap: 10px; }
+    .unidade-bloco-titulo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 2px solid var(--navy-2); padding-bottom: 8px; margin-bottom: 12px; cursor: pointer; user-select: none; }    .unidade-bloco-titulo-esq { display: flex; align-items: center; gap: 10px; }
     .bloco-toggle-icon { width: 22px; height: 22px; min-width: 22px; border-radius: 50%; background: var(--navy-2); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; line-height: 1; transition: background 0.2s ease; }
     .unidade-bloco-titulo:hover .bloco-toggle-icon { background: var(--navy-1); }
     .unidade-bloco-titulo h3 { font-size: 14px; color: var(--navy-1); text-transform: uppercase; font-weight: 800; margin: 0; }
@@ -460,7 +459,6 @@
   </style>
   <script>window.APP_CONFIG = { front: "admin" };</script>
   <script src="/shared/gs-bridge.js"></script>
-  
 </head>
 <body>
   <script src="/shared/password-change.js"></script>
@@ -601,8 +599,7 @@
   <!-- LISTA LATERAL DAS UNIDADES (CME / SME) -->
   <aside class="lista-lateral-unidades" id="listaLateralUnidades">
     <div class="lista-lateral-head">
-      <span class="lista-lateral-titulo" id="listaLateralTitulo">UNIDADES</span>
-      <span class="lista-lateral-total" id="listaLateralTotal">0</span>
+      <span class="lista-lateral-titulo" id="listaLateralTitulo">UNIDADES</span>      <span class="lista-lateral-total" id="listaLateralTotal">0</span>
     </div>
     <ul id="listaLateralItens"></ul>
   </aside>
@@ -908,8 +905,7 @@
       if (!sel) return;
       const su = document.getElementById('filtroUnidade');
       const ss_ = document.getElementById('filtroSituacao');
-      const st = document.getElementById('filtroTipoTermo');
-      const sm = document.getElementById('filtroTipoMonitorado');
+      const st = document.getElementById('filtroTipoTermo');      const sm = document.getElementById('filtroTipoMonitorado');
       if (su && sel.uf && [...su.options].some(o => o.value === sel.uf)) su.value = sel.uf;
       if (ss_ && sel.sf && [...ss_.options].some(o => o.value === sel.sf)) ss_.value = sel.sf;
       if (st && sel.tf && [...st.options].some(o => o.value === sel.tf)) st.value = sel.tf;
@@ -1008,7 +1004,8 @@
       let dados = dadosCompletos;
       if (filtroDuplicadosAtivo) { const dup = obterMatriculasDuplicadas(dadosCompletos); dados = dados.filter(i => dup.has((i.colA_id || '').toString().trim())); }
       if (filtroGrupoUnidadeAtivo === 'cme') dados = dados.filter(i => isUnidadeCME(i.colI_local));
-      else if (filtroGrupoUnidadeAtivo === 'sme') dados = dados.filter(i => i.colI_local && i.colI_local.toString().trim() && !isUnidadeCME(i.colI_local));      if (uf !== 'TODAS UNIDADES') dados = dados.filter(i => i.colI_local && i.colI_local.toString().toUpperCase() === uf.toUpperCase());
+      else if (filtroGrupoUnidadeAtivo === 'sme') dados = dados.filter(i => i.colI_local && i.colI_local.toString().trim() && !isUnidadeCME(i.colI_local));
+      if (uf !== 'TODAS UNIDADES') dados = dados.filter(i => i.colI_local && i.colI_local.toString().toUpperCase() === uf.toUpperCase());
       if (sf !== 'TODAS SITUAÇÕES') dados = dados.filter(i => normalizarTexto(i.colG_status || '') === normalizarTexto(sf));
       if (tf !== 'TODOS TIPOS') dados = dados.filter(i => i.colM_tipoTermo && i.colM_tipoTermo.toString().toUpperCase() === tf.toUpperCase());
       if (mf !== 'TODOS MONITORADOS') dados = dados.filter(i => i.colN_tipoMonitorado && i.colN_tipoMonitorado.toString().toUpperCase() === mf.toUpperCase());
@@ -1207,8 +1204,7 @@
     }
     function fecharModalMariaPenha() {
       if (timeoutListarTodos) clearTimeout(timeoutListarTodos);
-      if (timeoutHoverCalendario) clearTimeout(timeoutHoverCalendario);
-      document.getElementById('modalMariaPenha').classList.remove('active');
+      if (timeoutHoverCalendario) clearTimeout(timeoutHoverCalendario);      document.getElementById('modalMariaPenha').classList.remove('active');
     }
 
     function obterRegistrosMariaDaData(dia) {
@@ -1507,8 +1503,7 @@
       if (modalTimerInterval) clearInterval(modalTimerInterval);
       document.getElementById('modalInfoDados').innerHTML = `<p><span class="info-icon">🔢</span> <strong>Matrícula:</strong> ${id || 'N/I'}</p><p><span class="info-icon">👤</span> <strong>Nome:</strong> ${nome || 'N/I'}</p><p><span class="info-icon">📌</span> <strong>Situação:</strong> ${sit || 'N/I'}</p><p><span class="info-icon">📅</span> <strong>Data Saída:</strong> ${formatarDataExibicao(dataS) || 'N/I'}</p><p><span class="info-icon">🖥</span> <strong>Servidor:</strong> ${serv || 'N/I'}</p>`;
       const mpt = document.getElementById('modalPrimeiroTermo');
-      if (reg1) {
-        mpt.style.display = 'block';
+      if (reg1) {        mpt.style.display = 'block';
         document.getElementById('modalDataPrimeiroTermo').textContent = `📅 Data do 1º Termo: ${formatarDataExibicao(reg1)}`;
         const dias = calcularDiasDesdePrimeiroTermo(reg1);
         const md = document.getElementById('modalDiasPrimeiroTermo');
