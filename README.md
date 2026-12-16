@@ -2,35 +2,30 @@
 
 Migração do ecossistema institucional de controle de termos de compromisso das unidades prisionais do Estado do Maranhão.
 
-## Aplicações
+## Áreas do sistema
+- `/unidades/` — interface operacional das unidades prisionais.
+- `/admin/` — Controle Geral, acompanhamento e indicadores.
+- `/admin/usuarios/` — gestão de contas, perfis e escopo de acesso.
+- `/setup/` — criação única do primeiro superadministrador.
 
-- **/unidades/** — interface operacional das unidades prisionais.
-- **/admin/** — controle geral e supervisão.
-- **Cloudflare Worker** — API, autenticação, autorização e regras de negócio.
-- **Cloudflare D1** — banco relacional central.
-- **Vercel** — entrega das interfaces e proxy same-origin da API.
-- **GitHub** — versionamento e histórico de mudanças.
+## Arquitetura
+- HTML/CSS/JavaScript originais preservados, com adaptador compatível para as chamadas `google.script.run`.
+- Vercel para as interfaces estáticas e proxy same-origin das APIs.
+- Cloudflare Worker para autenticação, autorização e regras de negócio.
+- Cloudflare D1 para dados estruturados.
+- GitHub para versionamento e histórico.
+
+## Situação atual
+- Banco D1 criado e com as 28 unidades iniciais.
+- Worker publicado com binding D1 e rotina programada de recálculo por minuto.
+- Telas Admin e Unidades adicionadas, com autenticação e camada de compatibilidade.
+- Nenhum usuário, termo ou dado pessoal importado.
+- Projeto Vercel criado, ainda sem implantação e sem conexão GitHub confirmada.
 
 ## Segurança
+Não reutilizar as senhas compartilhadas nem credenciais antigas do Google Apps Script. O primeiro superadministrador é criado uma única vez em `/setup/`, após configurar o segredo `BOOTSTRAP_TOKEN`. Usuários novos devem alterar a senha provisória no primeiro acesso. Dados sensíveis de cadastro são criptografados com AES-GCM e isolados por unidade.
 
-Não são versionadas senhas antigas, tokens, credenciais de planilhas ou segredos. As credenciais legadas dos arquivos Google Apps Script não são reutilizadas. Usuários e senhas deverão ser provisionados no novo sistema, com hashes PBKDF2, sessões seguras e permissões por função/unidade.
+Antes da publicação e de qualquer importação de dados reais, a SEAP precisa validar a localização do banco, o tratamento de dados pessoais, a retenção, o backup e os controles de acesso. O D1 atual foi provisionado na região reportada como `ENAM` (América do Norte).
 
-Dados pessoais sensíveis da antiga BASE_CADASTRO serão armazenados com criptografia de aplicação. Não importar dados reais até validação institucional de residência, tratamento, retenção, acesso e backup.
-
-## Estado atual
-
-- Esquema inicial D1 criado.
-- 28 unidades cadastradas no catálogo inicial.
-- Nenhum usuário, termo ou dado pessoal importado.
-- Migração da interface e das funções de servidor em andamento.
-- Nenhuma publicação de produção autorizada por este repositório.
-
-## Estrutura
-
-- `admin/` — interface de controle geral.
-- `unidades/` — interface operacional.
-- `shared/` — adaptador de compatibilidade do cliente.
-- `api/` — proxy same-origin da API.
-- `cloudflare/worker/` — API Worker.
-- `database/migrations/` — migrações D1.
-- `docs/` — documentação técnica e testes.
+## Configuração
+Consulte [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) para variáveis de ambiente, segredos, bootstrap, perfis e testes obrigatórios.
