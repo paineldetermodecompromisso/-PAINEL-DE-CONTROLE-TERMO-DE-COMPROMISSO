@@ -206,7 +206,7 @@ async function handleLogin(request, env, body) {
     unitCode = await unitCodeFromName(env, unitName);
     if (!unitCode) return json({ success:false, error:"Unidade não reconhecida." }, 403);
     identity = `${unitCode}:${unitCode}`;
-    user = await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role='unit' LIMIT 1").bind(unitCode).first();
+    user = await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role IN ('unit','operator') ORDER BY CASE role WHEN 'unit' THEN 0 ELSE 1 END LIMIT 1").bind(unitCode).first();
   } else {
     identity = `admin:${username}`;
     user = await env.DB.prepare("SELECT * FROM users WHERE username=? COLLATE NOCASE AND active=1 LIMIT 1").bind(username).first();
@@ -218,8 +218,12 @@ async function handleLogin(request, env, body) {
   if (attempts?.locked_until && Date.parse(attempts.locked_until) > Date.now()) {
     return json({ success:false, error:"Acesso temporariamente bloqueado. Tente novamente mais tarde." }, 429);
   }
-  const actual = await passwordHash(password, user.password_salt, user.password_iterations || PBKDF2_ITERATIONS);
-  if (!(await constantTimeEqual(actual, user.password_hash))) {
+  let passwordValid = await constantTimeEqual(await passwordHash(password, user.password_salt, user.password_iterations || PBKDF2_ITERATIONS), user.password_hash);
+  if (!passwordValid && front === "units" && user.role === "unit") {
+    const operator = await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role='operator' LIMIT 1").bind(unitCode).first();
+    if (operator && await constantTimeEqual(await passwordHash(password, operator.password_salt, operator.password_iterations || PBKDF2_ITERATIONS), operator.password_hash)) { user = operator; passwordValid = true; }
+  }
+  if (!passwordValid) {
     await recordLoginFailure(env, identity);
     return json({ success:false, error:"Senha incorreta." }, 401);
   }
@@ -245,7 +249,7 @@ async function fetchRecords(env, user, front) {
   let sql = `SELECT t.*,u.name AS unit_name FROM terms t JOIN units u ON u.code=t.unit_code WHERE t.active=1`;
   const params = [];
   if (front === "units") {
-    if (user.role !== "unit" || !user.unit_code) return [];
+    if (!["unit","operator"].includes(user.role) || !user.unit_code) return [];
     sql += " AND t.unit_code=? AND t.archived_for_unit=0";
     params.push(user.unit_code);
   } else {
@@ -319,17 +323,17 @@ async function compat(request, env, user, body) {
     const displayName = String(d.displayName || d.display_name || "").trim();
     const password = String(d.password || "");
     const unitCode = d.unitCode || d.unit_code || null;
-    const allowedRoles = new Set(["unit","sme","cme","supervisor","director","admin","super_admin"]);
+    const allowedRoles = new Set(["unit","operator","sme","cme","supervisor","director","admin","super_admin"]);
     if (!username || !displayName || password.length < 14 || !allowedRoles.has(role)) return fail("Informe usuário, nome, perfil válido e senha com pelo menos 14 caracteres.");
     if (user.role !== "super_admin" && ["admin","super_admin"].includes(role)) return fail("Somente o superadministrador pode criar administradores.",403);
-    if (role === "unit" && !unitCode) return fail("Conta de unidade exige uma unidade vinculada.");
-    if (role === "unit") {
-      const existingUnitUser = await env.DB.prepare("SELECT id FROM users WHERE role='unit' AND unit_code=? AND active=1 LIMIT 1").bind(unitCode).first();
-      if (existingUnitUser) return fail("Esta unidade já possui uma conta operacional. Desative ou redefina a conta existente antes de criar outra.",409);
+    if (["unit","operator"].includes(role) && !unitCode) return fail("Conta operacional exige uma unidade vinculada.");
+    if (["unit","operator"].includes(role)) {
+      const existingUnitUser = await env.DB.prepare("SELECT id FROM users WHERE role=? AND unit_code=? AND active=1 LIMIT 1").bind(role,unitCode).first();
+      if (existingUnitUser) return fail("Esta unidade já possui uma conta ativa deste perfil. Desative a conta existente antes de criar outra.",409);
     }
     if (unitCode && !(await env.DB.prepare("SELECT code FROM units WHERE code=? AND active=1").bind(unitCode).first())) return fail("Unidade não encontrada.");
     const requestedUnits = Array.isArray(d.unitCodes) ? [...new Set(d.unitCodes)] : [];
-    if (role === "unit" && !requestedUnits.includes(unitCode)) requestedUnits.push(unitCode);
+    if (["unit","operator"].includes(role) && !requestedUnits.includes(unitCode)) requestedUnits.push(unitCode);
     if (["sme","cme","supervisor","director"].includes(role) && !requestedUnits.length && !unitCode) return fail("Associe ao menos uma unidade ou conceda escopo explicitamente.");
     for (const code of requestedUnits) {
       if (!(await env.DB.prepare("SELECT code FROM units WHERE code=? AND active=1").bind(code).first())) return fail("Uma das unidades informadas não foi encontrada.");
@@ -362,11 +366,4 @@ async function compat(request, env, user, body) {
     return success({success:true,message:"Senha alterada com sucesso."});
   }
   if (method === "authMe") {
-    return success({ success:true, user:{ id:user.id, username:user.username, displayName:user.display_name, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password } });
-  }
-  if (method === "logoutSession") return await logout(request,env);
-  if (method === "loginAdmin") return json({ success:false, error:"Use a tela de autenticação administrativa para iniciar sessão." }, 400);
-  if (method === "listarUnidades") return success({ success:true, data:await getUnits(env) });
-
-  if (method === "buscarTodosRegistros") {
-    const records = await fetchRec --- TRUNCATED --- 39,305 chars
+    return success({ success:true, user:{ id --- TRUNCATED --- 39,921 chars
