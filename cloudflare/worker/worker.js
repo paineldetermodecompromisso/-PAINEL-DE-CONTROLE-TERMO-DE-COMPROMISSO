@@ -369,4 +369,4 @@ async function compat(request, env, user, body) {
   if (method === "listarUnidades") return success({ success:true, data:await getUnits(env) });
 
   if (method === "buscarTodosRegistros") {
-    const records = await fetchRec --- TRUNCATED --- 39,308 chars
+    const records = await fetchRec --- TRUNCATED --- 39,305 chars
