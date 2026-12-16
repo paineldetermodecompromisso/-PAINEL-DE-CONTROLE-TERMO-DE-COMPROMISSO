@@ -297,8 +297,7 @@
     .modal-obs-buttons-row { display: flex; gap: 12px; margin-top: 16px; padding: 0 25px 15px 25px; flex-wrap: nowrap; }
     .modal-obs-footer-barra { height: 15px; background: linear-gradient(135deg, #1f6fd0 0%, #0b3a6e 100%); border-radius: 0 0 24px 24px; }
     .modal-transferir { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); backdrop-filter: blur(5px); z-index: 8500; justify-content: center; align-items: center; }
-    .modal-transferir-content { background: white; border-radius: 24px; padding: 0; max-width: 650px; width: 92%; max-height: 85vh; overflow-y: auto; box-shadow: 0 25px 60px rgba(0,0,0,0.25); }
-    .modal-transferir-header { background: linear-gradient(135deg, #c82333 0%, #e83e8c 100%); padding: 25px 25px 20px 25px; border-radius: 24px 24px 0 0; text-align: center; }
+    .modal-transferir-content { background: white; border-radius: 24px; padding: 0; max-width: 650px; width: 92%; max-height: 85vh; overflow-y: auto; box-shadow: 0 25px 60px rgba(0,0,0,0.25); }    .modal-transferir-header { background: linear-gradient(135deg, #c82333 0%, #e83e8c 100%); padding: 25px 25px 20px 25px; border-radius: 24px 24px 0 0; text-align: center; }
     .modal-transferir-header h2 { color: white; font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; }
     .modal-transferir-avatar-wrapper { width: 70px; height: 70px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px auto; box-shadow: 0 8px 25px rgba(0,0,0,0.2); border: 4px solid rgba(255,255,255,0.5); }
     .modal-transferir-avatar-icon { font-size: 35px; }
@@ -597,8 +596,7 @@
     #modalFiltrosPDF .pdf-header-icone { background: rgba(31,111,208,0.12); border-color: rgba(31,111,208,0.25); }
     #modalTransferir .modal-transferir-avatar-wrapper { border-color: rgba(31,111,208,0.25); }
     #modalListagem .modal-listagem-footer-barra, #modalTransferir .modal-transferir-footer-barra, #modalFiltrosPDF .modal-filtros-pdf-footer-barra, #modalOrientacaoPreenchimento .modal-gerar-termo-footer-barra { background: linear-gradient(135deg, #cfe2f6 0%, #dcebfa 100%); }
-    #modalFiltrosPDF .modal-filtros-pdf-body { background: transparent; }
-    #modalListagem .data-table thead tr { background: linear-gradient(135deg, #cfe1f5 0%, #dcebfa 100%); }
+    #modalFiltrosPDF .modal-filtros-pdf-body { background: transparent; }    #modalListagem .data-table thead tr { background: linear-gradient(135deg, #cfe1f5 0%, #dcebfa 100%); }
     #modalListagem .data-table th { color: #12304f; }
     #modalListagem .data-table tbody tr:nth-child(even) { background-color: #f1f7fd; }
     #modalListagem .data-table tbody tr:nth-child(odd) { background-color: #ffffff; }
@@ -744,7 +742,6 @@
 </style>
   <script>window.APP_CONFIG = { front: "units" };</script>
   <script src="/shared/gs-bridge.js"></script>
-  
 </head>
 <body>
   <script src="/shared/password-change.js"></script>
@@ -901,8 +898,7 @@
       <p id="transferirSucessoMensagem">O registro foi transferido com sucesso.</p>
       <button class="btn btn-primary" onclick="fecharModalTransferirSucesso()">FECHAR</button>
       <div class="modal-transferir-sucesso-barra"></div>
-    </div>
-  </div>
+    </div>  </div>
   
   <div id="modalFiltrosPDF" class="modal-filtros-pdf">
     <div class="modal-filtros-pdf-content" id="modalFiltrosPDFContent">
@@ -962,7 +958,7 @@
   
   <div id="modalPrimeiroTermo" class="modal"><div class="modal-content" style="position:relative;"><button class="close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalPrimeiroTermo()">&times;</button><div class="modal-header" style="justify-content:center;"><h3 style="text-align:center;">📅OBSERVAÇÕES REF. AO REGISTRO</h3></div><p style="text-align:center;" id="modalPrimeiroTermoTexto">Existem outros termos de compromisso anteriores a este que você está emitindo ou este é o primeiro termo que este monitorado realmente está recebendo?</p><div class="modal-confirm-buttons-center"><button class="btn btn-primary" onclick="confirmarPrimeiroTermoSim()">SIM, 1º TERMO EMITIDO!</button><button class="btn btn-secondary" onclick="confirmarPrimeiroTermoNao()">NÃO, POSSUI OUTRO TERMO!</button></div><div class="modal-confirm-footer-barra"></div></div></div>
   
-  <div id="passwordModal" class="password-modal"><div class="password-modal-content"><h3>🔐 AUTORIZAÇÃO NECESSÁRIA</h3><p>Digite a senha para executar o envio forçado:</p><input type="password" id="senhaForcarEnvio" placeholder="Digite a senha" autocomplete="off" oninput="this.value = this.value.toUpperCase()"><div class="password-modal-buttons"><button class="btn btn-primary" onclick="verificarSenhaForcarEnvio()">Confirmar</button><button class="btn btn-secondary" onclick="fecharModalSenha()">Cancelar</button></div><div class="password-modal-footer-barra"></div></div></div>
+  <div id="passwordModal" class="password-modal"><div class="password-modal-content"><h3>🔐 AUTORIZAÇÃO NECESSÁRIA</h3><p>Digite a senha para executar o envio forçado:</p><input type="password" id="senhaForcarEnvio" placeholder="Digite a senha" autocomplete="off"><div class="password-modal-buttons"><button class="btn btn-primary" onclick="verificarSenhaForcarEnvio()">Confirmar</button><button class="btn btn-secondary" onclick="fecharModalSenha()">Cancelar</button></div><div class="password-modal-footer-barra"></div></div></div>
   
   <div id="modalCalendario" class="modal-calendario">
     <div class="modal-calendario-content">
@@ -1001,7 +997,8 @@
           <span>📌 Orientações sobre o controle de agendamentos de termos</span>
           <span class="toggle-icon" id="toggleIconInstrucoes">+</span>
         </div>
-        <div class="calendario-instrucoes-conteudo" id="calendarioInstrucoesConteudo">          <p>Este controle foi desenvolvido para auxiliar os operadores no acompanhamento da quantidade de Termos de Compromisso emitidos por dia, permitindo uma visão rápida dos agendamentos realizados conforme a data atual ou uma data selecionada.</p>
+        <div class="calendario-instrucoes-conteudo" id="calendarioInstrucoesConteudo">
+          <p>Este controle foi desenvolvido para auxiliar os operadores no acompanhamento da quantidade de Termos de Compromisso emitidos por dia, permitindo uma visão rápida dos agendamentos realizados conforme a data atual ou uma data selecionada.</p>
           <p><strong>Como funciona</strong><br>Ao acessar o controle, o painel apresenta a quantidade de agendamentos correspondente à data selecionada.</p>
           <p><strong>Data atual:</strong> o painel apresenta a quantidade de agendamentos realizados para o dia atual, permitindo ao operador acompanhar o movimento do dia em tempo real.<br><strong>Outra data:</strong> ao selecionar uma data diferente da atual, o painel passa a apresentar a quantidade de agendamentos referente à data escolhida.<br><strong>Navegação pelo mês:</strong> o operador pode consultar diferentes dias do mês para verificar a quantidade de agendamentos registrados em cada data.</p>
           <p><strong>Objetivo do controle</strong><br>A principal finalidade deste recurso é proporcionar aos operadores uma visão clara e objetiva da demanda de agendamentos, facilitando o acompanhamento diário e a consulta do histórico de agendamentos.</p>
@@ -1200,8 +1197,7 @@
 
             <strong>⚠️ PARECER DA UNIDADE (MOTIVO) (Campo Obrigatório)</strong><br>
             • FALTA DE CONTATO → O monitorado não possui contato disponível para que a instalação seja realizada.<br>
-            • FALTA DE EQUIPAMENTO → Não há equipamento disponível para instalação.<br>
-            • AUSÊNCIA DE SINAL → A região do monitorado não possui cobertura de sinal.<br><br>
+            • FALTA DE EQUIPAMENTO → Não há equipamento disponível para instalação.<br>            • AUSÊNCIA DE SINAL → A região do monitorado não possui cobertura de sinal.<br><br>
 
             <strong>📅 REGISTRO DO 1º TERMO (Campo Opcional)</strong><br>
             Informe a data em que o primeiro termo foi emitido pela unidade de suporte. Essa informação será utilizada como marco inicial para o cálculo de quantos dias o monitorado vem recebendo termos.<br><br>
@@ -1500,8 +1496,7 @@ function fazerLogin(){
   
   const falha=function(erroMsg){
     erroMsg=String(erroMsg||"Erro de validação!");
-    loginAnimFalha(function(){
-      if(erroMsg.includes("não pertence à unidade")){
+    loginAnimFalha(function(){      if(erroMsg.includes("não pertence à unidade")){
         mostrarModalInfo('ACESSO NEGADO',`<div class="info-text" style="text-align:center;"><p style="font-size:16px;color:#dc3545;"><strong>Esta planilha não pertence à unidade selecionada.</strong></p><p style="font-size:12px;color:#666;">Verifique se está acessando o link correto da sua unidade.</p></div>`,'error',false);
       } else {
         e.innerText="❌ "+erroMsg;
@@ -1730,7 +1725,7 @@ function gerarPDFDinamico(regs){const bp=document.getElementById('btnGerarPDF'),
 
 function solicitarSenhaForcarEnvio(){document.getElementById('passwordModal').style.display='flex';document.getElementById('senhaForcarEnvio').value='';document.getElementById('senhaForcarEnvio').focus();}
 function fecharModalSenha(){document.getElementById('passwordModal').style.display='none';}
-function verificarSenhaForcarEnvio(){if(document.getElementById('senhaForcarEnvio').value===SENHA_FORCAR_ENVIO){fecharModalSenha();forcarProcesso();}else{mostrarAlerta('Senha incorreta!','error');document.getElementById('senhaForcarEnvio').value='';document.getElementById('senhaForcarEnvio').focus();}}
+function verificarSenhaForcarEnvio(){const senha=document.getElementById('senhaForcarEnvio').value;if(!senha){mostrarAlerta('Digite sua senha!','error');return;}const btn=document.querySelector('#passwordModal .btn-primary');if(btn){btn.disabled=true;btn.textContent='VERIFICANDO...';}google.script.run.withSuccessHandler(function(r){if(btn){btn.disabled=false;btn.textContent='Confirmar';}if(r&&r.success){fecharModalSenha();forcarProcesso();}else{mostrarAlerta((r&&r.error)||'Senha incorreta!','error');document.getElementById('senhaForcarEnvio').value='';document.getElementById('senhaForcarEnvio').focus();}}).withFailureHandler(function(){if(btn){btn.disabled=false;btn.textContent='Confirmar';}mostrarAlerta('Falha ao validar a senha.','error');}).validarSenhaAdmin(senha);}
 
 function verObservacao(obs,id,nome,sit,serv,dpt,tpt,tpm,rn,ofc){modalListagemAbertoAntesVisualizar=(document.getElementById('modalListagem').style.display==='flex');resetInactivityTimer();visualizarRowNumber=rn;try{document.getElementById('visualizarNomeHeader').innerText=nome||'-';document.getElementById('visualizarIdHeader').innerText='MATRICULA SIISP: Nº '+(id||'-');document.getElementById('visualizarSituacao').innerText=sit||'-';document.getElementById('visualizarTipoTermo').innerText=tpt||'-';document.getElementById('visualizarTipoMonitorado').innerText=tpm||'-';document.getElementById('visualizarServidor').innerText=serv||'-';const tx=(obs&&obs.trim()!==''&&obs!=='null'&&obs!=='undefined')?obs:'Nenhuma observação registrada.';document.getElementById('visualizarObservacoes').innerText=tx;let ipt='';if(dpt&&dpt!=='null'&&dpt!=='undefined'&&dpt!==''){try{const dt=new Date(dpt+'T00:00:00'),da=new Date();da.setHours(0,0,0,0);if(!isNaN(dt.getTime())){const dd=Math.floor((da.getTime()-dt.getTime())/(1000*60*60*24));ipt=`<div class="info-primeiro-termo"><div class="data-termo">📅 REGISTRO DO 1º TERMO: ${dt.toLocaleDateString('pt-BR')}</div><div class="dias-termo">${dd.toLocaleString('pt-BR')} dias recebendo termo</div></div>`;}}catch(e){}}document.getElementById('infoPrimeiroTermoContainer').innerHTML=ipt;let ioe='';if(ofc&&ofc!=='null'&&ofc!=='undefined'&&ofc!==''){ioe=`<div class="info-primeiro-termo" style="border-left-color:#28a745;border-right-color:#28a745;"><div class="data-termo">📋 ${ofc} - Consta demanda complementar relacionada ao assunto deixando-o pendente.</div></div>`;}document.getElementById('infoOficioEmitidoContainer').innerHTML=ioe;document.getElementById('obsModal').style.display='flex';if(popupTimerInterval)clearInterval(popupTimerInterval);popupSegundos=30;document.getElementById('popupSeconds').innerText=popupSegundos;popupTimerInterval=setInterval(()=>{const mcc=document.getElementById('modalConfirmarConclusao');if(mcc&&mcc.style.display==='flex')return;popupSegundos--;document.getElementById('popupSeconds').innerText=popupSegundos;if(popupSegundos<=0){clearInterval(popupTimerInterval);popupTimerInterval=null;fecharModalObs();}},1000);}catch(e){console.error("Erro:",e);mostrarAlerta('Erro ao abrir observação','error');}}
 
@@ -1824,8 +1819,7 @@ function toggleOpcoesOutros(){
     for(let i=4;i<=9;i++){
       document.getElementById('servico_'+i).checked = false;
     }
-  }
-}
+  }}
 
 function toggleSubItensEquipamento(){
   const checkEquipamento = document.getElementById('servico_1');
@@ -2024,7 +2018,8 @@ function salvarDadosEGerarPDF(){
   if(termoTipoTermoGlobal === 'MANUTENÇÃO' && !document.getElementById('termo_tzpr').value.trim()){ mostrarErroTermo('termo_tzpr'); temErro = true; }
   
   if(temErro){
-    document.getElementById('termoFormAlerta').style.display = 'block';    return;
+    document.getElementById('termoFormAlerta').style.display = 'block';
+    return;
   }
   
   document.getElementById('termoFormAlerta').style.display = 'none';
@@ -2123,8 +2118,7 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
     opcaoAssinaturaHTML = `<div style="margin-top:12px;font-size:10px;text-align:left;">( X ) O monitorado se recusou a assinar. (INSERIR TESTEMUNHAS) / O monitorado não é alfabetizado. (INSERIR DIGITAL)</div>`;
     linhaTestemunhaHTML = `<div style="margin-top:25px;text-align:center;width:70%;margin-left:auto;margin-right:auto;"><div style="border-bottom:1px solid #000;height:28px;margin-bottom:4px;"></div><div style="font-size:12px;text-align:center;">Assinatura da Testemunha</div></div>`;
     fingerprintHTML = `<div class="sig-right" style="margin-top:10px;"><div class="fingerprint-box"><span>DIGITAL POLEGAR</span></div></div>`;
-  }
-  
+  }  
   let servicosHTML = '';
   servicosSelecionados.forEach(s => {
     if(typeof s === 'object' && s.principal){
@@ -2423,8 +2417,7 @@ function mostrarListaAgendamentos(){
 }
 
 function renderizarListaAgendamentos(){
-  const listaColunas = document.getElementById('calendarioListaColunas');
-  listaColunas.innerHTML = '';
+  const listaColunas = document.getElementById('calendarioListaColunas');  listaColunas.innerHTML = '';
   
   const diasComAgendamento = Object.keys(agendamentosDoMes);
   
