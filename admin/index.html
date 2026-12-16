@@ -1,0 +1,1735 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - Controle de Saída</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-1: #e8f1fb;
+      --bg-2: #f5f8ff;
+      --navy-1: #0f2f4d;
+      --navy-2: #15547c;
+      --blue: #2563eb;
+      --blue-soft: #e6efff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #dbe5f0;
+      --card: #ffffff;
+      --green: #16a34a;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --orange: #c2410c;
+      --orange-soft: #fff4e6;
+      --orange-border: #fcd9a8;
+      --gray-soft: #f1f5f9;
+      --shadow: 0 6px 20px rgba(15, 47, 77, 0.08);
+      /* Largura única dos 3 blocos laterais (cresce até 256px, sem encostar no painel principal) */
+      --w-lat: clamp(172px, calc((100vw - 1500px) / 2 - 18px), 256px);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body { font-family: 'Inter', sans-serif; background: linear-gradient(180deg, var(--bg-1) 0%, var(--bg-2) 100%) fixed; color: var(--text); }
+
+    .page { max-width: 1500px; margin: 0 auto; padding: 14px 20px 10px 20px; }
+
+    /* ===== CABEÇALHO ===== */
+    .app-header { background: linear-gradient(135deg, var(--navy-1) 0%, var(--navy-2) 100%); border-radius: 18px; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; box-shadow: var(--shadow); color: #fff; margin-bottom: 16px; }
+    .header-left { display: flex; align-items: center; gap: 18px; min-width: 0; }
+    .header-logo { width: 84px; height: 84px; min-width: 84px; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.3)); }
+    .header-text h1 { font-size: 24px; font-weight: 800; letter-spacing: 0.4px; margin-bottom: 4px; }
+    .header-text p { font-size: 11px; opacity: 0.85; line-height: 1.45; text-transform: uppercase; letter-spacing: 0.3px; }
+    .top-bar-info-bloco { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); border-radius: 14px; padding: 8px 14px; flex-wrap: wrap; }
+    .timer-display { font-weight: 600; color: #fff; font-size: 11px; text-transform: uppercase; white-space: nowrap; }
+    .btn-cache { background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.3); padding: 7px 14px; border-radius: 10px; font-size: 11px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; font-family: 'Inter', sans-serif; white-space: nowrap; text-transform: uppercase; }
+    .btn-cache:hover { background: rgba(255,255,255,0.24); }
+
+    /* ===== CARDS DE ESTATÍSTICA ===== */
+    .stats-grid-header { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 12px; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--blue); border-radius: 14px; padding: 14px 18px; text-align: left; transition: all 0.25s ease; cursor: pointer; box-shadow: var(--shadow); display: flex; flex-direction: column-reverse; gap: 4px; }
+    .stat-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(15, 47, 77, 0.14); }
+    .stat-number { font-size: 34px; font-weight: 800; line-height: 1.1; }
+    .stat-label { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.9px; font-weight: 700; line-height: 1.2; }
+    .stat-card.c-orange { border-left-color: #f59e0b; }
+    .stat-card.c-blue { border-left-color: #0ea5e9; }
+    .stat-card.c-purple { border-left-color: #8b5cf6; }
+    .stat-card.ativo { background: #f3f8ff; box-shadow: 0 0 0 3px rgba(37,99,235,0.35), var(--shadow); }
+
+    @keyframes textPulse { 0%, 100% { color: #ff0000; } 50% { color: #cc0000; } }
+    @keyframes greenPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .texto-piscando { animation: textPulse 1.5s infinite !important; }
+    .bolinha-verde-piscante { display: inline-block; width: 10px; height: 10px; background: #4caf50; border-radius: 50%; animation: greenPulse 1s infinite; margin-left: 8px; }
+
+    .stat-card-maria { background: var(--red-soft); border: 1px solid #fecaca; border-left: 4px solid var(--red); }
+    .stat-card-maria .stat-number { color: #333; }
+    .stat-card-maria .maria-nome-piscante { animation: textPulse 1.5s infinite; color: #ff0000 !important; font-weight: 700; display: inline-block; }
+
+    /* ===== RESUMOS ===== */
+    .resumo-tipos-termo-header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; margin: 0 0 12px 0; }
+    .resumo-tipos-termo-header .resumo-item { font-size: 12px; font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 4px 6px; }
+    .resumo-tipos-termo-header .resumo-item .resumo-valor { font-weight: 800; color: var(--navy-1); font-size: 12px; margin: 0 4px; }
+    .resumo-tipos-termo-header .resumo-separator { color: #b6c3d4; font-size: 12px; padding: 0 4px; }
+
+    /* ===== RADAR (PAINEL) ===== */
+    .radar-panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 12px 18px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; box-shadow: var(--shadow); }
+    .radar-panel-icon { width: 42px; height: 42px; min-width: 42px; border-radius: 12px; background: var(--blue-soft); display: flex; align-items: center; justify-content: center; font-size: 22px; border: 1px solid #c7dafc; }
+    .radar-panel-info { flex: 1; min-width: 240px; }
+    .radar-panel-info h3 { font-size: 14px; color: var(--navy-1); font-weight: 800; margin-bottom: 6px; }
+    .radar-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .radar-chip { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--border); background: #fafcff; border-radius: 8px; padding: 3px 9px; white-space: nowrap; }
+    .radar-chip strong { color: var(--navy-1); font-weight: 800; margin: 0 2px; }
+    .radar-chip.chip-red { background: var(--red-soft); border-color: #fecaca; }
+    .radar-chip.chip-red strong { color: #b91c1c; }
+    .radar-chip.chip-orange { background: var(--orange-soft); border-color: var(--orange-border); }
+    .radar-chip.chip-orange strong { color: var(--orange); }
+    .radar-panel-actions { display: flex; gap: 8px; align-items: center; }
+    .btn-radar-detalhes { background: var(--blue-soft); color: var(--blue); border: 1px solid #c7dafc; border-radius: 9px; padding: 8px 14px; font-size: 11px; font-weight: 700; cursor: pointer; font-family: 'Inter', sans-serif; }
+    .btn-radar-detalhes:hover { background: #d7e5ff; }
+    .btn-radar-refresh { background: #fff; color: var(--navy-1); border: 1px solid var(--border); border-radius: 9px; width: 34px; height: 34px; cursor: pointer; font-size: 14px; }
+    .btn-radar-refresh:hover { background: var(--gray-soft); }
+
+    /* ===== RADAR (CARTÃO LATERAL) ===== */
+    .radar-float { position: relative; flex-shrink: 0; width: 100%; white-space: nowrap; background: linear-gradient(135deg, #b45309 0%, #ea8a2a 100%); color: #fff; border-radius: 14px; padding: 12px 14px; cursor: pointer; z-index: 900; box-shadow: 0 10px 26px rgba(180, 83, 9, 0.35); display: none; align-items: center; gap: 10px; border: 1px solid rgba(255,255,255,0.3); transition: transform 0.2s ease; }
+    .radar-float:hover { transform: translateY(-2px); }
+    .radar-float-icon { width: 34px; height: 34px; min-width: 34px; background: rgba(255,255,255,0.22); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .radar-float-body { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 11px; line-height: 1.25; }
+    .radar-float-body strong { font-size: 12px; font-weight: 800; }
+    .radar-float-line { height: 1px; background: rgba(255,255,255,0.4); margin: 2px 0; }
+    .radar-float-body b { font-size: 14px; font-weight: 800; }
+    .radar-float-arrow { font-size: 20px; font-weight: 700; }
+    /* Cartão do Radar: sem quebra de texto e sem encostar no painel principal */
+    @media (min-width: 1860px) and (max-width: 1979px) {
+      .radar-float { padding: 10px 10px 10px 12px; }
+      .radar-float-icon { display: none; }
+    }
+    @media (max-width: 1859px) {
+      .radar-float { padding: 9px 12px; }
+      .radar-float-line { display: none; }
+    }
+
+    /* ===== FILTROS / BUSCA ===== */
+    .filters-section-header, .search-section-header { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 18px; margin: 0 0 12px 0; box-shadow: var(--shadow); }
+    .filters-grid-header { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .filter-group-header { display: flex; flex-direction: column; }
+    .filter-group-header label { font-weight: 700; margin-bottom: 5px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .filter-group-header select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 12px; font-family: 'Inter', sans-serif; background: #fbfdff; color: var(--text); transition: all 0.2s ease; }
+    .filter-group-header select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+
+    .search-section-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .search-section-header label { font-weight: 700; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .search-input-header { flex: 1; min-width: 200px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 12px; font-family: 'Inter', sans-serif; background: #fbfdff; transition: all 0.2s ease; }
+    .search-input-header:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+    .btn-search-header { padding: 8px 13px; border: 1px solid transparent; border-radius: 9px; font-size: 11px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; font-family: 'Inter', sans-serif; white-space: nowrap; text-transform: uppercase; }
+    .btn-search-header:hover { transform: translateY(-1px); }
+    .btn-limpar-header { background: var(--red-soft); color: #b91c1c; border-color: #fecaca; }
+    .btn-demonstrativo-header { background: #e7f7ee; color: #15803d; border-color: #b7e4c7; }
+    .btn-duplicados-header { background: #fff1ec; color: #c2410c; border-color: #fdc9b5; }
+    .btn-duplicados-header.ativo { background: #dc2626; color: #fff; border-color: #dc2626; box-shadow: 0 0 16px rgba(220, 38, 38, 0.45); animation: pulseDuplicado 1.5s infinite; }
+    .btn-grupo-header { background: var(--blue-soft); color: var(--navy-1); border-color: #c7dafc; }
+    .btn-grupo-header.ativo { background: var(--navy-1); color: #fff; border-color: var(--navy-1); box-shadow: 0 0 16px rgba(15, 47, 77, 0.4); animation: pulseDuplicado 1.5s infinite; }
+    @keyframes pulseDuplicado { 0%, 100% { box-shadow: 0 0 8px rgba(37, 99, 235, 0.3); } 50% { box-shadow: 0 0 20px rgba(37, 99, 235, 0.55); } }
+
+    .resumo-grupo-unidade-header { background: var(--card); border: 1px solid var(--border); border-radius: 14px; margin: 0 0 12px 0; padding: 10px 18px; box-shadow: var(--shadow); }
+    .resumo-grupo-unidade-header #resumoGrupoUnidadeItens { display: flex; flex-wrap: wrap; width: 100%; row-gap: 8px; column-gap: 6px; align-items: center; }
+    .resumo-grupo-unidade-header .resumo-item { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .resumo-grupo-unidade-header .resumo-valor { font-weight: 800; color: var(--navy-1); margin-left: 4px; }
+    .resumo-grupo-unidade-header .resumo-separator { color: #b6c3d4; font-size: 12px; padding: 0 2px; }
+
+    .resumo-grupo-unidade-header { display: none; }
+    .resumo-grupo-unidade-header.visivel { display: block; }
+
+    /* Lista lateral das unidades (aparece à direita quando CME/SME está ativo) */
+    .lista-lateral-unidades { display: none; position: relative; order: 4; width: 100%; min-height: 0; flex: 0 1 auto; overflow-y: auto; background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--navy-2); border-radius: 14px; padding: 12px; box-shadow: var(--shadow); z-index: 800; }
+    .lista-lateral-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .lista-lateral-titulo { font-size: 11px; font-weight: 800; color: var(--navy-1); text-transform: uppercase; letter-spacing: 0.4px; }
+    .lista-lateral-total { background: var(--navy-2); color: #fff; border-radius: 10px; font-size: 11px; font-weight: 800; padding: 2px 9px; }
+    .lista-lateral-unidades ul { list-style: none; }
+    .lista-lateral-unidades li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; color: var(--muted); padding: 6px 0; border-bottom: 1px dashed #e2e8f0; }
+    .lista-lateral-unidades li:last-child { border-bottom: none; }
+    .lista-lateral-unidades li .un-nome { word-break: break-word; }
+    .lista-lateral-unidades li .un-qtd { font-weight: 800; color: var(--navy-1); background: var(--blue-soft); border-radius: 8px; padding: 1px 8px; }
+    @media (min-width: 1860px) {
+      .resumo-grupo-unidade-header.visivel { display: none; }
+      .lista-lateral-unidades.visivel { display: block; }
+    }
+    @media (min-width: 1860px) and (max-width: 1979px) {
+      .lateral-pilha { left: 8px; }
+    }
+
+    /* Cartão lateral "Termos por Unidade" (mesmo estilo do Radar, logo abaixo dele) */
+    .unidades-float { order: 2; }
+    .unidades-float .radar-float-body b { font-size: 13px; }
+    .maria-float { order: 3; }
+    /* Cor dinâmica dos 3 cartões laterais conforme a pendência mais antiga: 30+ vermelho, 15+ laranja, 7+ cinza */
+    .radar-float.nivel-red { background: linear-gradient(135deg, #9f1c1c 0%, #e04f4f 100%); box-shadow: 0 10px 26px rgba(159, 28, 28, 0.35); }
+    .radar-float.nivel-orange { background: linear-gradient(135deg, #b45309 0%, #ea8a2a 100%); box-shadow: 0 10px 26px rgba(180, 83, 9, 0.35); }
+    .radar-float.nivel-gray { background: linear-gradient(135deg, #475569 0%, #94a3b8 100%); box-shadow: 0 10px 26px rgba(71, 85, 105, 0.3); }
+    .maria-float .radar-float-body b { font-size: 13px; }
+    #radarFloat { order: 1; }
+    /* Pilha lateral: começa na altura do topo do cabeçalho, com 14px de espaço entre os blocos */
+    .lateral-pilha { position: fixed; left: 14px; top: 14px; width: var(--w-lat); display: flex; flex-direction: column; gap: 14px; max-height: calc(100vh - 28px); z-index: 900; }
+    @media (max-width: 1859px) {
+      .lateral-pilha { top: auto; bottom: 14px; width: max-content; }
+      .maria-float { order: 1; } .unidades-float { order: 2; } #radarFloat { order: 3; }
+    }
+
+    /* ===== TOAST ===== */
+    .toast-message { display: none; padding: 10px 20px; border-radius: 12px; margin: 0 auto 10px auto; font-weight: 600; font-size: 14px; text-align: center; animation: fadeInOut 3s ease forwards; }
+    .toast-message.show { display: block; }
+    .toast-message.success { background: #e6f4ea; color: #1e7e34; border: 1px solid #a8dab5; }
+    .toast-message.error { background: #fce8e6; color: #c5221f; border: 1px solid #f5c6cb; }
+    @keyframes fadeInOut { 0% { opacity: 0; } 10% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+    /* ===== TABELA ===== */
+    .table-container { background: var(--card); border-radius: 16px; overflow: hidden; border: 1px solid var(--border); box-shadow: var(--shadow); width: 100%; display: flex; flex-direction: column; }
+    .table-header { background: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
+    .table-header h3 { font-size: 15px; color: var(--navy-1); text-transform: uppercase; font-weight: 800; padding-left: 10px; border-left: 4px solid var(--blue); }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .total-filtrado-card { display: inline-flex; align-items: center; gap: 6px; background: none; color: var(--muted); padding: 4px 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; white-space: nowrap; }
+    .total-filtrado-card .total-filtrado-valor { font-size: 12px; font-weight: 800; color: var(--navy-1); margin: 0 4px; }
+    .grupo-botoes-linha .resumo-tipos-termo-header { margin: 0 0 0 auto; flex-wrap: nowrap; }
+    .table-container .search-section-header { border: none; border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none; margin: 0; padding: 12px 20px; }
+    .btn { padding: 8px 16px; border: none; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; font-family: 'Inter', sans-serif; white-space: nowrap; text-transform: uppercase; }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-success { background: var(--green); color: #fff; }
+    .btn-unidades { background: var(--navy-1); color: #fff; }
+    .btn-visualizar { background: var(--blue); color: #fff; padding: 6px 10px; border: none; border-radius: 8px; font-size: 10px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; font-family: 'Inter', sans-serif; white-space: nowrap; display: inline-block; text-transform: uppercase; }
+    .btn-visualizar:hover { background: #1d4fd8; transform: translateY(-1px); box-shadow: 0 3px 10px rgba(37, 99, 235, 0.3); }
+    .btn-excluir { background: var(--red); color: #fff; padding: 6px 9px; border: none; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; white-space: nowrap; display: inline-block; }
+    .btn-excluir:hover { background: #b91c1c; transform: translateY(-1px); box-shadow: 0 3px 10px rgba(220, 38, 38, 0.3); }
+    .btn-pdf { background: #dc2626; color: #fff; padding: 10px 20px; border: none; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; text-transform: uppercase; }
+    .btn-listar-todos { background: #f59e0b; color: #fff; padding: 10px 20px; border: none; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; text-transform: uppercase; }
+    .btn-listar-todos.ativo { background: #c2410c; box-shadow: 0 0 15px rgba(245, 158, 11, 0.6); }
+    .btn-listar-todos.ativo .texto-ativo-verde { color: #86efac; font-weight: 700; margin-left: 8px; }
+    .legenda-total-lista { font-size: 12px; font-weight: 700; color: #c2410c; background: var(--orange-soft); padding: 8px 12px; border-radius: 8px; display: none; }
+    .legenda-total-lista.visible { display: inline-block; }
+    .btn-confirmar { background: var(--green); color: #fff; padding: 10px 25px; border: none; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; text-transform: uppercase; }
+    .btn-cancelar { background: #94a3b8; color: #fff; padding: 10px 25px; border: none; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; text-transform: uppercase; }
+    .btn-excluir-confirmar { background: var(--red); color: #fff; padding: 10px 25px; border: none; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; text-transform: uppercase; }
+
+    .table-wrapper { overflow-x: auto; overflow-y: auto; max-height: 62vh; min-height: 320px; position: relative; }
+    table { width: 100%; min-width: 1400px; border-collapse: separate; border-spacing: 0; table-layout: auto; }
+    thead { position: sticky; top: 0; z-index: 15; }
+    thead th { background: linear-gradient(180deg, var(--navy-1) 0%, #123b5e 100%); color: #fff; position: sticky; top: 0; border-bottom: 2px solid #0b2239; }
+    th { padding: 12px 6px; text-align: center; font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; white-space: nowrap; vertical-align: middle; }
+    td { padding: 9px 6px; border-bottom: 1px solid #eef2f7; font-size: 11px; text-align: center; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+    td:nth-child(2) { white-space: normal !important; word-wrap: break-word !important; text-align: left !important; line-height: 1.3; min-width: 180px; }
+    td:nth-child(3), td:nth-child(4), td:nth-child(5), td:nth-child(6), td:nth-child(7) { white-space: nowrap; }
+    td:nth-child(6) { min-width: 150px; }
+    td:nth-child(7) { min-width: 120px; }
+    td:nth-child(8) { white-space: nowrap; min-width: 200px; }
+    .col-obs-content { display: flex; justify-content: center; align-items: center; gap: 5px; flex-wrap: wrap; }
+    tbody tr:nth-child(even) { background: #f8fbff; }
+    tbody tr:hover { background: #eef4ff; }
+    tbody tr.linha-duplicada { background: #fff5f5 !important; border-left: 4px solid #ff0000; }
+    tbody tr.linha-maria-penha { background: #fff0f0 !important; border-left: 4px solid #ff0000; }
+    .status-badge { padding: 4px 8px; border-radius: 20px; font-size: 10px; font-weight: 700; display: inline-block; white-space: nowrap; background: transparent !important; }
+    .status-requer-atencao { color: #dc2626 !important; }
+    .status-concluido { color: #15803d !important; }
+    .status-aguardando { color: #c2410c !important; }
+    .status-pendente { color: #b45309 !important; }
+    .badge-duplicado { display: inline-block; background: #ff0000; color: #fff; padding: 2px 6px; border-radius: 10px; font-size: 8px; font-weight: 700; margin-left: 4px; animation: textPulse 1.5s infinite; }
+    .empty-state { text-align: center; padding: 60px 20px; color: #94a3b8; }
+
+    /* ===== MODAIS (BASE) ===== */
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15,35,58,0.6); backdrop-filter: blur(4px); z-index: 1000; justify-content: center; align-items: center; }
+    .modal-overlay.active { display: flex; }
+    .modal-content { background: #fff; border-radius: 20px; padding: 0; max-width: 650px; width: 90%; max-height: 85vh; overflow-y: auto; box-shadow: 0 25px 60px rgba(0,0,0,0.35); animation: slideIn 0.3s ease; }
+    .modal-content-inner { padding: 25px 30px; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; background: linear-gradient(135deg, var(--navy-1) 0%, var(--navy-2) 100%); padding: 18px 28px; border-radius: 20px 20px 0 0; }
+    .modal-header h2 { font-size: 18px; color: #fff; font-weight: 700; }
+    .modal-close { background: rgba(255,255,255,0.15); color: #fff; border: 1px solid rgba(255,255,255,0.4); width: 36px; height: 36px; border-radius: 50%; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s ease; }
+    .modal-close:hover { background: #dc2626; transform: scale(1.1); }
+    .modal-info-registro { display: flex; align-items: center; gap: 20px; background: var(--gray-soft); border-radius: 15px; padding: 20px; margin: 20px 0; border: 1px solid var(--border); }
+    .modal-avatar { width: 80px; height: 80px; min-width: 80px; background: linear-gradient(135deg, var(--blue) 0%, var(--navy-2) 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 42px; color: #fff; box-shadow: 0 8px 22px rgba(37,99,235,0.35); border: 3px solid #fff; }
+    .modal-info-dados { flex: 1; }
+    .modal-info-dados p { margin-bottom: 6px; font-size: 14px; color: #555; display: flex; align-items: center; gap: 8px; }
+    .modal-info-dados p strong { color: #333; font-weight: 700; }
+    .modal-info-dados .info-icon { font-size: 16px; }
+    .modal-observacao { background: #fffbeb; border: 1px solid #f3e3a6; border-radius: 15px; padding: 20px; margin-bottom: 20px; }
+    .modal-observacao h4 { color: var(--navy-1); margin-bottom: 10px; font-size: 14px; font-weight: 700; }
+    .modal-observacao p { color: #555; font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-wrap: break-word; }
+    .modal-primeiro-termo { background: var(--blue-soft); border: 1px solid #c7dafc; border-radius: 15px; padding: 20px; margin-bottom: 20px; }
+    .modal-primeiro-termo h4 { color: var(--blue); margin-bottom: 10px; font-size: 14px; font-weight: 700; }
+    .modal-primeiro-termo p { color: #333; font-size: 14px; line-height: 1.6; }
+    .modal-primeiro-termo .dias-contador { font-size: 20px; font-weight: 700; color: #1a73e8; margin-top: 8px; padding: 10px 15px; background: rgba(26,115,232,0.1); border-radius: 10px; display: inline-block; }
+    .modal-timer { text-align: center; color: #94a3b8; font-size: 12px; margin-top: 15px; }
+
+    /* MODAL MARIA DA PENHA */
+    .modal-maria-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15,35,58,0.65); z-index: 1200; justify-content: center; align-items: center; }
+    .modal-maria-overlay.active { display: flex; }
+    .modal-maria-content { background: #fff; border-radius: 20px; max-width: 1500px; width: 98%; max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; box-shadow: 0 25px 60px rgba(0,0,0,0.35); animation: slideIn 0.3s ease; }
+    .modal-maria-header { background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%); padding: 18px 30px; border-radius: 20px 20px 0 0; text-align: center; display: flex; justify-content: center; align-items: center; gap: 10px; }
+    .modal-maria-header h2 { color: #fff; font-size: 18px; font-weight: 700; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+    .modal-maria-body { padding: 20px; display: flex; gap: 20px; flex-wrap: wrap; flex: 1; min-height: 0; }
+    .modal-maria-listagem { flex: 1; min-width: 700px; max-height: 60vh; overflow-y: auto; }
+    .modal-maria-table { width: 100%; border-collapse: collapse; min-width: 800px; }
+    .modal-maria-table thead { background: #b91c1c; position: sticky; top: 0; z-index: 5; }
+    .modal-maria-table th { background: #b91c1c; color: #fff; padding: 10px 8px; font-size: 10px; text-transform: uppercase; text-align: center; white-space: nowrap; }
+    .modal-maria-table td { padding: 8px; font-size: 11px; border-bottom: 1px solid #fde0e0; text-align: center; white-space: nowrap; }
+    .modal-maria-table tbody tr:nth-child(even) { background: #fff7f7; }
+    .modal-maria-table tbody tr:hover { background: #ffe9e9; }
+    .modal-maria-calendario { flex: 0 0 400px; min-width: 400px; display: flex; flex-direction: column; }
+    .calendario-container { background: #fafcff; border-radius: 12px; padding: 15px; border: 1px solid var(--border); flex: 1; }
+    .modal-maria-footer { text-align: right; padding: 15px 20px; border-top: 1px solid #fde0e0; display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; background: #fff7f7; border-radius: 0 0 20px 20px; }
+    .calendario-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .calendario-titulo { font-size: 14px; font-weight: 700; color: #b91c1c; text-transform: uppercase; }
+    .calendario-nav { display: flex; gap: 5px; }
+    .calendario-nav-btn { background: #b91c1c; color: #fff; border: none; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; }
+    .calendario-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .calendario-dia-semana { text-align: center; font-size: 10px; font-weight: 700; color: #666; padding: 5px 0; }
+    .calendario-dia { text-align: center; font-size: 12px; padding: 8px 0; border-radius: 6px; cursor: default; }
+    .calendario-dia-agendado-hover { cursor: pointer; }
+    .calendario-dia-agendado-hover:hover { background: #ffe0e6; transform: scale(1.1); box-shadow: 0 2px 8px rgba(255,0,0,0.3); }
+    .calendario-dia-hoje { border: 2px solid #ff0000; font-weight: 700; }
+    .calendario-dia-selecionado { border: 2px solid #ff0000; font-weight: 700; background: #ffe0e6; }
+
+    /* MODAL UNIDADES */
+    .modal-unidades-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15,35,58,0.6); z-index: 1500; justify-content: center; align-items: center; }
+    .modal-unidades-overlay.active { display: flex; }
+    .modal-unidades-content { background: #fff; border-radius: 20px; padding: 0; max-width: 900px; width: 90%; max-height: 80vh; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.3); animation: slideIn 0.3s ease; display: flex; flex-direction: column; }
+    .modal-unidades-scroll { overflow-y: auto; padding: 24px 30px 30px 30px; }
+    .unidade-bloco-secao { margin-bottom: 28px; }
+    .unidade-bloco-secao:last-child { margin-bottom: 0; }
+    .unidade-bloco-titulo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 2px solid var(--navy-2); padding-bottom: 8px; margin-bottom: 12px; cursor: pointer; user-select: none; }
+    .unidade-bloco-titulo-esq { display: flex; align-items: center; gap: 10px; }
+    .bloco-toggle-icon { width: 22px; height: 22px; min-width: 22px; border-radius: 50%; background: var(--navy-2); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; line-height: 1; transition: background 0.2s ease; }
+    .unidade-bloco-titulo:hover .bloco-toggle-icon { background: var(--navy-1); }
+    .unidade-bloco-titulo h3 { font-size: 14px; color: var(--navy-1); text-transform: uppercase; font-weight: 800; margin: 0; }
+    .unidade-bloco-totais { display: flex; flex-wrap: wrap; gap: 8px; }
+    .bloco-total-badge { font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 12px; color: #fff; white-space: nowrap; }
+    .bloco-total-badge.geral { background: var(--blue); }
+    .bloco-total-badge.reu { background: #c0392b; }
+    .bloco-total-badge.man { background: #0e7490; }
+    .modal-unidades-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 15px; }
+    .modal-unidade-card { background: #f8fbff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+    .modal-unidade-topo { display: flex; justify-content: space-between; align-items: center; }
+    .modal-unidade-nome { font-size: 12px; font-weight: 600; color: #333; }
+    .modal-unidade-total { background: var(--navy-2); color: #fff; padding: 4px 12px; border-radius: 15px; font-size: 13px; font-weight: 700; }
+    .modal-unidade-detalhe { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; font-weight: 600; color: #666; border-top: 1px dashed #d5deea; padding-top: 6px; }
+    .modal-header-acoes { display: flex; align-items: center; gap: 10px; }
+    .btn-pdf-unidades { background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.45); color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; text-transform: uppercase; transition: background 0.2s ease; font-family: 'Inter', sans-serif; white-space: nowrap; }
+    .btn-pdf-unidades:hover { background: rgba(255,255,255,0.35); }
+    .modal-unidade-detalhe strong { color: #333; }
+
+    /* MODAL RADAR */
+    .radar-overlay { z-index: 1300; }
+    .radar-modal { background: #fff; border-radius: 22px; width: 92%; max-width: 700px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 25px 60px rgba(0,0,0,0.35); animation: slideIn 0.3s ease; }
+    .radar-modal-head { display: flex; align-items: center; gap: 14px; padding: 18px 22px; background: linear-gradient(180deg, #eaf3ff 0%, #fff 100%); border-bottom: 1px solid var(--border); }
+    .radar-modal-icon { width: 52px; height: 52px; min-width: 52px; border-radius: 14px; background: var(--blue-soft); border: 1px solid #c7dafc; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+    .radar-modal-title { flex: 1; }
+    .radar-kicker { font-size: 10px; font-weight: 800; letter-spacing: 1.2px; color: #2b6cb0; display: block; margin-bottom: 2px; }
+    .radar-modal-title h2 { font-size: 20px; color: var(--navy-1); font-weight: 800; }
+    .radar-modal-title p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .radar-close { background: var(--gray-soft); border: 1px solid var(--border); color: var(--muted); width: 36px; height: 36px; border-radius: 10px; font-size: 16px; cursor: pointer; }
+    .radar-close:hover { background: #e2e8f0; }
+    .radar-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--border); }
+    .radar-box { border-radius: 12px; padding: 10px; text-align: center; border: 1px solid; }
+    .radar-box b { display: block; font-size: 24px; font-weight: 800; line-height: 1.1; }
+    .radar-box span { font-size: 10.5px; font-weight: 700; }
+    .radar-box.red { background: var(--red-soft); border-color: #fecaca; color: #b91c1c; }
+    .radar-box.orange { background: var(--orange-soft); border-color: var(--orange-border); color: var(--orange); }
+    .radar-box.gray { background: var(--gray-soft); border-color: var(--border); color: #475569; }
+    .radar-list { padding: 14px 22px; overflow-y: auto; flex: 1; min-height: 120px; }
+    .radar-grupo-titulo { font-size: 13px; font-weight: 800; color: var(--navy-1); margin: 6px 0 10px 0; display: flex; align-items: center; gap: 8px; }
+    .radar-grupo-count { background: var(--gray-soft); border: 1px solid var(--border); border-radius: 10px; font-size: 11px; padding: 1px 8px; color: #475569; }
+    .radar-card { border-radius: 12px; padding: 12px 16px; margin-bottom: 10px; border: 1px solid; border-left-width: 4px; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .radar-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(15,47,77,0.12); }
+    .radar-card.red { background: #fff5f5; border-color: #fecaca; border-left-color: #dc2626; }
+    .radar-card.orange { background: var(--orange-soft); border-color: var(--orange-border); border-left-color: #f59e0b; }
+    .radar-card.gray { background: #f8fafc; border-color: var(--border); border-left-color: #94a3b8; }
+    .radar-card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .radar-card-nome { font-size: 14px; font-weight: 800; color: var(--navy-1); }
+    .radar-card-dias { font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 10px; white-space: nowrap; }
+    .radar-card.red .radar-card-dias { background: #fecaca; color: #991b1b; }
+    .radar-card.orange .radar-card-dias { background: #fde3bd; color: #9a3412; }
+    .radar-card.gray .radar-card-dias { background: #e2e8f0; color: #475569; }
+    .radar-card-motivo { font-size: 12px; color: #475569; margin: 6px 0; }
+    .radar-card-meta { font-size: 11px; font-weight: 700; color: #475569; display: flex; gap: 14px; flex-wrap: wrap; }
+    .radar-vazio { text-align: center; padding: 34px 10px; color: var(--muted); font-size: 13px; }
+    .radar-foot { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-top: 1px solid var(--border); background: #fafcff; }
+    .radar-foot span { flex: 1; font-size: 11px; color: var(--muted); }
+    .radar-ok { flex: 1.3; background: var(--blue); color: #fff; border: none; border-radius: 12px; padding: 12px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: 'Inter', sans-serif; }
+    .radar-ok:hover { background: #1d4fd8; }
+
+    /* SENHA */
+    .senha-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15,35,58,0.65); z-index: 2000; justify-content: center; align-items: center; }
+    .senha-overlay.active { display: flex; }
+    .senha-content { background: #fff; border-radius: 20px; padding: 30px; max-width: 420px; width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,0.4); animation: slideIn 0.3s ease; text-align: center; }
+    .senha-content h2 { font-size: 20px; color: var(--navy-1); margin-bottom: 10px; font-weight: 700; }
+    .senha-content p { font-size: 13px; color: #888; margin-bottom: 20px; }
+    .senha-input { width: 100%; padding: 14px 18px; border: 1px solid var(--border); border-radius: 12px; font-size: 16px; font-family: 'Inter', sans-serif; text-align: center; letter-spacing: 4px; margin-bottom: 20px; }
+    .senha-input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+    .senha-buttons { display: flex; gap: 12px; justify-content: center; }
+
+    /* CONFIRMAÇÃO */
+    .confirm-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15,35,58,0.65); z-index: 3000; justify-content: center; align-items: center; }
+    .confirm-overlay.active { display: flex; }
+    .confirm-content { background: #fff; border-radius: 20px; padding: 30px; max-width: 450px; width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,0.4); animation: slideIn 0.3s ease; text-align: center; }
+    .confirm-content .confirm-icon { font-size: 50px; margin-bottom: 15px; }
+    .confirm-content h2 { font-size: 20px; color: #dc2626; margin-bottom: 10px; font-weight: 700; }
+    .confirm-content .confirm-info { background: var(--gray-soft); border-radius: 10px; padding: 15px; margin-bottom: 15px; text-align: left; }
+    .confirm-content .confirm-info p { font-size: 13px; color: #555; margin-bottom: 5px; }
+    .confirm-content .confirm-info p strong { color: #333; }
+    .confirm-content .confirm-warning { font-size: 12px; color: #dc2626; font-weight: 600; margin-bottom: 20px; }
+    .confirm-buttons { display: flex; gap: 12px; justify-content: center; }
+
+    @keyframes slideIn { from { transform: translateY(-40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+    .footer { text-align: center; padding: 20px 30px 14px 30px; max-width: 1500px; margin: 0 auto; }
+    .footer-divider { height: 2px; background: linear-gradient(90deg, transparent, #b6c8dd, transparent); border-radius: 2px; margin-bottom: 10px; width: 60%; margin-left: auto; margin-right: auto; }
+    .footer-content p { margin-bottom: 3px; font-size: 12px; color: var(--muted); }
+    .footer-content .footer-nome { font-weight: 700; font-size: 13px; color: var(--navy-1); }
+    .footer-content .footer-cargo { font-weight: 500; font-size: 11px; }
+    .footer-content .footer-direitos { font-weight: 400; font-size: 10px; opacity: 0.7; }
+
+    /* ===== IMPRESSÃO ===== */
+    @media print {
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      html, body { height: auto; overflow: visible; }
+      body { background: white !important; padding: 0 !important; margin: 0 !important; }
+      .lateral-pilha, .app-header, .stats-grid-header, .resumo-tipos-termo-header, .radar-panel, .radar-float, .lista-lateral-unidades, .filters-section-header, .search-section-header, .resumo-grupo-unidade-header, .table-header .btn-group, .btn-visualizar, .btn-excluir, .footer, .modal-overlay, .modal-maria-overlay, .modal-unidades-overlay, .senha-overlay, .confirm-overlay, .empty-state, .toast-message, .badge-duplicado { display: none !important; }
+      .page { max-width: 100% !important; padding: 0 !important; }
+      .table-container { border: none !important; border-radius: 0 !important; overflow: visible !important; box-shadow: none !important; max-width: 100% !important; }
+      .table-header { background: none !important; padding: 10px 0 !important; border-bottom: none !important; }
+      .table-header h3 { font-size: 14px !important; color: #000 !important; border: none !important; }
+      .table-wrapper { overflow: visible !important; max-height: none !important; }
+      table { width: 100% !important; min-width: auto !important; border-collapse: collapse !important; font-family: 'Times New Roman', serif !important; font-size: 8px !important; table-layout: auto !important; }
+      thead { background: #ddd !important; position: static !important; }
+      thead th { background: #ddd !important; color: #000 !important; position: static !important; box-shadow: none !important; }
+      th { background: #ddd !important; color: #000 !important; border: 1px solid #000 !important; padding: 6px 4px !important; font-size: 7px !important; font-weight: bold !important; text-align: center !important; white-space: normal !important; word-wrap: break-word !important; }
+      td { border: 1px solid #000 !important; color: #000 !important; padding: 5px 4px !important; font-size: 7.5px !important; text-align: center !important; white-space: normal !important; word-wrap: break-word !important; }
+      td:last-child { font-size: 7px !important; text-align: left !important; }
+      td:nth-child(2) { white-space: normal !important; word-wrap: break-word !important; text-align: left !important; }
+      .status-badge { background: none !important; border: none !important; color: #000 !important; padding: 0 !important; font-size: 7.5px !important; font-weight: normal !important; display: inline !important; }
+      .status-requer-atencao, .status-concluido, .status-aguardando, .status-pendente { color: #000 !important; }
+      tbody tr:hover { background: none !important; }
+      tbody tr.linha-duplicada { background: #fff5f5 !important; border-left: 4px solid #000 !important; }
+      tbody tr.linha-maria-penha { background: #fff5f5 !important; border-left: 4px solid #000 !important; }
+      tbody tr:nth-child(even) { background: #f9f9f9 !important; }
+      @page { size: landscape; margin: 8mm; }
+      .print-header { display: block !important; text-align: center !important; margin-bottom: 12px !important; padding-bottom: 8px !important; border-bottom: 2px solid #000 !important; }
+      .print-header h2 { font-family: 'Times New Roman', serif !important; font-size: 14px !important; font-weight: bold !important; margin-bottom: 4px !important; color: #000 !important; }
+      .print-header h3 { font-family: 'Times New Roman', serif !important; font-size: 12px !important; font-weight: normal !important; color: #000 !important; }
+      .print-footer { display: block !important; text-align: center !important; margin-top: 10px !important; padding-top: 6px !important; border-top: 1px solid #000 !important; font-family: 'Times New Roman', serif !important; font-size: 8px !important; color: #000 !important; }
+    }
+    .print-header { display: none; }
+    .print-footer { display: none; }
+
+    @media (max-width: 768px) {
+      .page { padding: 10px; }
+      .app-header { padding: 14px; }
+      .header-text h1 { font-size: 18px; }
+      .header-logo { width: 60px; height: 60px; min-width: 60px; }
+      .stat-number { font-size: 28px; }
+      .table-wrapper { min-height: 300px; }
+      .modal-maria-body { flex-direction: column; }
+      .modal-maria-listagem, .modal-maria-calendario { min-width: 100%; flex: 1 1 auto; }
+      .radar-summary { grid-template-columns: 1fr; }
+      .radar-foot { flex-direction: column; align-items: stretch; }
+    }
+
+    /* ===== Ajustes: botões, modais no estilo Radar, Limpar Registro ===== */
+    .btn-atualizar-header { background: var(--blue-soft); color: var(--blue); border-color: #c7dafc; }
+    .grupo-botoes-linha { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px 0; }
+    .btn-limpar-registro { background: var(--red-soft); color: #b91c1c; border: 1px solid #fecaca; }
+    .radar-box.blue { background: #eaf2ff; border-color: #c7dafc; color: #1d4fd8; }
+    .radar-modal-wide { max-width: 1500px; width: 98%; }
+    .radar-modal-unid { max-width: 900px; }
+    .radar-foot-acoes { display: flex; gap: 10px; align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 14px 22px; border-top: 1px solid var(--border); background: #fafcff; }
+    .radar-ok-auto { flex: none; padding: 12px 28px; }
+    .radar-pdf { background: var(--blue-soft); color: var(--blue); border: 1px solid #c7dafc; border-radius: 10px; padding: 8px 12px; font-size: 11px; font-weight: 700; cursor: pointer; font-family: 'Inter', sans-serif; white-space: nowrap; }
+    .radar-pdf:hover { background: #d7e5ff; }
+    .maria-list .modal-maria-body { padding: 0; }
+    .maria-list .modal-maria-listagem { max-height: none; overflow: visible; }
+    .radar-modal-unid .modal-unidades-grid { margin-top: 10px; }
+    .limpar-busca-bloco { padding: 14px 22px 0 22px; }
+    .limpar-busca-bloco .search-input-header { width: 100%; }
+    .limpar-card { cursor: default; }
+    .limpar-card:hover { transform: none; box-shadow: none; }
+    .limpar-card-acoes { display: flex; justify-content: flex-end; margin-top: 8px; }
+    .btn-excluir-card { background: var(--red); color: #fff; border: none; border-radius: 9px; padding: 8px 14px; font-size: 11px; font-weight: 700; cursor: pointer; font-family: 'Inter', sans-serif; text-transform: uppercase; }
+    .btn-excluir-card:hover { background: #b91c1c; }
+    @media print { .grupo-botoes-linha, .btn-cache { display: none !important; } }
+  </style>
+  <script>window.APP_CONFIG = { front: "admin" };</script>
+  <script src="/shared/gs-bridge.js"></script>
+  <script src="/shared/password-change.js"></script>
+</head>
+<body>
+  <div class="page">
+
+    <!-- CABEÇALHO -->
+    <div class="app-header">
+      <div class="header-left">
+        <img src="https://logo-seap.vercel.app/logo.png" alt="Logo SEAP" class="header-logo" onerror="this.style.display='none'">
+        <div class="header-text">
+          <h1>CONTROLE DE SAÍDA - TERMO DE COMPROMISSO</h1>
+          <p>SISTEMA DE GESTÃO E CONTROLE</p>
+          <p>SUPERVISÃO DE MONITORAMENTO ELETRÔNICO - SME</p>
+          <p>SECRETARIA DE ESTADO DE ADMINISTRAÇÃO PENITENCIÁRIA</p>
+        </div>
+      </div>
+      <div class="top-bar-info-bloco">
+        <span class="timer-display" id="topBarInfo">CARREGANDO...</span>
+        <button class="btn-cache" onclick="limparCache()">🗄 LIMPAR CACHE</button>
+        <button class="btn-cache" onclick="abrirModalSenha('processar')">⚡ PROCESSAR</button>
+      </div>
+    </div>
+
+    <!-- ESTATÍSTICAS -->
+    <div class="stats-grid-header">
+      <div class="stat-card c-purple" data-motivo="FALTA DE EQUIPAMENTO" onclick="filtrarPorMotivo('FALTA DE EQUIPAMENTO')">
+        <div class="stat-number" style="color: #8b5cf6;" id="totalFaltaEquipamento">0</div>
+        <div class="stat-label">Falta de Equipamento</div>
+      </div>
+      <div class="stat-card c-orange" data-motivo="FALTA DE CONTATO" onclick="filtrarPorMotivo('FALTA DE CONTATO')">
+        <div class="stat-number" style="color: #f59e0b;" id="totalFaltaContato">0</div>
+        <div class="stat-label">Falta de Contato</div>
+      </div>
+      <div class="stat-card c-blue" data-motivo="AUSENCIA DE SINAL" onclick="filtrarPorMotivo('AUSENCIA DE SINAL')">
+        <div class="stat-number" style="color: #0ea5e9;" id="totalAusenciaSinal">0</div>
+        <div class="stat-label">Ausência de Sinal</div>
+      </div>
+      <div class="stat-card" onclick="filtrarPorStatus('TODAS SITUAÇÕES')">
+        <div class="stat-number" style="color: #2563eb;" id="totalGeral">0</div>
+        <div class="stat-label">Total de Registros</div>
+      </div>
+    </div>
+
+    <!-- RADAR DE PENDÊNCIAS (PAINEL) -->
+    <div class="radar-panel">
+      <div class="radar-panel-icon">🎯</div>
+      <div class="radar-panel-info">
+        <h3>Radar de Pendências Antigas</h3>
+        <div class="radar-chips">
+          <span class="radar-chip">7+ dias: <strong id="radarChip7">0</strong>pendências</span>
+          <span class="radar-chip chip-orange">15+ dias: <strong id="radarChip15">0</strong>pendências</span>
+          <span class="radar-chip chip-red">30+ dias: <strong id="radarChip30">0</strong>pendências</span>
+        </div>
+      </div>
+      <div class="radar-panel-actions">
+        <button class="btn-radar-detalhes" onclick="abrirModalRadar()">Ver detalhes</button>
+        <button class="btn-radar-refresh" title="Atualizar radar" onclick="atualizarDashboard()">⟳</button>
+      </div>
+    </div>
+
+    <!-- FILTROS -->
+    <div class="filters-section-header">
+      <div class="filters-grid-header">
+        <div class="filter-group-header"><label>🏢 Unidade</label><select id="filtroUnidade" onchange="aplicarTodosFiltros()"><option value="TODAS UNIDADES">TODAS UNIDADES</option></select></div>
+        <div class="filter-group-header"><label>📌 Situação</label><select id="filtroSituacao" onchange="aplicarTodosFiltros()"><option value="TODAS SITUAÇÕES">TODAS SITUAÇÕES</option></select></div>
+        <div class="filter-group-header"><label>📄 Tipo de Termo</label><select id="filtroTipoTermo" onchange="aplicarTodosFiltros()"><option value="TODOS TIPOS">TODOS TIPOS</option></select></div>
+        <div class="filter-group-header"><label>🛡 Tipo de Monitorado</label><select id="filtroTipoMonitorado" onchange="aplicarTodosFiltros()"><option value="TODOS MONITORADOS">TODOS MONITORADOS</option></select></div>
+      </div>
+    </div>
+
+    <div class="grupo-botoes-linha">
+      <button class="btn-search-header btn-grupo-header btn-grupo-cme" id="btnGrupoCME" onclick="alternarFiltroGrupoUnidade('cme')">🏢 CENTRAL DE MONITORAMENTO - CME</button>
+      <button class="btn-search-header btn-grupo-header btn-grupo-sme" id="btnGrupoSME" onclick="alternarFiltroGrupoUnidade('sme')">🏢 SUPERVISÃO DE MONITORAMENTO - SME</button>
+      <button class="btn-search-header btn-grupo-header" id="btnLimparRegistro" onclick="abrirModalSenha('limpar')">🧹 LIMPAR REGISTRO</button>
+    <div class="resumo-tipos-termo-header" id="resumoTiposTermoHeader">
+        <span id="resumoItensHeader"></span>
+        <div class="total-filtrado-card" id="totalFiltradoCard">
+          <span>Total Filtrado:</span>
+          <span class="total-filtrado-valor" id="totalFiltradoValor">0</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="resumo-grupo-unidade-header" id="resumoGrupoUnidadeHeader">
+      <span id="resumoGrupoUnidadeItens"></span>
+    </div>
+
+    <div class="toast-message" id="toastMessage"></div>
+
+    <!-- TABELA -->
+    <div class="table-container">
+      <div class="print-header"><h2>SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</h2><h3>DEMONSTRATIVO GERAL DE TERMOS</h3></div>
+      <div class="table-header">
+        <h3>📋 REGISTRO DE TERMOS EMITIDOS <span id="badgeDuplicados" class="badge-duplicado" style="display:none;">DUPLICADOS</span></h3>
+      </div>
+      <div class="search-section-header">
+        <label>🔍 Buscar por Matrícula ou Nome:</label>
+        <input type="text" id="campoBusca" class="search-input-header" placeholder="Digite a matrícula ou nome do interno..." onkeyup="aplicarTodosFiltros()">
+        <button class="btn-search-header btn-limpar-header" onclick="limparBusca()">🗑 Limpar</button>
+        <button class="btn-search-header btn-atualizar-header" onclick="atualizarDashboard()">🔄 Atualizar</button>
+        <button class="btn-search-header btn-demonstrativo-header" onclick="gerarDemonstrativo()">📄 Gerar Demonstrativo</button>
+        <button class="btn-search-header btn-duplicados-header" id="btnFiltroDuplicados" onclick="alternarFiltroDuplicados()">🔍 Duplicados</button>
+      </div>
+      <div class="table-wrapper">
+        <table id="tabelaDados">
+          <thead>
+            <tr>
+              <th style="width:7%;">MATRÍCULA</th>
+              <th style="width:16%;">NOME DO INTERNO</th>
+              <th style="width:11%;">TERMO / MOTIVO</th>
+              <th style="width:8%;">DATA RETORNO</th>
+              <th style="width:9%;">SITUAÇÃO</th>
+              <th style="width:13%;">UNIDADE SUPORTE</th>
+              <th style="width:10%;">TIPO DE TERMO</th>
+              <th style="width:14%;">TIPO DE MONITORADO</th>
+              <th style="width:12%;">AÇÕES</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyDados"></tbody>
+        </table>
+      </div>
+      <div class="print-footer" id="printFooter"></div>
+      <div class="empty-state" id="emptyState" style="display:none;"><p>📭 Nenhum registro encontrado</p></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-divider"></div>
+    <div class="footer-content">
+      <p class="footer-nome">Desenvolvido e Elaborado por Uriandson's Cruz</p>
+      <p class="footer-cargo">Analista em Desenvolvimento de Sistema</p>
+      <p class="footer-direitos">Todos os direitos reservados</p>
+    </div>
+  </div>
+
+  <!-- PILHA LATERAL (Radar, Unidades, Maria da Penha e lista CME/SME) -->
+  <div class="lateral-pilha" id="lateralPilha">
+  <!-- LISTA LATERAL DAS UNIDADES (CME / SME) -->
+  <aside class="lista-lateral-unidades" id="listaLateralUnidades">
+    <div class="lista-lateral-head">
+      <span class="lista-lateral-titulo" id="listaLateralTitulo">UNIDADES</span>
+      <span class="lista-lateral-total" id="listaLateralTotal">0</span>
+    </div>
+    <ul id="listaLateralItens"></ul>
+  </aside>
+
+  <!-- MARIA DA PENHA (CARTÃO LATERAL) -->
+  <div class="radar-float maria-float" id="mariaFloat" onclick="abrirModalMariaPenha()">
+    <div class="radar-float-icon">🚨</div>
+    <div class="radar-float-body">
+      <strong>Maria da Penha</strong>
+      <span><b id="totalMariaPenha">0</b> monitorados</span>
+      <div class="radar-float-line"></div>
+      <span>Retornam hoje <b id="mariaFloatHoje">0</b></span>
+    </div>
+    <span class="radar-float-arrow">›</span>
+  </div>
+
+  <!-- TERMOS POR UNIDADE (CARTÃO LATERAL) -->
+  <div class="radar-float unidades-float" id="unidadesFloat" onclick="abrirModalUnidades()">
+    <div class="radar-float-icon">🏢</div>
+    <div class="radar-float-body">
+      <strong>Termos por Unidade</strong>
+      <span><b id="unidFloatTotal">0</b> termos</span>
+      <div class="radar-float-line"></div>
+      <span>CME <b id="unidFloatCme">0</b> · SME <b id="unidFloatSme">0</b></span>
+    </div>
+    <span class="radar-float-arrow">›</span>
+  </div>
+
+  <!-- RADAR (CARTÃO LATERAL) -->
+  <div class="radar-float" id="radarFloat" onclick="abrirModalRadar()">
+    <div class="radar-float-icon">🎯</div>
+    <div class="radar-float-body">
+      <strong>Radar de Pendências</strong>
+      <span id="radarFloatTotal">0 tarefas antigas</span>
+      <div class="radar-float-line"></div>
+      <span>Mais antiga: <b id="radarFloatMax">0 dias</b></span>
+    </div>
+    <span class="radar-float-arrow">›</span>
+  </div>
+  </div>
+
+  <!-- MODAL RADAR -->
+  <div class="modal-overlay radar-overlay" id="modalRadar">
+    <div class="radar-modal">
+      <div class="radar-modal-head">
+        <div class="radar-modal-icon">🎯</div>
+        <div class="radar-modal-title">
+          <span class="radar-kicker">ALERTA DE ATIVIDADES EM ABERTO</span>
+          <h2>Radar de Pendências Antigas</h2>
+          <p>Confira as pendências mais antigas e priorize a conclusão.</p>
+        </div>
+        <button class="radar-close" onclick="fecharModalRadar()">✕</button>
+      </div>
+      <div class="radar-summary">
+        <div class="radar-box red"><b id="radarBox30">0</b><span>30 dias ou mais</span></div>
+        <div class="radar-box orange"><b id="radarBox15">0</b><span>15 a 29 dias</span></div>
+        <div class="radar-box gray"><b id="radarBox7">0</b><span>7 a 14 dias</span></div>
+      </div>
+      <div class="radar-list" id="radarLista"></div>
+      <div class="radar-foot">
+        <span>As pendências são atualizadas conforme o andamento das tarefas. Clique em um item para localizá-lo na tabela.</span>
+        <button class="radar-ok" onclick="fecharModalRadar()">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL OBSERVAÇÃO -->
+  <div class="modal-overlay" id="modalObservacao">
+    <div class="modal-content">
+      <div class="modal-header"><h2>📝 OBSERVAÇÃO DO REGISTRO</h2><button class="modal-close" onclick="fecharModal()">✕</button></div>
+      <div class="modal-content-inner">
+        <div class="modal-info-registro" id="modalInfoRegistro"><div class="modal-avatar">👤</div><div class="modal-info-dados" id="modalInfoDados"></div></div>
+        <div class="modal-primeiro-termo" id="modalPrimeiroTermo"><h4>📅 REGISTRO DO 1º TERMO</h4><p id="modalDataPrimeiroTermo"></p><p class="dias-contador" id="modalDiasPrimeiroTermo"></p></div>
+        <div class="modal-observacao"><h4>📄 NOTIFICAÇÃO:</h4><p id="modalTextoObservacao"></p></div>
+        <div class="modal-timer" id="modalTimer">Fechando em 30 segundos...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL MARIA DA PENHA -->
+  <div class="modal-maria-overlay" id="modalMariaPenha">
+    <div class="radar-modal radar-modal-wide">
+      <div class="radar-modal-head">
+        <div class="radar-modal-icon">🚨</div>
+        <div class="radar-modal-title">
+          <span class="radar-kicker">PRIORIDADES EMERGENCIAIS</span>
+          <h2>Relação Maria da Penha</h2>
+          <p>Acompanhe os monitorados com medida protetiva e as datas de retorno.</p>
+        </div>
+        <button class="radar-close" onclick="fecharModalMariaPenha()">✕</button>
+      </div>
+      <div class="radar-summary">
+        <div class="radar-box red"><b id="mariaBoxTotal">0</b><span>Total monitorados</span></div>
+        <div class="radar-box orange"><b id="mariaBoxHoje">0</b><span>Retornam hoje</span></div>
+        <div class="radar-box gray"><b id="mariaBoxAtraso">0</b><span>Retorno vencido</span></div>
+      </div>
+      <div class="radar-list maria-list">
+        <div class="modal-maria-body">
+          <div class="modal-maria-listagem">
+            <table class="modal-maria-table">
+              <thead><tr><th>Matrícula</th><th>Nome do Interno</th><th>Termo / Motivo</th><th>Data Retorno</th><th>Situação</th><th>Unidade Suporte</th><th>Tipo de Termo</th></tr></thead>
+              <tbody id="modalMariaTbody"></tbody>
+            </table>
+          </div>
+          <div class="modal-maria-calendario">
+            <div class="calendario-container" id="calendarioContainer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="radar-foot-acoes">
+        <button class="btn-listar-todos" id="btnListarTodos" onclick="alternarListarTodos()">📋 LISTAR TODOS MARIA DA PENHA</button>
+        <span class="legenda-total-lista" id="legendaTotalLista"></span>
+        <button class="btn-pdf" onclick="gerarPDFMariaPenha()">📄 GERAR PDF</button>
+        <button class="radar-ok radar-ok-auto" onclick="fecharModalMariaPenha()">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL UNIDADES -->
+  <div class="modal-unidades-overlay" id="modalUnidades">
+    <div class="radar-modal radar-modal-unid">
+      <div class="radar-modal-head">
+        <div class="radar-modal-icon">🏢</div>
+        <div class="radar-modal-title">
+          <span class="radar-kicker">PAINEL DE UNIDADES</span>
+          <h2>Total de Termos por Unidade</h2>
+          <p>Termos emitidos por unidade, separados entre CME e SME.</p>
+        </div>
+        <button class="radar-pdf" onclick="gerarPDFUnidades()">🖨️ PDF</button>
+        <button class="radar-close" onclick="fecharModalUnidades()">✕</button>
+      </div>
+      <div class="radar-summary">
+        <div class="radar-box blue"><b id="unidBoxTotal">0</b><span>Total de termos</span></div>
+        <div class="radar-box orange"><b id="unidBoxCme">0</b><span>CME</span></div>
+        <div class="radar-box gray"><b id="unidBoxSme">0</b><span>SME</span></div>
+      </div>
+      <div class="radar-list">
+        <div class="modal-unidades-body" id="modalUnidadesBody"></div>
+      </div>
+      <div class="radar-foot">
+        <span>Clique em CME ou SME para expandir as unidades de cada grupo.</span>
+        <button class="radar-ok" onclick="fecharModalUnidades()">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL LIMPAR REGISTRO (ACESSO COM SENHA) -->
+  <div class="modal-overlay radar-overlay" id="modalLimparRegistro">
+    <div class="radar-modal">
+      <div class="radar-modal-head">
+        <div class="radar-modal-icon">🧹</div>
+        <div class="radar-modal-title">
+          <span class="radar-kicker">ÁREA RESTRITA</span>
+          <h2>Limpar Registro</h2>
+          <p>Digite o nome ou a matrícula para localizar o registro.</p>
+        </div>
+        <button class="radar-close" onclick="fecharModalLimparRegistro()">✕</button>
+      </div>
+      <div class="limpar-busca-bloco">
+        <input type="text" id="limparBusca" class="search-input-header" placeholder="Digite o nome ou a matrícula..." oninput="renderizarResultadosLimpar()" autocomplete="off">
+      </div>
+      <div class="radar-list" id="limparResultados"></div>
+      <div class="radar-foot">
+        <span>A exclusão é permanente e remove o registro da planilha.</span>
+        <button class="radar-ok" onclick="fecharModalLimparRegistro()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SENHA -->
+  <div class="senha-overlay" id="senhaOverlay">
+    <div class="senha-content">
+      <h2 id="senhaTitulo">🔒 AUTORIZAÇÃO NECESSÁRIA</h2>
+      <p id="senhaDescricao">Digite a senha para executar o processamento</p>
+      <input type="password" id="senhaInput" class="senha-input" placeholder="••••••••••" maxlength="20" onkeydown="if(event.key === 'Enter') validarSenha()">
+      <div class="senha-buttons"><button class="btn-cancelar" onclick="fecharModalSenha()">Cancelar</button><button class="btn-confirmar" onclick="validarSenha()">Confirmar</button></div>
+    </div>
+  </div>
+
+  <!-- MODAL CONFIRMAÇÃO EXCLUSÃO -->
+  <div class="confirm-overlay" id="confirmOverlay">
+    <div class="confirm-content">
+      <div class="confirm-icon">⚠️</div>
+      <h2>Confirmar Exclusão</h2>
+      <div class="confirm-info" id="confirmInfo"></div>
+      <p class="confirm-warning">🚨 Esta ação NÃO pode ser desfeita!</p>
+      <div class="confirm-buttons"><button class="btn-cancelar" onclick="fecharModalConfirmacao()">Cancelar</button><button class="btn-excluir-confirmar" id="btnConfirmarExclusao" onclick="executarExclusao()">🗑 Excluir</button></div>
+    </div>
+  </div>
+
+  <script>
+    const VALOR_MARIA_PENHA = "MARIA DA PENHA/MEDIDA PROTETIVA";
+    const RADAR_DIAS_MIN = 7;
+    const RADAR_DIAS_ATENCAO = 15;
+    const RADAR_DIAS_CRITICO = 30;
+    let dadosCompletos = [];
+    let modalTimerInterval = null;
+    let modalTimerSeconds = 30;
+    let timerAtualizacaoAutomatica = null;
+    let segundosRestantes = 60;
+    let toastTimeout = null;
+    let registroParaExcluir = null;
+    let filtroDuplicadosAtivo = false;
+    let filtroGrupoUnidadeAtivo = null;
+    let radarAutoAberto = false;
+    let filtroMotivoAtivo = null;
+    const UNIDADES_CME_LISTA = ['CME - IMPERATRIZ', 'UPR DE AÇAILÂNDIA', 'UPR DE BALSAS', 'UPR DE CAROLINA', 'UPR DE COLINAS', 'UPR DE GRAJAÚ', 'UPR DE PRESIDENTE DUTRA', 'UPR DE PORTO FRANCO', 'UPR DE BARRA DO CORDA'];
+    function isUnidadeCME(nome) { return UNIDADES_CME_LISTA.map(normalizarTexto).includes(normalizarTexto(nome || '')); }
+    let calendarioMesAtual = new Date().getMonth();
+    let calendarioAnoAtual = new Date().getFullYear();
+    let listarTodosAtivo = false;
+    let totalRegistrosMaria = 0;
+    let timeoutHoverCalendario = null;
+    let timeoutListarTodos = null;
+
+    document.addEventListener('DOMContentLoaded', function() {
+      const iniciarPainel = function() {
+        carregarDados();
+        iniciarTimerAtualizacao();
+        atualizarTimerDisplay();
+      };
+      if (window.APP_AUTH && typeof window.APP_AUTH.guard === 'function') {
+        window.APP_AUTH.guard(iniciarPainel);
+      } else {
+        console.error('Autenticação administrativa não carregada.');
+      }
+    });
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') { fecharModalRadar(); fecharModalLimparRegistro(); }
+    });
+
+    function mostrarToast(mensagem, tipo) {
+      const toast = document.getElementById('toastMessage');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toast.className = 'toast-message';
+      void toast.offsetWidth;
+      toast.textContent = mensagem;
+      toast.className = 'toast-message show ' + tipo;
+      toastTimeout = setTimeout(function() { toast.className = 'toast-message'; }, 3000);
+    }
+
+    function atualizarTimerDisplay() {
+      const agora = new Date();
+      const dia = String(agora.getDate()).padStart(2, '0');
+      const mes = String(agora.getMonth() + 1).padStart(2, '0');
+      const ano = agora.getFullYear();
+      const horas = String(agora.getHours()).padStart(2, '0');
+      const minutos = String(agora.getMinutes()).padStart(2, '0');
+      const segundos = String(agora.getSeconds()).padStart(2, '0');
+      document.getElementById('topBarInfo').textContent = `SÃO LUIS/MA, ${dia}/${mes}/${ano} ÀS ${horas}:${minutos}:${segundos} 🔄 ATUALIZANDO EM: ${segundosRestantes}S`;
+    }
+
+    function isMariaDaPenha(valor) {
+      const v = normalizarTexto(valor);
+      return v === normalizarTexto(VALOR_MARIA_PENHA) || v === "MARIA DA PENHA" || v === "MEDIDA PROTETIVA";
+    }
+
+    function iniciarTimerAtualizacao() {
+      if (timerAtualizacaoAutomatica) clearInterval(timerAtualizacaoAutomatica);
+      timerAtualizacaoAutomatica = setInterval(function() {
+        segundosRestantes--;
+        if (segundosRestantes <= 0) { segundosRestantes = 60; carregarDados(true); }
+        atualizarTimerDisplay();
+      }, 1000);
+    }
+
+    function carregarDados() {
+      const filtrosAtuais = obterSelecaoFiltrosAtual();
+      google.script.run.withSuccessHandler(function(response) {
+        if (response.success) {
+          dadosCompletos = response.data;
+          totalRegistrosMaria = dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado)).length;
+          preencherFiltros(response.filtros);
+          restaurarSelecaoFiltros(filtrosAtuais);
+          aplicarTodosFiltros();
+          atualizarEstatisticas(response.estatisticas);
+          atualizarResumoTiposTermo();
+          atualizarRadar();
+          if (document.getElementById('modalLimparRegistro').classList.contains('active')) renderizarResultadosLimpar();
+          atualizarPainelUnidades();
+          atualizarCardMaria();
+          atualizarResumoGrupoUnidade();
+          abrirRadarAutomaticoUmaVez();
+        } else {
+          mostrarToast('❌ ' + (response.error || 'Erro ao carregar dados'), 'error');
+        }
+      }).withFailureHandler(function(err) {
+        mostrarToast('❌ Falha ao carregar dados', 'error');
+      }).buscarTodosRegistros();
+    }
+
+    function obterSelecaoFiltrosAtual() {
+      return {
+        uf: document.getElementById('filtroUnidade') ? document.getElementById('filtroUnidade').value : null,
+        sf: document.getElementById('filtroSituacao') ? document.getElementById('filtroSituacao').value : null,
+        tf: document.getElementById('filtroTipoTermo') ? document.getElementById('filtroTipoTermo').value : null,
+        mf: document.getElementById('filtroTipoMonitorado') ? document.getElementById('filtroTipoMonitorado').value : null
+      };
+    }
+
+    function restaurarSelecaoFiltros(sel) {
+      if (!sel) return;
+      const su = document.getElementById('filtroUnidade');
+      const ss_ = document.getElementById('filtroSituacao');
+      const st = document.getElementById('filtroTipoTermo');
+      const sm = document.getElementById('filtroTipoMonitorado');
+      if (su && sel.uf && [...su.options].some(o => o.value === sel.uf)) su.value = sel.uf;
+      if (ss_ && sel.sf && [...ss_.options].some(o => o.value === sel.sf)) ss_.value = sel.sf;
+      if (st && sel.tf && [...st.options].some(o => o.value === sel.tf)) st.value = sel.tf;
+      if (sm && sel.mf && [...sm.options].some(o => o.value === sel.mf)) sm.value = sel.mf;
+    }
+
+    function atualizarDashboard() { segundosRestantes = 60; carregarDados(); }
+
+    function preencherFiltros(filtros) {
+      const su = document.getElementById('filtroUnidade');
+      const ss_ = document.getElementById('filtroSituacao');
+      const st = document.getElementById('filtroTipoTermo');
+      const sm = document.getElementById('filtroTipoMonitorado');
+      su.innerHTML = '<option value="TODAS UNIDADES">TODAS UNIDADES</option>';
+      if (filtros && filtros.unidades) filtros.unidades.forEach(u => su.innerHTML += `<option value="${u}">${u}</option>`);
+      ss_.innerHTML = '<option value="TODAS SITUAÇÕES">TODAS SITUAÇÕES</option>';
+      if (filtros && filtros.situacoes) filtros.situacoes.forEach(s => ss_.innerHTML += `<option value="${s}">${s}</option>`);
+      const tiposTermo = [...new Set(dadosCompletos.map(i => i.colM_tipoTermo).filter(Boolean))];
+      st.innerHTML = '<option value="TODOS TIPOS">TODOS TIPOS</option>';
+      tiposTermo.sort().forEach(t => st.innerHTML += `<option value="${t}">${t}</option>`);
+      const tiposMon = [...new Set(dadosCompletos.map(i => i.colN_tipoMonitorado).filter(Boolean))];
+      sm.innerHTML = '<option value="TODOS MONITORADOS">TODOS MONITORADOS</option>';
+      tiposMon.sort().forEach(t => sm.innerHTML += `<option value="${t}">${t}</option>`);
+    }
+
+    function alternarFiltroDuplicados() {
+      filtroDuplicadosAtivo = !filtroDuplicadosAtivo;
+      const btn = document.getElementById('btnFiltroDuplicados');
+      const badge = document.getElementById('badgeDuplicados');
+      btn.classList.toggle('ativo', filtroDuplicadosAtivo);
+      badge.style.display = filtroDuplicadosAtivo ? 'inline-block' : 'none';
+      aplicarTodosFiltros();
+    }
+
+    function alternarFiltroGrupoUnidade(grupo) {
+      filtroGrupoUnidadeAtivo = (filtroGrupoUnidadeAtivo === grupo) ? null : grupo;
+      document.getElementById('btnGrupoCME').classList.toggle('ativo', filtroGrupoUnidadeAtivo === 'cme');
+      document.getElementById('btnGrupoSME').classList.toggle('ativo', filtroGrupoUnidadeAtivo === 'sme');
+      atualizarResumoGrupoUnidade();
+      aplicarTodosFiltros();
+    }
+
+    function atualizarResumoGrupoUnidade() {
+      const bloco = document.getElementById('resumoGrupoUnidadeHeader');
+      const lateral = document.getElementById('listaLateralUnidades');
+      if (!filtroGrupoUnidadeAtivo) { bloco.classList.remove('visivel'); lateral.classList.remove('visivel'); return; }
+      let base = dadosCompletos.filter(i => {
+        const u = i.colI_local;
+        if (filtroGrupoUnidadeAtivo === 'cme') return isUnidadeCME(u);
+        return u && u.toString().trim() && !isUnidadeCME(u);
+      });
+      const cont = {};
+      base.forEach(i => {
+        const u = (i.colI_local || '').toString().trim();
+        if (u) cont[u] = (cont[u] || 0) + 1;
+      });
+      const unidadesOrdenadas = Object.keys(cont).sort();
+      let html = '';
+      unidadesOrdenadas.forEach((u, idx) => { if (idx > 0) html += '<span class="resumo-separator">|</span>'; html += `<span class="resumo-item">${u}:<span class="resumo-valor">${cont[u]}</span></span>`; });
+      document.getElementById('resumoGrupoUnidadeItens').innerHTML = html || '<span class="resumo-item">Nenhum registro</span>';
+      // Em telas largas a legenda aparece como lista lateral; nas demais, no local original
+      bloco.classList.add('visivel');
+      const ul = document.getElementById('listaLateralItens');
+      ul.innerHTML = '';
+      let totalGrupo = 0;
+      unidadesOrdenadas.forEach(function(u) {
+        totalGrupo += cont[u];
+        const li = document.createElement('li');
+        const nome = document.createElement('span'); nome.className = 'un-nome'; nome.textContent = u;
+        const qtd = document.createElement('span'); qtd.className = 'un-qtd'; qtd.textContent = cont[u];
+        li.appendChild(nome); li.appendChild(qtd);
+        ul.appendChild(li);
+      });
+      if (unidadesOrdenadas.length === 0) {
+        const li = document.createElement('li'); li.textContent = 'Nenhum registro'; ul.appendChild(li);
+      }
+      document.getElementById('listaLateralTitulo').textContent = filtroGrupoUnidadeAtivo === 'cme' ? 'UNIDADES · CME' : 'UNIDADES · SME';
+      document.getElementById('listaLateralTotal').textContent = totalGrupo;
+      lateral.classList.add('visivel');
+    }
+
+    function obterMatriculasDuplicadas(dados) {
+      const c = {};
+      const dup = new Set();
+      dados.forEach(i => { const m = (i.colA_id || '').toString().trim(); if (m) c[m] = (c[m] || 0) + 1; });
+      for (const [m, n] of Object.entries(c)) if (n > 1) dup.add(m);
+      return dup;
+    }
+
+    function aplicarTodosFiltros() {
+      const uf = document.getElementById('filtroUnidade').value;
+      const sf = document.getElementById('filtroSituacao').value;
+      const tf = document.getElementById('filtroTipoTermo').value;
+      const mf = document.getElementById('filtroTipoMonitorado').value;
+      const busca = document.getElementById('campoBusca').value.trim().toUpperCase();
+      let dados = dadosCompletos;
+      if (filtroDuplicadosAtivo) { const dup = obterMatriculasDuplicadas(dadosCompletos); dados = dados.filter(i => dup.has((i.colA_id || '').toString().trim())); }
+      if (filtroGrupoUnidadeAtivo === 'cme') dados = dados.filter(i => isUnidadeCME(i.colI_local));
+      else if (filtroGrupoUnidadeAtivo === 'sme') dados = dados.filter(i => i.colI_local && i.colI_local.toString().trim() && !isUnidadeCME(i.colI_local));      if (uf !== 'TODAS UNIDADES') dados = dados.filter(i => i.colI_local && i.colI_local.toString().toUpperCase() === uf.toUpperCase());
+      if (sf !== 'TODAS SITUAÇÕES') dados = dados.filter(i => normalizarTexto(i.colG_status || '') === normalizarTexto(sf));
+      if (tf !== 'TODOS TIPOS') dados = dados.filter(i => i.colM_tipoTermo && i.colM_tipoTermo.toString().toUpperCase() === tf.toUpperCase());
+      if (mf !== 'TODOS MONITORADOS') dados = dados.filter(i => i.colN_tipoMonitorado && i.colN_tipoMonitorado.toString().toUpperCase() === mf.toUpperCase());
+      if (filtroMotivoAtivo) dados = dados.filter(i => normalizarTexto(i.colC_situacao || '') === filtroMotivoAtivo);
+      if (busca) dados = dados.filter(i => (i.colA_id || '').toString().toUpperCase().includes(busca) || normalizarTexto(i.colB || '').includes(busca));
+      atualizarTabela(dados);
+    }
+
+    function definirMotivoAtivo(motivo) {
+      filtroMotivoAtivo = motivo ? normalizarTexto(motivo) : null;
+      document.querySelectorAll('.stat-card[data-motivo]').forEach(function(c) {
+        c.classList.toggle('ativo', !!filtroMotivoAtivo && normalizarTexto(c.getAttribute('data-motivo')) === filtroMotivoAtivo);
+      });
+    }
+    function limparBusca() { document.getElementById('campoBusca').value = ''; definirMotivoAtivo(null); aplicarTodosFiltros(); }
+    function limparCache() { google.script.run.withSuccessHandler(r => mostrarToast(r.message || 'Cache limpo!', 'success')).limparCacheHTML(); }
+    function gerarDemonstrativo() { window.print(); }
+    function escaparTexto(t) { if (!t) return ''; return t.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t'); }
+    function formatarDataExibicao(d) { if (!d) return ''; const m = d.toString().match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : d.toString(); }
+    function calcularDiasDesdePrimeiroTermo(dt) { if (!dt) return null; const m = dt.toString().match(/^(\d{4})-(\d{2})-(\d{2})$/); const d = m ? new Date(m[1], m[2]-1, m[3]) : new Date(dt); if (isNaN(d)) return null; const h = new Date(); h.setHours(0,0,0,0); d.setHours(0,0,0,0); return Math.floor((h - d) / 86400000); }
+
+    // ============ RADAR DE PENDÊNCIAS ============
+    // Pendência = registro ainda não concluído/finalizado, contado a partir da data inicial (coluna D).
+    const RADAR_ANO_MINIMO = 2000; // datas anteriores a este ano são tratadas como inválidas
+    function diasPendencia(dt) {
+      const m = (dt || '').toString().match(/^(\d{4})-/);
+      if (!m || parseInt(m[1], 10) < RADAR_ANO_MINIMO) return null;
+      return calcularDiasDesdePrimeiroTermo(dt);
+    }
+    function obterPendenciasAntigas() {
+      const lista = [];
+      dadosCompletos.forEach(item => {
+        if (!((item.colB || '').toString().trim() || (item.colA_id || '').toString().trim())) return;
+        const sit = normalizarTexto(item.colG_status || '');
+        if (sit === 'CONCLUIDO') return;
+        if (normalizarTexto(item.colH_finalizado || '') === 'FINALIZADO') return;
+        const dias = diasPendencia(item.colD_dataInicial);
+        if (dias === null || dias < RADAR_DIAS_MIN) return;
+        lista.push({ item: item, dias: dias });
+      });
+      lista.sort((a, b) => b.dias - a.dias);
+      return lista;
+    }
+
+    // ----- Cor dinâmica dos cartões laterais (recalculada a cada atualização dos dados) -----
+    function nivelPorDias(d) { return d >= RADAR_DIAS_CRITICO ? 'red' : d >= RADAR_DIAS_ATENCAO ? 'orange' : 'gray'; }
+    function diasPendenteMaisAntigo(registros) {
+      let max = null;
+      registros.forEach(function(i) {
+        if (!((i.colB || '').toString().trim() || (i.colA_id || '').toString().trim())) return;
+        if (normalizarTexto(i.colG_status || '') === 'CONCLUIDO') return;
+        if (normalizarTexto(i.colH_finalizado || '') === 'FINALIZADO') return;
+        const d = diasPendencia(i.colD_dataInicial);
+        if (d === null) return;
+        if (max === null || d > max) max = d;
+      });
+      return max;
+    }
+    function aplicarNivelCard(id, dias) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('nivel-red', 'nivel-orange', 'nivel-gray');
+      el.classList.add('nivel-' + (dias === null ? 'gray' : nivelPorDias(dias)));
+      el.title = dias === null ? 'Sem pendências' : 'Pendência mais antiga: ' + dias + ' dias';
+    }
+
+    function atualizarRadar() {
+      const lista = obterPendenciasAntigas();
+      const g30 = lista.filter(p => p.dias >= RADAR_DIAS_CRITICO);
+      const g15 = lista.filter(p => p.dias >= RADAR_DIAS_ATENCAO && p.dias < RADAR_DIAS_CRITICO);
+      const g7 = lista.filter(p => p.dias < RADAR_DIAS_ATENCAO);
+
+      document.getElementById('radarChip7').textContent = lista.length;
+      document.getElementById('radarChip15').textContent = g15.length + g30.length;
+      document.getElementById('radarChip30').textContent = g30.length;
+      document.getElementById('radarBox30').textContent = g30.length;
+      document.getElementById('radarBox15').textContent = g15.length;
+      document.getElementById('radarBox7').textContent = g7.length;
+
+      const flutuante = document.getElementById('radarFloat');
+      if (lista.length > 0) {
+        document.getElementById('radarFloatTotal').textContent = `${lista.length} tarefa${lista.length > 1 ? 's' : ''} antiga${lista.length > 1 ? 's' : ''}`;
+        document.getElementById('radarFloatMax').textContent = `${lista[0].dias} dias`;
+        flutuante.style.display = 'flex';
+      } else {
+        flutuante.style.display = 'none';
+      }
+      aplicarNivelCard('radarFloat', lista.length ? lista[0].dias : null);
+
+      const container = document.getElementById('radarLista');
+      container.innerHTML = '';
+      if (lista.length === 0) {
+        container.innerHTML = '<div class="radar-vazio">✅ Nenhuma pendência com 7 dias ou mais. Tudo em dia!</div>';
+        return;
+      }
+      const grupos = [
+        { titulo: 'Crítico · 30 dias ou mais', cls: 'red', itens: g30 },
+        { titulo: 'Atenção · 15 a 29 dias', cls: 'orange', itens: g15 },
+        { titulo: 'Acompanhamento · 7 a 14 dias', cls: 'gray', itens: g7 }
+      ];
+      grupos.forEach(function(g) {
+        if (g.itens.length === 0) return;
+        const titulo = document.createElement('div');
+        titulo.className = 'radar-grupo-titulo';
+        titulo.appendChild(document.createTextNode(g.titulo + ' '));
+        const cont = document.createElement('span');
+        cont.className = 'radar-grupo-count';
+        cont.textContent = g.itens.length;
+        titulo.appendChild(cont);
+        container.appendChild(titulo);
+
+        g.itens.forEach(function(p) {
+          const it = p.item;
+          const card = document.createElement('div');
+          card.className = 'radar-card ' + g.cls;
+          card.title = 'Localizar na tabela';
+
+          const top = document.createElement('div'); top.className = 'radar-card-top';
+          const nome = document.createElement('span'); nome.className = 'radar-card-nome'; nome.textContent = it.colB || 'SEM NOME';
+          const dias = document.createElement('span'); dias.className = 'radar-card-dias'; dias.textContent = `${p.dias} dias pendente`;
+          top.appendChild(nome); top.appendChild(dias);
+
+          const motivo = document.createElement('div'); motivo.className = 'radar-card-motivo';
+          motivo.textContent = [it.colC_situacao, it.colI_local].filter(Boolean).join(' · ');
+
+          const meta = document.createElement('div'); meta.className = 'radar-card-meta';
+          const sId = document.createElement('span'); sId.textContent = 'ID: ' + (it.colA_id || 'N/I');
+          const sData = document.createElement('span'); sData.textContent = 'Pendente desde: ' + (formatarDataExibicao(it.colD_dataInicial) || 'N/I');
+          meta.appendChild(sId); meta.appendChild(sData);
+
+          card.appendChild(top); card.appendChild(motivo); card.appendChild(meta);
+          card.addEventListener('click', function() { localizarNaTabela(it.colA_id); });
+          container.appendChild(card);
+        });
+      });
+    }
+
+    function localizarNaTabela(matricula) {
+      fecharModalRadar();
+      definirMotivoAtivo(null);
+      filtroDuplicadosAtivo = false;
+      document.getElementById('btnFiltroDuplicados').classList.remove('ativo');
+      document.getElementById('badgeDuplicados').style.display = 'none';
+      filtroGrupoUnidadeAtivo = null;
+      document.getElementById('btnGrupoCME').classList.remove('ativo');
+      document.getElementById('btnGrupoSME').classList.remove('ativo');
+      document.getElementById('resumoGrupoUnidadeHeader').classList.remove('visivel');
+      document.getElementById('listaLateralUnidades').classList.remove('visivel');
+      document.getElementById('filtroUnidade').value = 'TODAS UNIDADES';
+      document.getElementById('filtroSituacao').value = 'TODAS SITUAÇÕES';
+      document.getElementById('filtroTipoTermo').value = 'TODOS TIPOS';
+      document.getElementById('filtroTipoMonitorado').value = 'TODOS MONITORADOS';
+      document.getElementById('campoBusca').value = matricula || '';
+      aplicarTodosFiltros();
+      const tabela = document.querySelector('.table-container');
+      if (tabela) tabela.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function abrirModalRadar() { atualizarRadar(); document.getElementById('modalRadar').classList.add('active'); }
+    function fecharModalRadar() { document.getElementById('modalRadar').classList.remove('active'); }
+
+    // Abre o radar automaticamente uma vez por sessão do navegador, se houver pendências antigas.
+    function abrirRadarAutomaticoUmaVez() {
+      if (radarAutoAberto) return;
+      radarAutoAberto = true;
+      let jaVisto = false;
+      try { jaVisto = sessionStorage.getItem('radarVisto') === '1'; } catch (e) {}
+      if (jaVisto) return;
+      if (obterPendenciasAntigas().length > 0) {
+        abrirModalRadar();
+        try { sessionStorage.setItem('radarVisto', '1'); } catch (e) {}
+      }
+    }
+
+    document.addEventListener('click', function(e) { if (e.target.id === 'modalRadar') fecharModalRadar(); });
+
+    // ============ MODAL MARIA DA PENHA ============
+    function abrirModalMariaPenha() {
+      calendarioMesAtual = new Date().getMonth();
+      calendarioAnoAtual = new Date().getFullYear();
+      listarTodosAtivo = false;
+      document.getElementById('btnListarTodos').classList.remove('ativo');
+      document.getElementById('btnListarTodos').innerHTML = '📋 LISTAR TODOS MARIA DA PENHA';
+      document.getElementById('legendaTotalLista').classList.remove('visible');
+      document.getElementById('modalMariaPenha').classList.add('active');
+      (function() {
+        const h = new Date();
+        const iso = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
+        const maria = dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado));
+        document.getElementById('mariaBoxTotal').textContent = maria.length;
+        document.getElementById('mariaBoxHoje').textContent = maria.filter(i => i.colF_dataFinal === iso).length;
+        document.getElementById('mariaBoxAtraso').textContent = maria.filter(i => i.colF_dataFinal && i.colF_dataFinal < iso && normalizarTexto(i.colG_status) !== 'CONCLUIDO').length;
+      })();
+      atualizarListagemDiaAtual();
+      gerarCalendarioMariaPenha();
+    }
+    function fecharModalMariaPenha() {
+      if (timeoutListarTodos) clearTimeout(timeoutListarTodos);
+      if (timeoutHoverCalendario) clearTimeout(timeoutHoverCalendario);
+      document.getElementById('modalMariaPenha').classList.remove('active');
+    }
+
+    function obterRegistrosMariaDaData(dia) {
+      return dadosCompletos.filter(item => {
+        if (!isMariaDaPenha(item.colN_tipoMonitorado)) return false;
+        const dr = item.colF_dataFinal;
+        if (!dr) return false;
+        const m = dr.toString().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!m) return false;
+        return parseInt(m[1]) === calendarioAnoAtual && (parseInt(m[2]) - 1) === calendarioMesAtual && parseInt(m[3]) === dia;
+      });
+    }
+
+    function obterTodosRegistrosMaria() {
+      return dadosCompletos.filter(item => isMariaDaPenha(item.colN_tipoMonitorado));
+    }
+
+    function renderizarListagem(registros) {
+      const tbody = document.getElementById('modalMariaTbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      if (registros.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#999;">Nenhum registro para o dia atual.</td></tr>';
+        return;
+      }
+      registros.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${item.colA_id || ''}</td><td style="text-align:left;">${item.colB || ''}</td><td>${item.colC_situacao || ''}</td><td>${formatarDataExibicao(item.colF_dataFinal)}</td><td>${item.colG_status || ''}</td><td>${item.colI_local || ''}</td><td>${item.colM_tipoTermo || ''}</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function atualizarListagemDiaAtual() {
+      const hoje = new Date();
+      if (calendarioMesAtual === hoje.getMonth() && calendarioAnoAtual === hoje.getFullYear()) {
+        renderizarListagem(obterRegistrosMariaDaData(hoje.getDate()));
+      } else {
+        renderizarListagem([]);
+      }
+    }
+
+    function alternarListarTodos() {
+      listarTodosAtivo = !listarTodosAtivo;
+      const btn = document.getElementById('btnListarTodos');
+      const legenda = document.getElementById('legendaTotalLista');
+      if (listarTodosAtivo) {
+        btn.classList.add('ativo');
+        btn.innerHTML = '📋 LISTAR TODOS MARIA DA PENHA <span class="texto-ativo-verde">ATIVO</span> <span class="bolinha-verde-piscante"></span>';
+        legenda.textContent = `TOTAL NA LISTA: ${totalRegistrosMaria}`;
+        legenda.classList.add('visible');
+        renderizarListagem(obterTodosRegistrosMaria());
+        if (timeoutListarTodos) clearTimeout(timeoutListarTodos);
+        timeoutListarTodos = setTimeout(function() {
+          listarTodosAtivo = false;
+          btn.classList.remove('ativo');
+          btn.innerHTML = '📋 LISTAR TODOS MARIA DA PENHA';
+          legenda.classList.remove('visible');
+          atualizarListagemDiaAtual();
+        }, 30000);
+      } else {
+        btn.classList.remove('ativo');
+        btn.innerHTML = '📋 LISTAR TODOS MARIA DA PENHA';
+        legenda.classList.remove('visible');
+        if (timeoutListarTodos) clearTimeout(timeoutListarTodos);
+        atualizarListagemDiaAtual();
+      }
+    }
+
+    function gerarCalendarioMariaPenha() {
+      const container = document.getElementById('calendarioContainer');
+      if (!container) return;
+      const registros = dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado));
+      const nomes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+      const diasSem = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+      const primeiro = new Date(calendarioAnoAtual, calendarioMesAtual, 1);
+      const ultimo = new Date(calendarioAnoAtual, calendarioMesAtual + 1, 0);
+      const hoje = new Date();
+      const agPorDia = {};
+      registros.forEach(i => {
+        const dr = i.colF_dataFinal;
+        if (!dr) return;
+        const m = dr.toString().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (m && parseInt(m[1]) === calendarioAnoAtual && (parseInt(m[2])-1) === calendarioMesAtual) {
+          agPorDia[parseInt(m[3])] = (agPorDia[parseInt(m[3])] || 0) + 1;
+        }
+      });
+      let html = `<div class="calendario-header"><div class="calendario-nav"><button class="calendario-nav-btn" onclick="mudarMesCalendario(-1)">←</button><button class="calendario-nav-btn" onclick="mudarMesCalendario(1)">→</button></div><span class="calendario-titulo">${nomes[calendarioMesAtual]} / ${calendarioAnoAtual}</span></div>`;
+      html += `<div class="calendario-grid">`;
+      diasSem.forEach(d => html += `<div class="calendario-dia-semana">${d}</div>`);
+      for (let i = 0; i < primeiro.getDay(); i++) html += `<div class="calendario-dia"></div>`;
+      for (let dia = 1; dia <= ultimo.getDate(); dia++) {
+        const tem = agPorDia[dia] || 0;
+        const ehHoje = (dia === hoje.getDate() && calendarioMesAtual === hoje.getMonth() && calendarioAnoAtual === hoje.getFullYear());
+        let cls = 'calendario-dia';
+        if (ehHoje) cls += ' calendario-dia-hoje';
+        if (tem > 0 && !ehHoje) cls += ' calendario-dia-agendado-hover';
+        const mouseover = tem > 0 ? `onmouseover="hoverDataCalendario(${dia}, this)"` : '';
+        html += `<div class="${cls}" data-dia="${dia}" ${mouseover}>${dia}</div>`;
+      }
+      html += `</div>`;
+      container.innerHTML = html;
+    }
+
+    function hoverDataCalendario(dia, el) {
+      if (listarTodosAtivo) return;
+      if (timeoutHoverCalendario) clearTimeout(timeoutHoverCalendario);
+      document.querySelectorAll('.calendario-dia').forEach(d => d.classList.remove('calendario-dia-selecionado'));
+      el.classList.add('calendario-dia-selecionado');
+      renderizarListagem(obterRegistrosMariaDaData(dia));
+      timeoutHoverCalendario = setTimeout(function() {
+        el.classList.remove('calendario-dia-selecionado');
+        atualizarListagemDiaAtual();
+      }, 10000);
+    }
+
+    function mudarMesCalendario(delta) {
+      calendarioMesAtual += delta;
+      if (calendarioMesAtual < 0) { calendarioMesAtual = 11; calendarioAnoAtual--; }
+      if (calendarioMesAtual > 11) { calendarioMesAtual = 0; calendarioAnoAtual++; }
+      atualizarListagemDiaAtual();
+      gerarCalendarioMariaPenha();
+    }
+
+    function gerarPDFMariaPenha() {
+      const registros = listarTodosAtivo ? obterTodosRegistrosMaria() : obterRegistrosMariaDaData(new Date().getDate());
+      const hoje = new Date();
+      const dataFormatada = hoje.toLocaleDateString('pt-BR');
+      let html = `
+        <html><head><title>RELAÇÃO DE PRIORIDADES EMERGENCIAIS ( MARIA DA PENHA )</title>
+        <style>
+          body { font-family: 'Times New Roman', serif; font-size: 9px; padding: 20px; }
+          h1 { text-align: center; font-size: 14px; margin-bottom: 4px; }
+          h2 { text-align: center; font-size: 12px; font-weight: normal; margin-bottom: 10px; }
+          .info { text-align: center; font-size: 8px; margin-bottom: 15px; }
+          table { width: 100%; border-collapse: collapse; font-size: 8px; }
+          th { background: #ddd; border: 1px solid #000; padding: 5px 4px; font-size: 7px; font-weight: bold; text-align: center; }
+          td { border: 1px solid #000; padding: 5px 4px; font-size: 7.5px; text-align: center; }
+          .footer-info { text-align: center; margin-top: 20px; font-size: 8px; color: #666; border-top: 1px solid #000; padding-top: 6px; }
+        </style></head><body>
+        <h1>SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</h1>
+        <h2>RELAÇÃO DE PRIORIDADES EMERGENCIAIS ( MARIA DA PENHA )</h2>
+        <div class="info">Total de registros: ${registros.length} | Gerado em: ${dataFormatada}</div>
+        <table><thead><tr><th>MATRÍCULA</th><th>NOME DO INTERNO</th><th>UNIDADE SUPORTE</th><th>SITUAÇÃO</th><th>DATA RETORNO</th></tr></thead><tbody>
+        ${registros.map(i => `<tr><td>${i.colA_id||''}</td><td style="text-align:left;">${i.colB||''}</td><td>${i.colI_local||''}</td><td>${i.colG_status||''}</td><td>${formatarDataExibicao(i.colF_dataFinal)}</td></tr>`).join('')}
+        </tbody></table>
+        <div class="footer-info">SÃO LUIS/MA, ${dataFormatada} | Desenvolvido e Elaborado por Uriandson's Cruz</div>
+        </body></html>`;
+      const win = window.open('', '_blank');
+      win.document.write(html);
+      win.document.close();
+      win.onload = () => win.print();
+    }
+
+    document.addEventListener('click', function(e) { if (e.target.id === 'modalMariaPenha') fecharModalMariaPenha(); });
+
+    // ============ MODAL UNIDADES ============
+    function obterDadosPorUnidade() {
+      const unidades = {};
+      dadosCompletos.forEach(i => {
+        const u = (i.colI_local || '').toString().trim();
+        if (!u) return;
+        if (!unidades[u]) unidades[u] = { total: 0, reuSolto: 0, manutencao: 0 };
+        const tipo = normalizarTexto(i.colM_tipoTermo || '');
+        if (tipo === 'REU SOLTO') { unidades[u].reuSolto++; unidades[u].total++; }
+        else if (tipo === 'MANUTENCAO') { unidades[u].manutencao++; unidades[u].total++; }
+      });
+      const grupoCME = {}, grupoSME = {};
+      Object.keys(unidades).forEach(u => {
+        if (isUnidadeCME(u)) grupoCME[u] = unidades[u];
+        else grupoSME[u] = unidades[u];
+      });
+      return { grupoCME, grupoSME };
+    }
+
+    function atualizarCardMaria() {
+      const h = new Date();
+      const iso = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
+      const n = dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado) && i.colF_dataFinal === iso).length;
+      document.getElementById('mariaFloatHoje').textContent = n;
+      document.getElementById('mariaFloat').style.display = 'flex';
+      aplicarNivelCard('mariaFloat', diasPendenteMaisAntigo(dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado))));
+    }
+
+    function atualizarPainelUnidades() {
+      const { grupoCME, grupoSME } = obterDadosPorUnidade();
+      const soma = g => Object.keys(g).reduce((acc, u) => acc + g[u].total, 0);
+      const cme = soma(grupoCME), sme = soma(grupoSME);
+      document.getElementById('unidFloatTotal').textContent = cme + sme;
+      document.getElementById('unidFloatCme').textContent = cme;
+      document.getElementById('unidFloatSme').textContent = sme;
+      document.getElementById('unidadesFloat').style.display = 'flex';
+      aplicarNivelCard('unidadesFloat', diasPendenteMaisAntigo(dadosCompletos.filter(i => (i.colI_local || '').toString().trim())));
+    }
+
+    function abrirModalUnidades() {
+      document.getElementById('modalUnidades').classList.add('active');
+
+      const { grupoCME, grupoSME } = obterDadosPorUnidade();
+      const somaG = g => Object.keys(g).reduce((acc, u) => acc + g[u].total, 0);
+      document.getElementById('unidBoxCme').textContent = somaG(grupoCME);
+      document.getElementById('unidBoxSme').textContent = somaG(grupoSME);
+      document.getElementById('unidBoxTotal').textContent = somaG(grupoCME) + somaG(grupoSME);
+
+      const montarBloco = (titulo, grupo, chave, aberta) => {
+        const nomes = Object.keys(grupo).sort();
+        if (nomes.length === 0) return '';
+        let totalGeral = 0, totalReuSolto = 0, totalManutencao = 0, cards = '';
+        nomes.forEach(u => {
+          const d = grupo[u];
+          totalGeral += d.total; totalReuSolto += d.reuSolto; totalManutencao += d.manutencao;
+          cards += `<div class="modal-unidade-card">
+            <div class="modal-unidade-topo"><span class="modal-unidade-nome">${u}</span><span class="modal-unidade-total">${d.total}</span></div>
+            <div class="modal-unidade-detalhe"><span>RÉU SOLTO: <strong>${d.reuSolto}</strong></span><span>MANUTENÇÃO: <strong>${d.manutencao}</strong></span></div>
+          </div>`;
+        });
+        return `<div class="unidade-bloco-secao" data-bloco="${chave}">
+          <div class="unidade-bloco-titulo" onclick="toggleBlocoUnidade('${chave}')">
+            <div class="unidade-bloco-titulo-esq">
+              <span class="bloco-toggle-icon" id="toggleIcon-${chave}">${aberta ? '−' : '+'}</span>
+              <h3>${titulo}</h3>
+            </div>
+            <div class="unidade-bloco-totais">
+              <span class="bloco-total-badge geral">Total Geral: ${totalGeral}</span>
+              <span class="bloco-total-badge reu">RÉU SOLTO: ${totalReuSolto}</span>
+              <span class="bloco-total-badge man">MANUTENÇÃO: ${totalManutencao}</span>
+            </div>
+          </div>
+          <div class="modal-unidades-grid" id="blocoGrid-${chave}" style="display:${aberta ? 'grid' : 'none'}">${cards}</div>
+        </div>`;
+      };
+
+      const body = document.getElementById('modalUnidadesBody');
+      body.innerHTML = montarBloco('🏢 CENTRAL DE MONITORAMENTO - CME', grupoCME, 'cme', false) + montarBloco('🏢 SUPERVISÃO DE MONITORAMENTO - SME', grupoSME, 'sme', false);
+    }
+
+    function toggleBlocoUnidade(chave) {
+      const alvo = document.getElementById('blocoGrid-' + chave);
+      if (!alvo) return;
+      const estaAberto = alvo.style.display !== 'none';
+      document.querySelectorAll('.modal-unidades-grid[id^="blocoGrid-"]').forEach(g => { g.style.display = 'none'; });
+      document.querySelectorAll('.bloco-toggle-icon').forEach(ic => { ic.textContent = '+'; });
+      if (!estaAberto) {
+        alvo.style.display = 'grid';
+        document.getElementById('toggleIcon-' + chave).textContent = '−';
+      }
+    }
+
+    function fecharModalUnidades() { document.getElementById('modalUnidades').classList.remove('active'); }
+
+    function gerarPDFUnidades() {
+      const { grupoCME, grupoSME } = obterDadosPorUnidade();
+      const hoje = new Date();
+      const dataFormatada = hoje.toLocaleDateString('pt-BR');
+
+      const montarTabelaBloco = (titulo, grupo) => {
+        const nomes = Object.keys(grupo).sort();
+        if (nomes.length === 0) return '';
+        let totalGeral = 0, totalReuSolto = 0, totalManutencao = 0, linhas = '';
+        nomes.forEach(u => {
+          const d = grupo[u];
+          totalGeral += d.total; totalReuSolto += d.reuSolto; totalManutencao += d.manutencao;
+          linhas += `<tr><td style="text-align:left;">${u}</td><td>${d.total}</td><td>${d.reuSolto}</td><td>${d.manutencao}</td></tr>`;
+        });
+        return `<h3>${titulo}</h3>
+          <table><thead><tr><th>UNIDADE</th><th>TOTAL</th><th>RÉU SOLTO</th><th>MANUTENÇÃO</th></tr></thead>
+          <tbody>${linhas}<tr class="linha-total"><td style="text-align:left;">TOTAL GERAL</td><td>${totalGeral}</td><td>${totalReuSolto}</td><td>${totalManutencao}</td></tr></tbody></table>`;
+      };
+
+      let html = `
+        <html><head><title>TOTAL DE TERMOS EMITIDOS POR UNIDADE</title>
+        <style>
+          body { font-family: 'Times New Roman', serif; font-size: 9px; padding: 20px; }
+          h1 { text-align: center; font-size: 14px; margin-bottom: 4px; }
+          h2 { text-align: center; font-size: 11px; font-weight: normal; margin-bottom: 15px; }
+          h3 { font-size: 11px; margin: 18px 0 6px 0; border-bottom: 1px solid #000; padding-bottom: 4px; }
+          table { width: 100%; border-collapse: collapse; font-size: 8px; margin-bottom: 10px; }
+          th { background: #ddd; border: 1px solid #000; padding: 5px 4px; font-size: 7.5px; font-weight: bold; text-align: center; }
+          td { border: 1px solid #000; padding: 5px 4px; font-size: 8px; text-align: center; }
+          .linha-total td { font-weight: bold; background: #f0f0f0; }
+          .footer-info { text-align: center; margin-top: 20px; font-size: 8px; color: #666; border-top: 1px solid #000; padding-top: 6px; }
+        </style></head><body>
+        <h1>SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</h1>
+        <h2>TOTAL DE TERMOS EMITIDOS POR UNIDADE — Gerado em ${dataFormatada}</h2>
+        ${montarTabelaBloco('CENTRAL DE MONITORAMENTO - CME', grupoCME)}
+        ${montarTabelaBloco('SUPERVISÃO DE MONITORAMENTO - SME', grupoSME)}
+        <div class="footer-info">SÃO LUIS/MA, ${dataFormatada} | Desenvolvido e Elaborado por Uriandson's Cruz</div>
+        </body></html>`;
+      const win = window.open('', '_blank');
+      win.document.write(html);
+      win.document.close();
+      win.onload = () => win.print();
+    }
+
+    // ============ MODAL OBSERVAÇÃO ============
+    function abrirModalObservacao(obs, id, nome, sit, serv, reg1, dataS) {
+      if (modalTimerInterval) clearInterval(modalTimerInterval);
+      document.getElementById('modalInfoDados').innerHTML = `<p><span class="info-icon">🔢</span> <strong>Matrícula:</strong> ${id || 'N/I'}</p><p><span class="info-icon">👤</span> <strong>Nome:</strong> ${nome || 'N/I'}</p><p><span class="info-icon">📌</span> <strong>Situação:</strong> ${sit || 'N/I'}</p><p><span class="info-icon">📅</span> <strong>Data Saída:</strong> ${formatarDataExibicao(dataS) || 'N/I'}</p><p><span class="info-icon">🖥</span> <strong>Servidor:</strong> ${serv || 'N/I'}</p>`;
+      const mpt = document.getElementById('modalPrimeiroTermo');
+      if (reg1) {
+        mpt.style.display = 'block';
+        document.getElementById('modalDataPrimeiroTermo').textContent = `📅 Data do 1º Termo: ${formatarDataExibicao(reg1)}`;
+        const dias = calcularDiasDesdePrimeiroTermo(reg1);
+        const md = document.getElementById('modalDiasPrimeiroTermo');
+        if (dias !== null) {
+          md.textContent = `📆 ${dias} dias desde o 1º termo`;
+          md.style.color = dias > 30 ? '#ff0000' : dias > 15 ? '#ff9800' : '#1a73e8';
+          md.style.background = 'rgba(26,115,232,0.1)';
+        } else { md.textContent = 'Data inválida'; md.style.color = '#999'; }
+      } else { mpt.style.display = 'none'; }
+      document.getElementById('modalTextoObservacao').textContent = obs || 'Nenhuma observação.';
+      modalTimerSeconds = 30;
+      document.getElementById('modalTimer').textContent = `Fechando em ${modalTimerSeconds} segundos...`;
+      document.getElementById('modalObservacao').classList.add('active');
+      modalTimerInterval = setInterval(function() {
+        modalTimerSeconds--;
+        document.getElementById('modalTimer').textContent = `Fechando em ${modalTimerSeconds} segundos...`;
+        if (modalTimerSeconds <= 0) fecharModal();
+      }, 1000);
+    }
+    function fecharModal() { if (modalTimerInterval) clearInterval(modalTimerInterval); document.getElementById('modalObservacao').classList.remove('active'); }
+
+    // ============ EXCLUSÃO ============
+    function abrirModalConfirmacao(row, mat, nome) {
+      registroParaExcluir = { row, mat: (mat || '').toString(), nome };
+      document.getElementById('confirmInfo').innerHTML = `<p><strong>🔢 Matrícula:</strong> ${mat || 'N/I'}</p><p><strong>👤 Nome:</strong> ${nome || 'N/I'}</p>`;
+      document.getElementById('confirmOverlay').classList.add('active');
+    }
+    function fecharModalConfirmacao() { document.getElementById('confirmOverlay').classList.remove('active'); }
+    function executarExclusao() {
+      if (!registroParaExcluir) return;
+      if (!senhaAdminSessao) { fecharModalConfirmacao(); mostrarToast('❌ Sessão expirada. Digite a senha novamente.', 'error'); return; }
+      google.script.run
+        .withSuccessHandler(function(r) {
+          fecharModalConfirmacao();
+          if (r && r.success) { mostrarToast(r.message || 'Excluído!', 'success'); carregarDados(); }
+          else { mostrarToast('❌ ' + ((r && r.error) || 'Falha ao excluir'), 'error'); }
+        })
+        .withFailureHandler(function() { fecharModalConfirmacao(); mostrarToast('❌ Falha ao excluir', 'error'); })
+        .excluirRegistro(registroParaExcluir.row, senhaAdminSessao, registroParaExcluir.mat);
+    }
+    function excluirRegistroHTML(row, mat, nome) { abrirModalConfirmacao(row, mat, nome); }
+
+    // ============ SENHA ============
+    let senhaModo = 'processar';
+    let senhaAdminSessao = null;
+    function abrirModalSenha(modo) {
+      senhaModo = modo === 'limpar' ? 'limpar' : 'processar';
+      document.getElementById('senhaTitulo').textContent = senhaModo === 'limpar' ? '🔒 ACESSO RESTRITO - LIMPAR REGISTRO' : '🔒 AUTORIZAÇÃO NECESSÁRIA';
+      document.getElementById('senhaDescricao').textContent = senhaModo === 'limpar' ? 'Digite a senha para acessar a limpeza de registros' : 'Digite a senha para executar o processamento';
+      document.getElementById('senhaInput').value = '';
+      document.getElementById('senhaOverlay').classList.add('active');
+      setTimeout(function() { document.getElementById('senhaInput').focus(); }, 50);
+    }
+    function fecharModalSenha() { document.getElementById('senhaOverlay').classList.remove('active'); }
+    function validarSenha() {
+      const senha = document.getElementById('senhaInput').value;
+      if (!senha) { mostrarToast('❌ Digite a senha!', 'error'); return; }
+      fecharModalSenha();
+      if (senhaModo === 'limpar') {
+        google.script.run
+          .withSuccessHandler(function(r) {
+            if (r && r.success) { senhaAdminSessao = senha; abrirModalLimparRegistro(); }
+            else { mostrarToast('❌ ' + ((r && r.error) || 'Senha incorreta!'), 'error'); }
+          })
+          .withFailureHandler(function() { mostrarToast('❌ Falha ao validar a senha', 'error'); })
+          .validarSenhaAdmin(senha);
+      } else {
+        executarSistemaAutomatico(senha);
+      }
+    }
+
+    // ============ LIMPAR REGISTRO ============
+    function abrirModalLimparRegistro() {
+      document.getElementById('limparBusca').value = '';
+      document.getElementById('modalLimparRegistro').classList.add('active');
+      renderizarResultadosLimpar();
+      setTimeout(function() { document.getElementById('limparBusca').focus(); }, 50);
+    }
+    function fecharModalLimparRegistro() {
+      senhaAdminSessao = null;
+      document.getElementById('modalLimparRegistro').classList.remove('active');
+    }
+    function renderizarResultadosLimpar() {
+      const box = document.getElementById('limparResultados');
+      if (!box) return;
+      const termo = normalizarTexto(document.getElementById('limparBusca').value);
+      box.innerHTML = '';
+      if (termo.length < 2) { box.innerHTML = '<div class="radar-vazio">🔎 Digite ao menos 2 caracteres do nome ou da matrícula.</div>'; return; }
+      const achados = dadosCompletos.filter(function(i) {
+        return normalizarTexto(i.colA_id).includes(termo) || normalizarTexto(i.colB).includes(termo);
+      });
+      if (achados.length === 0) { box.innerHTML = '<div class="radar-vazio">Nenhum registro encontrado.</div>'; return; }
+      achados.slice(0, 30).forEach(function(it) {
+        const card = document.createElement('div'); card.className = 'radar-card gray limpar-card';
+        const top = document.createElement('div'); top.className = 'radar-card-top';
+        const nome = document.createElement('span'); nome.className = 'radar-card-nome'; nome.textContent = it.colB || 'SEM NOME';
+        const st = document.createElement('span'); st.className = 'radar-card-dias'; st.textContent = it.colG_status || 'SEM SITUAÇÃO';
+        top.appendChild(nome); top.appendChild(st);
+        const motivo = document.createElement('div'); motivo.className = 'radar-card-motivo';
+        motivo.textContent = [it.colC_situacao, it.colI_local, it.colM_tipoTermo].filter(Boolean).join(' · ');
+        const meta = document.createElement('div'); meta.className = 'radar-card-meta';
+        const sId = document.createElement('span'); sId.textContent = 'ID: ' + (it.colA_id || 'N/I');
+        const sData = document.createElement('span'); sData.textContent = 'Retorno: ' + (formatarDataExibicao(it.colF_dataFinal) || 'N/I');
+        meta.appendChild(sId); meta.appendChild(sData);
+        const acoes = document.createElement('div'); acoes.className = 'limpar-card-acoes';
+        const btn = document.createElement('button'); btn.className = 'btn-excluir-card'; btn.textContent = '🗑 Excluir';
+        btn.addEventListener('click', function() { abrirModalConfirmacao(it.rowNumber, it.colA_id, it.colB); });
+        acoes.appendChild(btn);
+        card.appendChild(top); card.appendChild(motivo); card.appendChild(meta); card.appendChild(acoes);
+        box.appendChild(card);
+      });
+      if (achados.length > 30) {
+        const mais = document.createElement('div'); mais.className = 'radar-vazio'; mais.textContent = 'Mostrando 30 de ' + achados.length + ' resultados. Refine a busca.';
+        box.appendChild(mais);
+      }
+    }
+    document.addEventListener('click', function(e) { if (e.target.id === 'modalLimparRegistro') fecharModalLimparRegistro(); });
+
+    // ============ TABELA ============
+    function atualizarTabela(dados) {
+      const tbody = document.getElementById('tbodyDados');
+      const empty = document.getElementById('emptyState');
+      tbody.innerHTML = '';
+      const totalFiltradoEl = document.getElementById('totalFiltradoValor');
+      if (totalFiltradoEl) totalFiltradoEl.textContent = dados ? dados.length : 0;
+      if (!dados || dados.length === 0) { empty.style.display = 'block'; return; }
+      empty.style.display = 'none';
+      const dup = obterMatriculasDuplicadas(dados);
+      dados.forEach(item => {
+        const tr = document.createElement('tr');
+        const mat = (item.colA_id || '').toString().trim();
+        if (dup.has(mat)) tr.classList.add('linha-duplicada');
+        if (isMariaDaPenha(item.colN_tipoMonitorado)) tr.classList.add('linha-maria-penha');
+        const sitNorm = normalizarTexto(item.colG_status || '');
+        const badgeCls = sitNorm === 'REQUER ATENCAO' || sitNorm === 'REQUER ATENÇÃO' ? 'status-requer-atencao' : sitNorm === 'CONCLUIDO' || sitNorm === 'CONCLUÍDO' ? 'status-concluido' : sitNorm === 'AGUARDANDO' ? 'status-aguardando' : '';
+        const tdMatricula = document.createElement('td');
+        tdMatricula.textContent = item.colA_id || '';
+        tdMatricula.style.whiteSpace = 'nowrap';
+        if (dup.has(mat)) {
+          const badge = document.createElement('span');
+          badge.className = 'badge-duplicado';
+          badge.textContent = 'DUP';
+          tdMatricula.appendChild(document.createTextNode(' '));
+          tdMatricula.appendChild(badge);
+        }
+        tr.appendChild(tdMatricula);
+        const tdNome = document.createElement('td'); tdNome.textContent = item.colB || ''; tr.appendChild(tdNome);
+        const tdTermo = document.createElement('td'); tdTermo.textContent = item.colC_situacao || ''; tdTermo.style.whiteSpace = 'nowrap'; tr.appendChild(tdTermo);
+        const tdDataRetorno = document.createElement('td'); tdDataRetorno.textContent = formatarDataExibicao(item.colF_dataFinal); tdDataRetorno.style.whiteSpace = 'nowrap'; tr.appendChild(tdDataRetorno);
+        const tdSituacao = document.createElement('td');
+        const span = document.createElement('span'); span.textContent = item.colG_status || ''; span.className = 'status-badge ' + badgeCls;
+        tdSituacao.appendChild(span); tr.appendChild(tdSituacao);
+        const tdUnidade = document.createElement('td'); tdUnidade.textContent = item.colI_local || ''; tdUnidade.style.whiteSpace = 'nowrap'; tr.appendChild(tdUnidade);
+        const tdTipoTermo = document.createElement('td'); tdTipoTermo.textContent = item.colM_tipoTermo || ''; tdTipoTermo.style.whiteSpace = 'nowrap'; tr.appendChild(tdTipoTermo);
+        const tdTipoMonitorado = document.createElement('td'); tdTipoMonitorado.textContent = item.colN_tipoMonitorado || ''; tdTipoMonitorado.style.whiteSpace = 'nowrap'; tdTipoMonitorado.style.overflow = 'hidden'; tdTipoMonitorado.style.textOverflow = 'ellipsis'; tr.appendChild(tdTipoMonitorado);
+        const tdAcoes = document.createElement('td'); tdAcoes.style.textAlign = 'center';
+        const divAcoes = document.createElement('div'); divAcoes.className = 'col-obs-content';
+        const btnVisualizar = document.createElement('button'); btnVisualizar.textContent = 'VISUALIZAR'; btnVisualizar.className = 'btn-visualizar';
+        btnVisualizar.setAttribute('onclick', `abrirModalObservacao('${escaparTexto(item.colK_observacoes || '')}', '${escaparTexto(item.colA_id || '')}', '${escaparTexto(item.colB || '')}', '${escaparTexto(item.colG_status || '')}', '${escaparTexto(item.colJ_servidor || '')}', '${escaparTexto(item.colL_registro1Termo || '')}', '${escaparTexto(item.colD_dataInicial || '')}')`);
+        divAcoes.appendChild(btnVisualizar); tdAcoes.appendChild(divAcoes); tr.appendChild(tdAcoes);
+        tbody.appendChild(tr);
+      });
+    }
+
+    function atualizarEstatisticas(est) {
+      document.getElementById('totalGeral').textContent = est.total || 0;
+      document.getElementById('totalFaltaContato').textContent = est.faltaContato || 0;
+      document.getElementById('totalAusenciaSinal').textContent = est.ausenciaSinal || 0;
+      document.getElementById('totalFaltaEquipamento').textContent = est.faltaEquipamento || 0;
+      document.getElementById('totalMariaPenha').textContent = est.mariaDaPenha || 0;
+    }
+
+    function atualizarResumoTiposTermo() {
+      const cont = {};
+      let req = 0;
+      dadosCompletos.forEach(i => {
+        const t = (i.colM_tipoTermo || '').toString().trim();
+        if (t) cont[t] = (cont[t] || 0) + 1;
+        const sn = normalizarTexto(i.colG_status || '');
+        if (sn === 'REQUER ATENCAO' || sn === 'REQUER ATENÇÃO') req++;
+      });
+      const tipos = Object.keys(cont).sort();
+      let html = '';
+      tipos.forEach((t, idx) => { if (idx > 0) html += '<span class="resumo-separator">  |  </span>'; html += `<span class="resumo-item">${t}: <span class="resumo-valor">${cont[t]}</span></span>`; });
+      if (req > 0) { if (html) html += '<span class="resumo-separator">  |  </span>'; html += `<span class="resumo-item">REQUER ATENÇÃO: <span class="resumo-valor">${req}</span></span>`; }
+      document.getElementById('resumoItensHeader').innerHTML = html || '<span class="resumo-item">Nenhum tipo</span>';
+    }
+
+    function normalizarTexto(t) { if (!t) return ''; return t.toString().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim(); }
+
+    function filtrarPorStatus(status) {
+      definirMotivoAtivo(null);
+      document.getElementById('filtroUnidade').value = 'TODAS UNIDADES';
+      document.getElementById('filtroTipoTermo').value = 'TODOS TIPOS';
+      document.getElementById('filtroTipoMonitorado').value = 'TODOS MONITORADOS';
+      document.getElementById('campoBusca').value = '';
+      if (status === 'TODAS SITUAÇÕES') { document.getElementById('filtroSituacao').value = 'TODAS SITUAÇÕES'; aplicarTodosFiltros(); }
+      else { document.getElementById('filtroSituacao').value = status; aplicarTodosFiltros(); }
+    }
+
+    function filtrarPorMotivo(motivo) {
+      // Clicar de novo no mesmo card remove o filtro
+      const jaAtivo = filtroMotivoAtivo === normalizarTexto(motivo);
+      definirMotivoAtivo(jaAtivo ? null : motivo);
+      document.getElementById('filtroSituacao').value = 'TODAS SITUAÇÕES';
+      document.getElementById('filtroUnidade').value = 'TODAS UNIDADES';
+      document.getElementById('filtroTipoTermo').value = 'TODOS TIPOS';
+      document.getElementById('filtroTipoMonitorado').value = 'TODOS MONITORADOS';
+      document.getElementById('campoBusca').value = '';
+      aplicarTodosFiltros();
+    }
+
+    function executarSistemaAutomatico(senha) {
+      google.script.run
+        .withSuccessHandler(function(r) {
+          if (r && r.success) { mostrarToast(r.mensagem || 'Processado!', 'success'); segundosRestantes = 60; carregarDados(); }
+          else { mostrarToast('❌ ' + ((r && r.error) || 'Falha no processamento'), 'error'); }
+        })
+        .withFailureHandler(function() { mostrarToast('❌ Falha no processamento', 'error'); })
+        .executarProcessamento(senha);
+    }
+  </script>
+<script src="/shared/admin-auth.js"></script>
+</body>
+</html>
