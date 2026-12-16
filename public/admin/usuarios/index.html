@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Administração de usuários — Termo de Compromisso</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px;background:linear-gradient(160deg,#d3e4f6,#e9f1fa 50%,#d9e9f7);font-family:Inter,'Segoe UI',sans-serif;color:#1b2f4a}.page{width:min(1100px,100%);margin:0 auto}.header{background:#fff;border-radius:15px;padding:22px 26px;margin-bottom:18px;box-shadow:0 10px 30px rgba(11,58,110,.14);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.header h1{margin:0;font-size:22px;color:#12304f}.header p{margin:5px 0 0;color:#667085;font-size:12px}.btn{border:0;border-radius:9px;padding:11px 16px;font-size:12px;font-weight:800;cursor:pointer}.primary{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white}.secondary{background:#e7eef8;color:#164875}.grid{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(420px,1.1fr);gap:18px}.card{background:#fff;border-radius:15px;padding:22px;box-shadow:0 5px 20px rgba(11,58,110,.1)}h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}.field{margin-bottom:13px}.field label{display:block;font-size:11px;font-weight:800;text-transform:uppercase;color:#475467;margin-bottom:6px}.field input,.field select{width:100%;height:41px;border:1px solid #d0d5dd;border-radius:8px;padding:0 11px;background:#fff;font:14px Inter,sans-serif}.units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:240px;overflow:auto;padding:10px;border:1px solid #e4e7ec;border-radius:9px}.units label{display:flex;gap:7px;font-size:11px;font-weight:600;text-transform:none;margin:0}.units input{width:auto;height:auto}.hint{font-size:10px;color:#667085;margin-top:5px;line-height:1.5}.table-wrap{overflow:auto}.table{width:100%;border-collapse:collapse;font-size:11px}.table th{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white;text-align:left;padding:10px}.table td{padding:9px;border-bottom:1px solid #e4e7ec;vertical-align:top}.status{display:inline-block;border-radius:15px;padding:4px 8px;background:#fff4d6;color:#8b5c00;font-size:10px;font-weight:800}.feedback{display:none;margin:12px 0;padding:10px;border-radius:8px;font-size:12px;line-height:1.5}.feedback.error{display:block;background:#fff0f0;color:#a61b1b}.feedback.success{display:block;background:#e8f5e9;color:#1b6630}.empty{padding:20px;text-align:center;color:#98a2b3;font-size:12px}@media(max-width:800px){body{padding:12px}.grid{grid-template-columns:1fr}.units{grid-template-columns:1fr}.header h1{font-size:18px}}
+</style>
+<script>window.APP_CONFIG={front:"admin"};</script>
+<script src="/shared/gs-bridge.js"></script>
+
+</head>
+<body>
+<script src="/shared/password-change.js"></script>
+<main class="page" id="userPage" style="display:none">
+<header class="header"><div><h1>ADMINISTRAÇÃO DE USUÁRIOS</h1><p>Controle de contas, perfis e escopo de acesso por unidade.</p></div><button class="btn secondary" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button></header>
+<div class="grid">
+<section class="card">
+<h2>CADASTRAR USUÁRIO</h2>
+<form id="createUserForm">
+<div class="field"><label for="displayName">Nome completo</label><input id="displayName" autocomplete="name" required></div>
+<div class="field"><label for="username">Usuário de acesso</label><input id="username" autocomplete="off" required></div>
+<div class="field"><label for="role">Perfil</label><select id="role" required><option value="unit">Conta operacional da unidade</option><option value="operator">Operador Master individual (unidade)</option><option value="sme">Supervisão de Monitoramento (SME)</option><option value="cme">Central de Monitoramento (CME)</option><option value="supervisor">Supervisor</option><option value="director">Diretor / Responsável</option><option value="admin">Administrador</option><option value="super_admin">Superadministrador</option></select></div>
+<div id="singleUnitWrap" class="field"><label for="singleUnit">Unidade vinculada</label><select id="singleUnit"></select></div>
+<div id="multiUnitWrap" class="field" style="display:none"><label>Unidades autorizadas</label><div id="unitList" class="units"><div class="empty">Carregando unidades...</div></div><div class="hint">Usuários de supervisão/direção só visualizarão as unidades marcadas.</div></div>
+<div class="field"><label for="password">Senha inicial</label><input id="password" type="password" minlength="14" autocomplete="new-password" required><div class="hint">Mínimo de 14 caracteres. A troca será obrigatória no primeiro acesso.</div></div>
+<div id="formFeedback" class="feedback" role="status"></div>
+<button class="btn primary" id="createButton" type="submit" style="width:100%">CRIAR CONTA</button>
+</form>
+</section>
+<section class="card">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap"><h2 style="margin:0">CONTAS CADASTRADAS</h2><button class="btn secondary" id="refreshUsers" type="button">ATUALIZAR</button></div>
+<div id="listFeedback" class="feedback" role="status"></div>
+<div class="table-wrap"><table class="table"><thead><tr><th>USUÁRIO</th><th>PERFIL</th><th>UNIDADE</th><th>STATUS</th></tr></thead><tbody id="usersBody"><tr><td colspan="4" class="empty">Carregando usuários...</td></tr></tbody></table></div>
+</section>
+</div>
+</main>
+<script src="/shared/admin-auth.js"></script>
+<script>
+let units=[];
+const el=id=>document.getElementById(id);
+function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+function feedback(id,message,type){const box=el(id);box.textContent=message;box.className="feedback "+type;}
+function roleChanged(){const role=el("role").value;const unit=["unit","operator"].includes(role);const scoped=["sme","cme","supervisor","director"].includes(role);el("singleUnitWrap").style.display=unit?"block":"none";el("multiUnitWrap").style.display=scoped?"block":"none";}
+function renderUnitOptions(){el("singleUnit").innerHTML='<option value="">Selecione...</option>'+units.map(u=>'<option value="'+esc(u.code)+'">'+esc(u.name)+'</option>').join("");el("unitList").innerHTML=units.map(u=>'<label><input type="checkbox" value="'+esc(u.code)+'"><span>'+esc(u.name)+'</span></label>').join("");}
+function selectedUnits(){return Array.from(el("unitList").querySelectorAll("input:checked")).map(x=>x.value);}
+function loadUsers(){el("usersBody").innerHTML='<tr><td colspan="4" class="empty">Carregando...</td></tr>';google.script.run.withSuccessHandler(r=>{if(!r||!r.success){feedback("listFeedback",(r&&r.error)||"Falha ao carregar usuários.","error");return;}const map=Object.fromEntries(units.map(u=>[u.code,u.name]));el("usersBody").innerHTML=(r.users||[]).map(u=>'<tr><td><strong>'+esc(u.display_name)+'</strong><br>'+esc(u.username)+'</td><td>'+esc(u.role)+'</td><td>'+esc(map[u.unit_code]||"Escopo por unidades")+'</td><td>'+(u.active?'<span class="status">ATIVO</span>':"INATIVO")+(u.must_change_password?'<br><span class="status">TROCA DE SENHA PENDENTE</span>':"")+'</td></tr>').join("")||'<tr><td colspan="4" class="empty">Nenhum usuário cadastrado.</td></tr>';}).withFailureHandler(()=>feedback("listFeedback","Falha de comunicação.","error")).listUsers();}
+function startPage(user){if(!["super_admin","admin"].includes(user.role)){el("userPage").innerHTML='<section class="card"><h2>ACESSO NÃO AUTORIZADO</h2><p>Seu perfil não administra contas de usuários.</p><button class="btn primary" onclick="location.href=\'/admin/\'">VOLTAR</button></section>';el("userPage").style.display="block";return;}el("userPage").style.display="block";google.script.run.withSuccessHandler(r=>{if(!r||!r.success){feedback("formFeedback",(r&&r.error)||"Falha ao carregar unidades.","error");return;}units=r.data||[];renderUnitOptions();roleChanged();loadUsers();}).withFailureHandler(()=>feedback("formFeedback","Falha ao carregar unidades.","error")).listarUnidades();}
+el("role").addEventListener("change",roleChanged);el("refreshUsers").addEventListener("click",loadUsers);
+el("createUserForm").addEventListener("submit",event=>{event.preventDefault();const role=el("role").value;const unitCode=["unit","operator"].includes(role)?el("singleUnit").value:null;const unitCodes=["sme","cme","supervisor","director"].includes(role)?selectedUnits():[];const payload={username:el("username").value.trim(),displayName:el("displayName").value.trim(),password:el("password").value,role,unitCode,unitCodes};if(["unit","operator"].includes(role)&&!unitCode){feedback("formFeedback","Selecione a unidade da conta.","error");return;}if(["sme","cme","supervisor","director"].includes(role)&&!unitCodes.length){feedback("formFeedback","Selecione pelo menos uma unidade autorizada.","error");return;}const btn=el("createButton");btn.disabled=true;btn.textContent="CRIANDO...";google.script.run.withSuccessHandler(r=>{btn.disabled=false;btn.textContent="CRIAR CONTA";if(r&&r.success){feedback("formFeedback",r.message||"Conta criada.","success");el("createUserForm").reset();roleChanged();loadUsers();}else feedback("formFeedback",(r&&r.error)||"Não foi possível criar a conta.","error");}).withFailureHandler(()=>{btn.disabled=false;btn.textContent="CRIAR CONTA";feedback("formFeedback","Falha de comunicação.","error");}).provisionUser(payload);});
+window.APP_AUTH.guard(startPage);
+</script>
+</body></html>
