@@ -177,9 +177,11 @@
 
   function authenticated(user) {
     const finish = () => {
+      window.APP_AUTH_USER = user;
       document.documentElement.classList.remove("admin-auth-pending");
       overlay.style.display = "none";
       placeHeaderActions(user);
+      if (!window.APP_CHAT_ADMIN_ONLY && !document.getElementById("tcChatLaunch")) { const s=document.createElement("script"); s.src="/shared/chat-widget.js"; s.async=true; document.body.appendChild(s); }
       if (typeof readyCallback === "function") readyCallback(user);
     };
     if (user && user.mustChangePassword && window.APP_PASSWORD) {
@@ -233,7 +235,10 @@
         loginStarted = false;
         button.disabled = false;
         button.textContent = "ACESSAR PAINEL";
-        if (result && result.success) {
+        if (result && result.success && window.APP_CHAT_ADMIN_ONLY && (!result.user || result.user.role !== "super_admin")) {
+          google.script.run.logoutSession();
+          setError("Acesso exclusivo ao superadministrador.");
+        } else if (result && result.success) {
           persistRememberedUser();
           persistRememberedPassword();
           document.getElementById("adminAuthPassword").value = "";
