@@ -84,18 +84,12 @@
     const pageHeader = document.querySelector(".header");
     if (pageHeader) {
       if (usersLink.parentNode) usersLink.parentNode.removeChild(usersLink);
-      let actions = pageHeader.querySelector(".auth-page-actions");
+      let actions = pageHeader.querySelector(".header-actions") || pageHeader.querySelector(".auth-page-actions");
       if (!actions) {
         actions = document.createElement("div");
-        actions.className = "auth-page-actions";
-        const backButton = pageHeader.querySelector(".btn.secondary") || pageHeader.querySelector("button");
-        if (backButton && backButton.parentNode === pageHeader) {
-          pageHeader.insertBefore(actions, backButton);
-          actions.appendChild(backButton);
-        } else {
-          pageHeader.appendChild(actions);
-        }
+        pageHeader.appendChild(actions);
       }
+      actions.classList.add("auth-page-actions");
       if (!actions.contains(logout)) actions.appendChild(logout);
       logout.classList.add("auth-page-logout");
       logout.style.display = "inline-flex";
