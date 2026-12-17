@@ -2234,48 +2234,78 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
       .watermark { position: absolute; top: 32%; left: 50%; margin-left: -170px; width: 340px; opacity: 0.13; pointer-events: none; }
       @media print { body { background: none; padding: 0; } .page { box-shadow: none; margin: 0; width: 210mm; min-height: 297mm; } .footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; margin: 0; } }
     
-/* ===== LOGIN: POSICIONAMENTO DOS CONTROLES E CAMPO DE SENHA ===== */
-#loginContainer .login-box .login-unit-field,
-#loginContainer .login-box .login-password-field { margin-bottom: 4px; }
-#loginContainer .login-box .login-unit-remember { margin: 0 0 16px; }
-#loginContainer .login-box .login-password-remember { margin: 10px 0 16px; }
-#loginContainer .login-box .login-password-control { display: flex; align-items: stretch; width: 100%; height: 44px; }
-#loginContainer .login-box .login-password-control input {
-  flex: 1 1 auto; min-width: 0; width: 1%; height: 44px;
+/* ===== LOGIN: OLHO SOBREPOSTO DENTRO DO CAMPO DE SENHA ===== */
+#loginContainer .login-box .login-password-field .login-password-control {
+  display: block !important;
+  position: relative !important;
+  width: 100% !important;
+  height: 44px !important;
+}
+#loginContainer .login-box .login-password-field .login-password-control input#loginSenha {
+  display: block !important;
+  position: relative !important;
+  width: 100% !important;
+  height: 44px !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  padding: 10px 54px 10px 44px !important;
   border: 1px solid rgba(255,255,255,0.55) !important;
-  border-right: 0 !important; border-bottom: 2px solid #0a3550 !important;
-  border-radius: 12px 0 0 12px !important; padding: 10px 12px 10px 44px !important;
+  border-bottom: 2px solid #0a3550 !important;
+  border-radius: 12px !important;
 }
-#loginContainer .login-box .login-password-control button.show-password-link {
-  display: inline-flex !important; flex: 0 0 46px; align-items: center; justify-content: center;
-  width: 46px !important; min-width: 46px !important; height: 44px !important;
-  margin: 0 !important; padding: 0 !important;
-  border: 1px solid rgba(255,255,255,0.55) !important;
-  border-left: 0 !important; border-bottom: 2px solid #0a3550 !important;
-  border-radius: 0 12px 12px 0 !important;
-  position: static !important; overflow: hidden !important;
-  background: rgba(255,255,255,0.12) !important; color: #0a3550 !important;
-  box-shadow: none !important; font-size: 0 !important; letter-spacing: 0 !important;
-  line-height: 1 !important; animation: none !important; transition: background 0.2s, color 0.2s !important;
-  cursor: pointer;
+#loginContainer .login-box .login-password-field .login-password-control button#toggleLoginPassword {
+  display: inline-flex !important;
+  position: absolute !important;
+  z-index: 5 !important;
+  top: 50% !important;
+  right: 7px !important;
+  left: auto !important;
+  transform: translateY(-50%) !important;
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  height: 34px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: #0a3550 !important;
+  box-shadow: none !important;
+  font-size: 0 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+  animation: none !important;
+  cursor: pointer !important;
 }
-#loginContainer .login-box .login-password-control button.show-password-link::after {
-  content: none !important; display: none !important; animation: none !important;
+#loginContainer .login-box .login-password-field .login-password-control button#toggleLoginPassword::before,
+#loginContainer .login-box .login-password-field .login-password-control button#toggleLoginPassword::after {
+  content: none !important;
+  display: none !important;
+  animation: none !important;
 }
-#loginContainer .login-box .login-password-control button.show-password-link:hover {
-  color: #ffffff !important; background: rgba(8,42,92,0.18) !important;
-  transform: none !important; box-shadow: none !important;
+#loginContainer .login-box .login-password-field .login-password-control button#toggleLoginPassword:hover,
+#loginContainer .login-box .login-password-field .login-password-control button#toggleLoginPassword:focus-visible {
+  transform: translateY(-50%) !important;
+  background: rgba(8,42,92,0.10) !important;
+  color: #082a5c !important;
+  box-shadow: none !important;
 }
-#loginContainer .login-box .login-password-control button.show-password-link svg {
-  width: 20px; height: 20px; display: block; flex: 0 0 auto;
+#loginContainer .login-box .login-password-field .login-password-control button#toggleLoginPassword svg {
+  display: block !important;
+  width: 20px !important;
+  height: 20px !important;
+  flex: 0 0 20px !important;
 }
-#loginContainer .login-box .login-password-control:focus-within input,
-#loginContainer .login-box .login-password-control:focus-within button.show-password-link {
+#loginContainer .login-box .login-password-field .login-password-control:focus-within input#loginSenha {
   border-bottom-color: #ffffff !important;
 }
 @media (max-width: 520px) {
-  #loginContainer .login-box .login-unit-remember { margin-bottom: 13px; }
-  #loginContainer .login-box .login-password-remember { margin-bottom: 13px; }
+  #loginContainer .login-box .login-password-field .login-password-control input#loginSenha {
+    padding-right: 52px !important;
+  }
 }
 </style>
   </head>
