@@ -272,6 +272,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
             <div class="quota-metric"><h3>KV · Gravações</h3><div class="quota-value" id="quotaKvWriteValue">—</div><div class="quota-sub" id="quotaKvWriteSub"></div><div class="quota-track"><div id="quotaKvWriteBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>KV · Exclusões</h3><div class="quota-value" id="quotaKvDeleteValue">—</div><div class="quota-sub" id="quotaKvDeleteSub"></div><div class="quota-track"><div id="quotaKvDeleteBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>KV · Listagens</h3><div class="quota-value" id="quotaKvListValue">—</div><div class="quota-sub" id="quotaKvListSub"></div><div class="quota-track"><div id="quotaKvListBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>KV · Armazenamento</h3><div class="quota-value" id="quotaKvStorageValue">—</div><div class="quota-sub" id="quotaKvStorageSub"></div><div class="quota-track"><div id="quotaKvStorageBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>Workers · Requisições</h3><div class="quota-value" id="quotaWorkerValue">—</div><div class="quota-sub" id="quotaWorkerSub"></div><div class="quota-track"><div id="quotaWorkerBar" class="quota-fill"></div></div></div>
           </div>
           <div class="quota-note" id="quotaExtraNote"></div>
@@ -689,6 +690,17 @@ function renderQuotaAdditional(data){
     });
   }else{
     metrics.forEach(([,valueId,subId,barId])=>{el(valueId).textContent="—";el(subId).textContent="Métrica indisponível.";el(barId).style.width="0";});
+  }
+  if(kv.available){
+    const storageValue=isRange?Number(kvPeriod.storagePeak&&kvPeriod.storagePeak.bytes||0):Number(kv.storageBytes||0);
+    const storageLimit=Number(kvLimits.storageBytes||1073741824),storagePct=storageLimit>0?storageValue/storageLimit*100:0;
+    el("quotaKvStorageValue").textContent=quotaFormatBytes(storageValue);
+    el("quotaKvStorageSub").textContent=quotaFormatBytes(storageValue)+" de "+quotaFormatBytes(storageLimit)+" ("+storagePct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%)"+(isRange?" · pico diário": " · posição mais recente"+(kv.storageDate?" em "+kv.storageDate:""));
+    el("quotaKvStorageBar").style.width=Math.min(100,storagePct)+"%";
+    el("quotaKvStorageBar").classList.toggle("warning",storagePct>=70&&storagePct<90);
+    el("quotaKvStorageBar").classList.toggle("danger",storagePct>=90);
+  }else{
+    el("quotaKvStorageValue").textContent="—";el("quotaKvStorageSub").textContent="Métrica indisponível.";el("quotaKvStorageBar").style.width="0";
   }
   if(workers.available){
     const value=isRange?Number(workerPeriod&&workerPeriod.peak&&workerPeriod.peak.requests||0):Number(workerPeriod||0);
