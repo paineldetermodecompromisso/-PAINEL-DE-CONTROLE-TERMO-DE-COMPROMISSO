@@ -757,15 +757,13 @@ async function compat(request, env, user, body) {
         return {available:false,error:error instanceof Error?error.message:"Falha ao consultar analytics."};
       }
     };
-    const kvNamespaceId="31c614db57694abca570c828f18f885e";
-    const workerScriptName="painel-termo-api";
     const thirtyStartTime=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())-29*86400000).toISOString();
     const yesterdayStartTime=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())-86400000).toISOString();
-    const kvQuery="query KVUsage($accountTag:String!,$start:Date!,$today:Date!,$namespaceId:String!){viewer{accounts(filter:{accountTag:$accountTag}){operations:kvOperationsAdaptiveGroups(limit:10000,filter:{namespaceId:$namespaceId,date_geq:$start,date_leq:$today}){sum{requests} dimensions{date actionType}}}}}";
-    const workersQuery="query WorkerUsage($accountTag:String!,$start:Time!,$end:Time!,$scriptName:String!){viewer{accounts(filter:{accountTag:$accountTag}){workers:workersInvocationsAdaptive(limit:10000,filter:{scriptName:$scriptName,datetime_geq:$start,datetime_leq:$end}){sum{requests errors subrequests} dimensions{datetime status}}}}}";
+    const kvQuery="query KVUsage($accountTag:String!,$start:Date!,$today:Date!){viewer{accounts(filter:{accountTag:$accountTag}){operations:kvOperationsAdaptiveGroups(limit:10000,filter:{date_geq:$start,date_leq:$today}){sum{requests} dimensions{date actionType namespaceId}}}}}";
+    const workersQuery="query WorkerUsage($accountTag:String!,$start:Time!,$end:Time!){viewer{accounts(filter:{accountTag:$accountTag}){workers:workersInvocationsAdaptive(limit:10000,filter:{datetime_geq:$start,datetime_leq:$end}){sum{requests errors subrequests} dimensions{datetime status scriptName}}}}}";
     const [kvResult,workersResult]=await Promise.all([
-      analyticsRequest(kvQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStart,today:todayUtc,namespaceId:kvNamespaceId}),
-      analyticsRequest(workersQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStartTime,end:now.toISOString(),scriptName:workerScriptName})
+      analyticsRequest(kvQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStart,today:todayUtc}),
+      analyticsRequest(workersQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStartTime,end:now.toISOString()})
     ]);
     const emptyOps=()=>({read:0,write:0,delete:0,list:0});
     const kvByDay={};
@@ -811,7 +809,7 @@ async function compat(request, env, user, body) {
       cycle:{startUtc:dayStart.toISOString(),endUtc:new Date(dayStart.getTime()+86400000).toISOString(),startLocal:localWindow(localStart),nextResetLocal:localWindow(localEnd)},
       limits:{rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000,kv:{read:100000,write:1000,delete:1000,list:1000},workerRequests:100000},
       kv:{available:kvResult.available,error:kvResult.error||null,current:kvToday,previous:kvYesterday,sevenDays:{...kvSevenDays,averagePerDay:Object.fromEntries(Object.entries(kvSevenDays).map(([k,v])=>[k,Math.round(v/7)])),peak:kvDailyPeak(datesFrom(7))},thirtyDays:{...kvThirtyDays,averagePerDay:Object.fromEntries(Object.entries(kvThirtyDays).map(([k,v])=>[k,Math.round(v/30)])),peak:kvDailyPeak(datesFrom(30))},namespaceName:"Painel Termo - Cache de Leituras"},
-      workers:{available:workersResult.available,error:workersResult.error||null,scriptName:workerScriptName,current:workerForDate(todayUtc),previous:workerForDate(yesterday),sevenDays:{requests:workerSevenDays,averagePerDay:Math.round(workerSevenDays/7),peak:workerPeak(datesFrom(7))},thirtyDays:{requests:workerTotal,averagePerDay:Math.round(workerTotal/30),peak:workerPeak(workerDays)},errors:workerErrors,subrequests:workerSubrequests},
+      workers:{available:workersResult.available,error:workersResult.error||null,scope:"Todos os Workers da conta",current:workerForDate(todayUtc),previous:workerForDate(yesterday),sevenDays:{requests:workerSevenDays,averagePerDay:Math.round(workerSevenDays/7),peak:workerPeak(datesFrom(7))},thirtyDays:{requests:workerTotal,averagePerDay:Math.round(workerTotal/30),peak:workerPeak(workerDays)},errors:workerErrors,subrequests:workerSubrequests},
       current:{rowsRead:current.rowsRead,rowsWritten:current.rowsWritten,databases:Object.values(current.databases)},
       previous:{rowsRead:previous.rowsRead,rowsWritten:previous.rowsWritten},
       sevenDays:{rowsRead:seven.rowsRead,rowsWritten:seven.rowsWritten,averageReadPerDay:Math.round(seven.rowsRead/7),averageWritePerDay:Math.round(seven.rowsWritten/7),peakRead:sevenDaily.peakRead,peakWrite:sevenDaily.peakWrite},
