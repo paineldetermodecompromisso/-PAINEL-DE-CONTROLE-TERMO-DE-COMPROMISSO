@@ -82,7 +82,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     </div>
     <div class="header-actions">
       <button class="btn secondary" type="button" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button>
-      <button class="btn danger" type="button" id="headerLogout">🚪 SAIR</button>
+
     </div>
   </header>
 
@@ -363,12 +363,7 @@ el("createUserForm").addEventListener("submit",event=>{
   }).provisionUser(payload);
 });
 
-el("headerLogout").addEventListener("click",()=>{
-  el("headerLogout").disabled=true;el("headerLogout").textContent="SAINDO...";
-  google.script.run.withSuccessHandler(()=>location.href="/admin/").withFailureHandler(()=>{
-    el("headerLogout").disabled=false;el("headerLogout").textContent="🚪 SAIR";alert("Não foi possível encerrar a sessão.");
-  }).logoutSession();
-});
+
 
 window.APP_AUTH.guard(startPage);
 </script>
