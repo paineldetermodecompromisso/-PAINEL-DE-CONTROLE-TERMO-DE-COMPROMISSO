@@ -349,6 +349,172 @@ async function sensitiveDecrypt(env, row) {
   const plaintext = await crypto.subtle.decrypt({ name:"AES-GCM", iv:fromBase64(row.payload_nonce) }, key, fromBase64(row.payload_ciphertext));
   return JSON.parse(new TextDecoder().decode(plaintext));
 }
+
+function normalizeLegacyText(value) {
+  return String(value == null ? "" : value).normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().replace(/\\s+/g," ").trim();
+}
+function legacyBaseIdentity(unitCode, matricula, initialDate, situation) {
+  return [unitCode,normalizeLegacyText(matricula),String(initialDate || ""),normalizeLegacyText(situation)].join("\\u001f");
+}
+async function prepareLegacyExcelSync(env,user,payload) {
+  if (!payload || payload.version !== 2 || !Array.isArray(payload.records) || payload.records.length < 1 || payload.records.length > 10000) {
+    throw new Error("Arquivo Excel inválido ou sem registros reconhecidos.");
+  }
+  const unitResult = await env.DB.prepare("SELECT code,name FROM units WHERE active=1").all();
+  const units = new Map((unitResult.results || []).map(row => [normalizeLegacyText(row.name),row.code]));
+  const normalized = [];
+  const occurrences = new Map();
+  const unitCodes = new Set();
+  const sheetCounts = {GERAL:0,CONCLUIDOS:0};
+  for (const source of payload.records) {
+    const sourceSheet = String(source.sourceSheet || "");
+    if (sourceSheet !== "GERAL" && sourceSheet !== "CONCLUIDOS") throw new Error("A planilha precisa conter as abas GERAL e CONCLUIDOS.");
+    const unitCode = units.get(normalizeLegacyText(source.local));
+    const matricula = String(source.matricula == null ? "" : source.matricula).trim().replace(/\\.0$/,"");
+    const nome = String(source.nome == null ? "" : source.nome).trim();
+    const situacao = String(source.situacao == null ? "" : source.situacao).trim();
+    const dataInicial = parseDate(source.dataInicial);
+    const sourceRow = Number(source.sourceRow);
+    if (!unitCode || !matricula || !nome || !dataInicial || !Number.isInteger(sourceRow) || sourceRow < 6 ||
+        !Array.isArray(source.legacyValues) || source.legacyValues.length !== 16) {
+      throw new Error("Há uma linha inválida ou uma unidade sem correspondência na linha " + (sourceRow || "?") + " da aba " + sourceSheet + ". Nenhum dado foi alterado.");
+    }
+    const base = legacyBaseIdentity(unitCode,matricula,dataInicial,situacao);
+    const occurrence = (occurrences.get(base) || 0) + 1;
+    occurrences.set(base,occurrence);
+    const normalizedRow = {
+      sourceSheet,sourceRow,unitCode,local:String(source.local || "").trim(),matricula,nome,situacao,
+      dataInicial,horaInicial:String(source.horaInicial || "").trim().slice(0,5),
+      dataFinal:parseDate(source.dataFinal),status:String(source.status == null ? "" : source.status).trim(),
+      finalizado:String(source.finalizado || "PENDENTE").trim().toUpperCase(),
+      servidor:String(source.servidor || "").trim(),observacoes:String(source.observacoes || ""),
+      dataPrimeiroTermo:sourceSheet === "GERAL" ? parseDate(source.dataPrimeiroTermo) : null,
+      tipoTermo:String(source.tipoTermo || "").trim(),tipoMonitorado:String(source.tipoMonitorado || "").trim(),
+      historicoTransferencia:String(source.historicoTransferencia || ""),oficioEmitido:String(source.oficioEmitido || ""),
+      legacyValues:source.legacyValues,base,occurrence,archiveBucket:sourceSheet === "CONCLUIDOS" ? "CONCLUIDOS" : "GERAL"
+    };
+    if (!["PENDENTE","FINALIZADO"].includes(normalizedRow.finalizado)) normalizedRow.finalizado = "PENDENTE";
+    unitCodes.add(unitCode);
+    sheetCounts[sourceSheet]++;
+    normalized.push(normalizedRow);
+  }
+  if (!sheetCounts.GERAL || !sheetCounts.CONCLUIDOS) throw new Error("O arquivo precisa conter registros nas duas abas: GERAL e CONCLUIDOS.");
+  const codes = [...unitCodes];
+  const existingResult = await env.DB.prepare(
+    "SELECT * FROM terms WHERE unit_code IN (" + codes.map(() => "?").join(",") + ") ORDER BY row_id"
+  ).bind(...codes).all();
+  const existingOccurrences = new Map();
+  const existingByIdentity = new Map();
+  for (const row of (existingResult.results || [])) {
+    const base = legacyBaseIdentity(row.unit_code,row.matricula,row.initial_date,row.situation);
+    const occurrence = (existingOccurrences.get(base) || 0) + 1;
+    existingOccurrences.set(base,occurrence);
+    const key = base + "\\u001f" + occurrence;
+    if (!existingByIdentity.has(key)) existingByIdentity.set(key,row);
+  }
+  const operations = [];
+  const matchedIds = new Set();
+  const summary = {total:normalized.length,geral:sheetCounts.GERAL,concluidos:sheetCounts.CONCLUIDOS,novos:0,atualizados:0,movidos:0,reamostrados:0,inalterados:0,foraDoArquivo:0,exemplos:[]};
+  for (const row of normalized) {
+    const identity = row.base + "\\u001f" + row.occurrence;
+    const sourceKey = "excel-v2:" + await sha256(identity);
+    row.sourceKey = sourceKey;
+    const current = existingByIdentity.get(identity) || null;
+    const values = {
+      person_name:row.nome,situation:row.situacao,initial_date:row.dataInicial,
+      initial_time:row.horaInicial || null,final_date:row.dataFinal,status:row.status,
+      finalization_status:row.finalizado,server_name:row.servidor || null,
+      observations:row.observacoes || null,first_term_date:row.dataPrimeiroTermo,
+      term_type:row.tipoTermo || null,monitored_type:row.tipoMonitorado || null,
+      transfer_history:row.historicoTransferencia || null,office_issued:row.oficioEmitido || null,
+      archive_bucket:row.archiveBucket,archived_for_unit:row.archiveBucket === "CONCLUIDOS" ? 1 : 0,
+      legacy_source_sheet:row.sourceSheet,legacy_source_row:row.sourceRow,legacy_source_key:sourceKey,
+      legacy_values_json:JSON.stringify(row.legacyValues),legacy_status_locked:1
+    };
+    if (!current) {
+      summary.novos++;
+      operations.push({kind:"insert",row,values});
+      if (summary.exemplos.length < 12) summary.exemplos.push({acao:"NOVO",matricula:row.matricula,nome:row.nome,unidade:row.local,aba:row.archiveBucket});
+      continue;
+    }
+    matchedIds.add(current.row_id);
+    const differs =
+      String(current.person_name || "") !== values.person_name ||
+      String(current.situation || "") !== values.situation ||
+      String(current.initial_date || "") !== values.initial_date ||
+      String(current.initial_time || "").slice(0,5) !== String(values.initial_time || "").slice(0,5) ||
+      String(current.final_date || "") !== String(values.final_date || "") ||
+      String(current.status || "") !== values.status ||
+      String(current.finalization_status || "") !== values.finalization_status ||
+      String(current.server_name || "") !== String(values.server_name || "") ||
+      String(current.observations || "") !== String(values.observations || "") ||
+      String(current.first_term_date || "") !== String(values.first_term_date || "") ||
+      String(current.term_type || "") !== String(values.term_type || "") ||
+      String(current.monitored_type || "") !== String(values.monitored_type || "") ||
+      String(current.transfer_history || "") !== String(values.transfer_history || "") ||
+      String(current.office_issued || "") !== String(values.office_issued || "") ||
+      String(current.legacy_values_json || "") !== values.legacy_values_json;
+    const moved = String(current.archive_bucket || "GERAL") !== row.archiveBucket;
+    const metadataChanged = moved ||
+      String(current.legacy_source_sheet || "") !== row.sourceSheet ||
+      Number(current.legacy_source_row || 0) !== row.sourceRow ||
+      String(current.legacy_source_key || "") !== sourceKey ||
+      Number(current.archived_for_unit || 0) !== values.archived_for_unit;
+    if (differs || metadataChanged) {
+      if (differs) summary.atualizados++;
+      if (moved) summary.movidos++;
+      else if (metadataChanged && !differs) summary.reamostrados++;
+      operations.push({kind:"update",row,values,rowId:current.row_id,unitCode:current.unit_code,matricula:current.matricula,wasFinalized:current.finalization_status === "FINALIZADO"});
+      if (summary.exemplos.length < 12) summary.exemplos.push({acao:moved ? "MOVIDO DE ABA" : (differs ? "ATUALIZAR" : "REINDEXAR"),matricula:row.matricula,nome:row.nome,unidade:row.local,aba:row.archiveBucket});
+    } else {
+      summary.inalterados++;
+    }
+  }
+  summary.foraDoArquivo = (existingResult.results || []).filter(row => row.legacy_source_sheet && !matchedIds.has(row.row_id)).length;
+  return {summary,operations,unitCodes:codes,sourceFileName:String(payload.sourceFileName || "planilha.xlsx")};
+}
+async function applyLegacyExcelSync(env,user,plan) {
+  const statements = [];
+  const insertedUuids = [];
+  for (const op of plan.operations) {
+    const r = op.row, v = op.values;
+    if (op.kind === "insert") {
+      const uuid = crypto.randomUUID();
+      insertedUuids.push(uuid);
+      statements.push(env.DB.prepare(`INSERT INTO terms(
+        record_uuid,matricula,person_name,situation,initial_date,initial_time,final_date,status,finalization_status,
+        unit_code,server_name,observations,first_term_date,term_type,monitored_type,transfer_history,office_issued,
+        active,created_by,updated_by,archive_bucket,archived_for_unit,legacy_source_sheet,legacy_source_row,
+        legacy_source_key,legacy_values_json,legacy_status_locked,created_at,updated_at
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(
+        uuid,r.matricula,v.person_name,v.situation,v.initial_date,v.initial_time,v.final_date,v.status,v.finalization_status,
+        r.unitCode,v.server_name,v.observations,v.first_term_date,v.term_type,v.monitored_type,v.transfer_history,v.office_issued,
+        1,user.id,user.id,v.archive_bucket,v.archived_for_unit,v.legacy_source_sheet,v.legacy_source_row,v.legacy_source_key,
+        v.legacy_values_json,1,nowIso(),nowIso()
+      ));
+    } else {
+      statements.push(env.DB.prepare(`UPDATE terms SET person_name=?,situation=?,initial_date=?,initial_time=?,final_date=?,status=?,
+        finalization_status=?,server_name=?,observations=?,first_term_date=?,term_type=?,monitored_type=?,transfer_history=?,
+        office_issued=?,archive_bucket=?,archived_for_unit=?,legacy_source_sheet=?,legacy_source_row=?,legacy_source_key=?,
+        legacy_values_json=?,legacy_status_locked=1,updated_by=?,updated_at=?,version=version+1 WHERE row_id=?`).bind(
+        v.person_name,v.situation,v.initial_date,v.initial_time,v.final_date,v.status,v.finalization_status,v.server_name,
+        v.observations,v.first_term_date,v.term_type,v.monitored_type,v.transfer_history,v.office_issued,v.archive_bucket,
+        v.archived_for_unit,v.legacy_source_sheet,v.legacy_source_row,v.legacy_source_key,v.legacy_values_json,user.id,
+        nowIso(),op.rowId
+      ));
+      if (v.finalization_status === "FINALIZADO" && !op.wasFinalized) {
+        statements.push(env.DB.prepare("DELETE FROM cadastro_sensitive WHERE unit_code=? AND matricula=?").bind(op.unitCode,op.matricula));
+      }
+    }
+  }
+  for (let i=0;i<statements.length;i+=50) await env.DB.batch(statements.slice(i,i+50));
+  await audit(env,user,"LEGACY_EXCEL_SYNC","terms",null,null,{
+    sourceFileName:plan.sourceFileName,total:plan.summary.total,new:plan.summary.novos,updated:plan.summary.atualizados,
+    moved:plan.summary.movidos,unchanged:plan.summary.inalterados,preservedMissing:plan.summary.foraDoArquivo
+  });
+  return {success:true,...plan.summary,message:"Atualização concluída: "+plan.summary.novos+" novo(s), "+plan.summary.atualizados+" atualizado(s), "+plan.summary.movidos+" movido(s) para outra aba e "+plan.summary.inalterados+" sem alteração."};
+}
+
 async function compat(request, env, user, body) {
   await ensureLegacyImportSchema(env);
   const method = request.url.split("/api/compat/")[1]?.split("?")[0] || "";
@@ -359,6 +525,125 @@ async function compat(request, env, user, body) {
   const manager = ROLE_SUPERVISION.has(user.role);
   const admin = ROLE_ADMIN.has(user.role);
   const unit = user.unit_code;
+
+  if (method === "analyzeLegacyExcelUpdate" || method === "applyLegacyExcelUpdate") {
+    if (user.role !== "super_admin") return fail("Somente o superadministrador pode importar ou atualizar as planilhas.",403);
+    let plan;
+    try { plan = await prepareLegacyExcelSync(env,user,args[0] || {}); }
+    catch (error) { return fail(error instanceof Error ? error.message : "Planilha inválida.",400); }
+    if (method === "analyzeLegacyExcelUpdate") {
+      return success({success:true,...plan.summary,sourceFileName:plan.sourceFileName,message:"Comparação concluída. Nenhum registro foi alterado."});
+    }
+    const result = await applyLegacyExcelSync(env,user,plan);
+    return success(result);
+  }
+  if (method === "saveD1AnalyticsToken") {
+    if (user.role !== "super_admin") return fail("Somente o superadministrador pode configurar o monitoramento de cotas.",403);
+    const token = String(args[0] || "").trim();
+    if (token.length < 20 || token.length > 5000) return fail("Token de leitura inválido.");
+    const today = localDateString();
+    const testQuery = "query ValidateD1Analytics($accountTag:String!,$today:Date!){viewer{accounts(filter:{accountTag:$accountTag}){d1AnalyticsAdaptiveGroups(limit:1,filter:{date_geq:$today,date_leq:$today}){sum{rowsRead rowsWritten}}}}}";
+    const response = await fetch("https://api.cloudflare.com/client/v4/graphql",{
+      method:"POST",headers:{"authorization":"Bearer "+token,"content-type":"application/json"},
+      body:JSON.stringify({query:testQuery,variables:{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",today}})
+    });
+    let data={};try{data=await response.json();}catch{}
+    if (!response.ok || (data.errors && data.errors.length) || !data.data || !data.data.viewer || !Array.isArray(data.data.viewer.accounts) || !data.data.viewer.accounts.length) {
+      const message = data.errors && data.errors[0] && data.errors[0].message;
+      return fail(message || "O token não possui permissão de leitura das métricas D1. Verifique a permissão Account Analytics Read.",403);
+    }
+    const encrypted = await sensitiveEncrypt(env,{token});
+    await env.DB.prepare("INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES('d1_analytics_token',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at")
+      .bind(JSON.stringify(encrypted),nowIso()).run();
+    await audit(env,user,"CONFIGURE_D1_ANALYTICS","app_settings",null,null,{configured:true});
+    return success({success:true,configured:true,message:"Token de leitura validado e armazenado com criptografia."});
+  }
+  if (method === "getD1QuotaAnalytics") {
+    if (user.role !== "super_admin") return fail("Somente o superadministrador pode visualizar as cotas do servidor.",403);
+    const setting = await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='d1_analytics_token'").first();
+    if (!setting) return success({success:true,configured:false});
+    let credentials;
+    try { credentials = await sensitiveDecrypt(env,JSON.parse(setting.setting_value)); }
+    catch { return fail("Não foi possível abrir a configuração criptografada do monitoramento.",500); }
+    const now = new Date();
+    const todayUtc = now.toISOString().slice(0,10);
+    const dayStart = new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()));
+    const dayDate = offset => {
+      const d = new Date(dayStart.getTime()+offset*86400000);
+      return d.toISOString().slice(0,10);
+    };
+    const yesterday = dayDate(-1), sevenStart = dayDate(-6), thirtyStart = dayDate(-29);
+    const query = "query D1Usage($accountTag:String!,$today:Date!,$yesterday:Date!,$sevenStart:Date!,$thirtyStart:Date!){viewer{accounts(filter:{accountTag:$accountTag}){current:d1AnalyticsAdaptiveGroups(limit:1000,filter:{date_geq:$today,date_leq:$today}){sum{rowsRead rowsWritten} dimensions{databaseId}} previous:d1AnalyticsAdaptiveGroups(limit:1000,filter:{date_geq:$yesterday,date_leq:$yesterday}){sum{rowsRead rowsWritten} dimensions{databaseId}} seven:d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:$sevenStart,date_leq:$today}){sum{rowsRead rowsWritten} dimensions{date databaseId}} thirty:d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:$thirtyStart,date_leq:$today}){sum{rowsRead rowsWritten} dimensions{date databaseId}} storage:d1StorageAdaptiveGroups(limit:1000,filter:{date_geq:$thirtyStart,date_leq:$today},orderBy:[datetime_DESC]){max{databaseSizeBytes} dimensions{databaseId datetime}}}}}";
+    const response = await fetch("https://api.cloudflare.com/client/v4/graphql",{
+      method:"POST",headers:{"authorization":"Bearer "+credentials.token,"content-type":"application/json"},
+      body:JSON.stringify({query,variables:{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",today:todayUtc,yesterday,sevenStart,thirtyStart}})
+    });
+    let data={};try{data=await response.json();}catch{}
+    if (!response.ok || (data.errors && data.errors.length)) {
+      const message=data.errors&&data.errors[0]&&data.errors[0].message;
+      return fail(message || "Não foi possível consultar as métricas do D1.",502);
+    }
+    const accountData=data.data && data.data.viewer && data.data.viewer.accounts && data.data.viewer.accounts[0];
+    if (!accountData) return fail("A conta Cloudflare não retornou métricas D1.",502);
+    const aggregate = groups => {
+      const result={rowsRead:0,rowsWritten:0,databases:{}};
+      for (const group of (groups || [])) {
+        const id=String(group.dimensions && group.dimensions.databaseId || "unknown");
+        const read=Number(group.sum && group.sum.rowsRead || 0), write=Number(group.sum && group.sum.rowsWritten || 0);
+        result.rowsRead+=read;result.rowsWritten+=write;
+        if(!result.databases[id])result.databases[id]={databaseId:id,rowsRead:0,rowsWritten:0};
+        result.databases[id].rowsRead+=read;result.databases[id].rowsWritten+=write;
+      }
+      return result;
+    };
+    const dailyPeak = groups => {
+      const days={};
+      for (const group of (groups || [])) {
+        const date=String(group.dimensions && group.dimensions.date || "");
+        if(!date)continue;
+        if(!days[date])days[date]={date,rowsRead:0,rowsWritten:0};
+        days[date].rowsRead+=Number(group.sum && group.sum.rowsRead || 0);
+        days[date].rowsWritten+=Number(group.sum && group.sum.rowsWritten || 0);
+      }
+      const all=Object.values(days);
+      return {days:all.sort((a,b)=>a.date.localeCompare(b.date)),peakRead:all.reduce((best,item)=>item.rowsRead>best.rowsRead?item:best,{date:"",rowsRead:0,rowsWritten:0}),peakWrite:all.reduce((best,item)=>item.rowsWritten>best.rowsWritten?item:best,{date:"",rowsRead:0,rowsWritten:0})};
+    };
+    const current=aggregate(accountData.current), previous=aggregate(accountData.previous);
+    const seven=aggregate(accountData.seven), thirty=aggregate(accountData.thirty);
+    const sevenDaily=dailyPeak(accountData.seven), thirtyDaily=dailyPeak(accountData.thirty);
+    const storageByDb={};
+    for(const group of (accountData.storage || [])){
+      const id=String(group.dimensions && group.dimensions.databaseId || "unknown");
+      const size=Number(group.max && group.max.databaseSizeBytes || 0);
+      if(!storageByDb[id] || size>storageByDb[id].bytes) storageByDb[id]={databaseId:id,bytes:size};
+    }
+    const storageDatabases=Object.values(storageByDb);
+    const storageBytes=storageDatabases.reduce((sum,item)=>sum+item.bytes,0);
+    const mainId="6cae8296-55a7-4d06-a16c-33f4f2c94f38";
+    const knownNames={[mainId]:"painel-termo-compromisso"};
+    const allIds=new Set([...Object.keys(thirty.databases),...storageDatabases.map(x=>x.databaseId)]);
+    const databases=[...allIds].map(id=>({
+      databaseId:id,name:knownNames[id] || ("D1 — "+id.slice(0,8)),
+      currentRowsRead:Number(current.databases[id] && current.databases[id].rowsRead || 0),
+      currentRowsWritten:Number(current.databases[id] && current.databases[id].rowsWritten || 0),
+      thirtyRowsRead:Number(thirty.databases[id] && thirty.databases[id].rowsRead || 0),
+      thirtyRowsWritten:Number(thirty.databases[id] && thirty.databases[id].rowsWritten || 0),
+      storageBytes:Number(storageByDb[id] && storageByDb[id].bytes || 0)
+    })).sort((a,b)=>b.thirtyRowsRead-a.thirtyRowsRead);
+    const localWindow = (date, time) => new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Fortaleza",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(date);
+    const localStart = new Date(dayStart.getTime()-3*3600000);
+    const localEnd = new Date(dayStart.getTime()+21*3600000);
+    return success({
+      success:true,configured:true,generatedAt:nowIso(),todayUtc,
+      cycle:{startUtc:dayStart.toISOString(),endUtc:new Date(dayStart.getTime()+86400000).toISOString(),startLocal:localWindow(localStart),nextResetLocal:localWindow(localEnd)},
+      limits:{rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000},
+      current:{rowsRead:current.rowsRead,rowsWritten:current.rowsWritten,databases:Object.values(current.databases)},
+      previous:{rowsRead:previous.rowsRead,rowsWritten:previous.rowsWritten},
+      sevenDays:{rowsRead:seven.rowsRead,rowsWritten:seven.rowsWritten,averageReadPerDay:Math.round(seven.rowsRead/7),averageWritePerDay:Math.round(seven.rowsWritten/7),peakRead:sevenDaily.peakRead,peakWrite:sevenDaily.peakWrite},
+      thirtyDays:{rowsRead:thirty.rowsRead,rowsWritten:thirty.rowsWritten,averageReadPerDay:Math.round(thirty.rowsRead/30),averageWritePerDay:Math.round(thirty.rowsWritten/30),peakRead:thirtyDaily.peakRead,peakWrite:thirtyDaily.peakWrite},
+      storage:{bytes:storageBytes,databases:storageDatabases},databases
+    });
+  }
 
   if (method === "importLegacyTerms") {
     if (user.role !== "super_admin") return fail("Somente o superadministrador pode importar o histórico.",403);
