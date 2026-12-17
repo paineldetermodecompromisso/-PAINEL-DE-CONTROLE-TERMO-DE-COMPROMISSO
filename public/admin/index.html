@@ -1659,7 +1659,7 @@
           else { mostrarToast('❌ ' + ((r && r.error) || 'Falha ao limpar registro'), 'error'); }
         })
         .withFailureHandler(function() { fecharModalConfirmacao(); mostrarToast('❌ Falha ao limpar registro', 'error'); })
-        .limparRegistro(registroParaExcluir.row, registroParaExcluir.mat);
+        .limparRegistroAdmin(registroParaExcluir.row, registroParaExcluir.mat);
     }
     function excluirRegistroHTML(row, mat, nome) { abrirModalConfirmacao(row, mat, nome); }
 
