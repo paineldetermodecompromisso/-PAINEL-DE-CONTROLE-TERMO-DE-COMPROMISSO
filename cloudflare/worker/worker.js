@@ -399,27 +399,37 @@ async function prepareLegacyExcelSync(env,user,payload) {
     normalized.push(normalizedRow);
   }
   if (!sheetCounts.GERAL || !sheetCounts.CONCLUIDOS) throw new Error("O arquivo precisa conter registros nas duas abas: GERAL e CONCLUIDOS.");
+
   const codes = [...unitCodes];
   const existingResult = await env.DB.prepare(
     "SELECT * FROM terms WHERE unit_code IN (" + codes.map(() => "?").join(",") + ") ORDER BY row_id"
   ).bind(...codes).all();
-  const existingOccurrences = new Map();
+  const existingBySource = new Map();
   const existingByIdentity = new Map();
-  for (const row of (existingResult.results || [])) {
-    const base = legacyBaseIdentity(row.unit_code,row.matricula,row.initial_date,row.situation);
+  const existingOccurrences = new Map();
+  for (const record of (existingResult.results || [])) {
+    const base = legacyBaseIdentity(record.unit_code,record.matricula,record.initial_date,record.situation);
     const occurrence = (existingOccurrences.get(base) || 0) + 1;
     existingOccurrences.set(base,occurrence);
-    const key = base + "\\u001f" + occurrence;
-    if (!existingByIdentity.has(key)) existingByIdentity.set(key,row);
+    const identity = base + "\\u001f" + occurrence;
+    if (!existingByIdentity.has(identity)) existingByIdentity.set(identity,record);
+    if (record.legacy_source_sheet && record.legacy_source_row) {
+      existingBySource.set(String(record.legacy_source_sheet) + ":" + String(record.legacy_source_row),record);
+    }
   }
+
   const operations = [];
   const matchedIds = new Set();
-  const summary = {total:normalized.length,geral:sheetCounts.GERAL,concluidos:sheetCounts.CONCLUIDOS,novos:0,atualizados:0,movidos:0,reamostrados:0,inalterados:0,foraDoArquivo:0,exemplos:[]};
+  const summary = {
+    total:normalized.length,geral:sheetCounts.GERAL,concluidos:sheetCounts.CONCLUIDOS,
+    novos:0,atualizados:0,movidos:0,reamostrados:0,inalterados:0,conflitos:0,foraDoArquivo:0,exemplos:[]
+  };
   for (const row of normalized) {
     const identity = row.base + "\\u001f" + row.occurrence;
     const sourceKey = "excel-v2:" + await sha256(identity);
     row.sourceKey = sourceKey;
-    const current = existingByIdentity.get(identity) || null;
+    const exactSource = existingBySource.get(row.sourceSheet + ":" + row.sourceRow) || null;
+    const current = exactSource || existingByIdentity.get(identity) || null;
     const values = {
       person_name:row.nome,situation:row.situacao,initial_date:row.dataInicial,
       initial_time:row.horaInicial || null,final_date:row.dataFinal,status:row.status,
@@ -438,6 +448,14 @@ async function prepareLegacyExcelSync(env,user,payload) {
       continue;
     }
     matchedIds.add(current.row_id);
+    if (current.unit_code !== row.unitCode || Number(current.legacy_status_locked || 0) !== 1) {
+      summary.conflitos++;
+      if (summary.exemplos.length < 12) summary.exemplos.push({
+        acao:current.unit_code !== row.unitCode ? "CONFERIR UNIDADE" : "ALTERADO NO SITE",
+        matricula:row.matricula,nome:row.nome,unidade:row.local,aba:row.archiveBucket
+      });
+      continue;
+    }
     const differs =
       String(current.person_name || "") !== values.person_name ||
       String(current.situation || "") !== values.situation ||
@@ -470,9 +488,10 @@ async function prepareLegacyExcelSync(env,user,payload) {
       summary.inalterados++;
     }
   }
-  summary.foraDoArquivo = (existingResult.results || []).filter(row => row.legacy_source_sheet && !matchedIds.has(row.row_id)).length;
+  summary.foraDoArquivo = (existingResult.results || []).filter(record => record.legacy_source_sheet && !matchedIds.has(record.row_id)).length;
   return {summary,operations,unitCodes:codes,sourceFileName:String(payload.sourceFileName || "planilha.xlsx")};
 }
+
 async function applyLegacyExcelSync(env,user,plan) {
   const statements = [];
   const insertedUuids = [];
@@ -877,7 +896,7 @@ async function compat(request, env, user, body) {
 
   if (method === "buscarTodosRegistros") {
     const records = await fetchRecords(env,user,front);
-    if (front === "units") return success(JSON.stringify({ success:true, data:records }));
+    if (front === "units") return success(JSON.stringify({ success:true, data:records, stats:calculateStats(records) }));
     const units = [...new Set(records.map(r=>r.colI_local).filter(Boolean))];
     const situations = [...new Set(records.map(r=>r.colG_status).filter(Boolean))];
     const generalRecords = records.filter(r => r.archiveBucket !== "CONCLUIDOS");
