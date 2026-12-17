@@ -959,6 +959,31 @@
   width:100%;
   min-width:0;
 }
+/* Em telas grandes, centraliza a identidade no intervalo real entre
+   a borda esquerda da viewport e a borda esquerda do cartão de login. */
+@media(min-width:1200px){
+  #loginContainer .login-painel{width:min(1000px,94%)}
+  #loginContainer .login-image{
+    position:fixed!important;
+    left:0!important;
+    top:50%!important;
+    transform:translateY(-50%)!important;
+    width:50vw!important;
+    height:auto!important;
+    min-height:0!important;
+    padding:24px 42px!important;
+    z-index:2;
+    pointer-events:none;
+  }
+  #loginContainer .login-image img,
+  #loginContainer .login-image .subtitle-sme,
+  #loginContainer .login-image .subtitle-cme,
+  #loginContainer .login-image .subtitle-sistema{
+    pointer-events:none;
+  }
+  #loginContainer .login-image img{width:min(100%,390px);max-height:380px}
+  #loginContainer .login-coluna{grid-column:2}
+}
 @media(max-width:760px){
   #loginContainer .login-wrapper{
     display:flex!important;
