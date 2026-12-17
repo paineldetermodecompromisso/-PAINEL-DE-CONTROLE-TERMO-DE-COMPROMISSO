@@ -318,32 +318,40 @@ async function compat(request, env, user, body) {
 
   if (method === "provisionLegacyOperators") {
     if (user.role !== "super_admin") return fail("Somente o superadministrador pode executar o cadastro coletivo.",403);
-    let legacyPasswords;
-    try { legacyPasswords = JSON.parse(env.LEGACY_OPERATOR_PASSWORDS || "{}"); }
-    catch { return fail("A configuração segura das senhas legadas está inválida.",500); }
+    const supplied = Array.isArray(args[0]) ? args[0] : [];
+    if (supplied.length !== 28) return fail("Importe o arquivo legado com as 28 senhas de unidade antes de continuar.",400);
     const unitsResult = await env.DB.prepare("SELECT code,name FROM units WHERE active=1 ORDER BY name").all();
     const unitRows = unitsResult.results || [];
-    const codes = Object.keys(legacyPasswords).sort();
-    const unitCodes = unitRows.map(row => row.code).sort();
-    if (unitRows.length !== 28 || codes.length !== 28 || codes.some((code,index) => code !== unitCodes[index])) {
-      return fail("O cadastro foi interrompido: a lista segura de senhas não corresponde exatamente às 28 unidades ativas.",409);
+    if (unitRows.length !== 28) return fail("O cadastro foi interrompido: o banco não retornou exatamente 28 unidades ativas.",409);
+    const suppliedByCode = new Map();
+    for (const item of supplied) {
+      const unitCode = String(item?.unitCode || "").trim();
+      if (!unitCode || suppliedByCode.has(unitCode)) return fail("O arquivo importado contém uma unidade ausente ou duplicada.",400);
+      suppliedByCode.set(unitCode,item);
+    }
+    const expectedCodes = new Set(unitRows.map(row => row.code));
+    if (suppliedByCode.size !== 28 || [...suppliedByCode.keys()].some(code => !expectedCodes.has(code))) {
+      return fail("O arquivo importado não corresponde exatamente às 28 unidades ativas.",400);
     }
     const toCreate = [];
     const alreadyPresent = [];
     for (const unitRow of unitRows) {
-      const password = String(legacyPasswords[unitRow.code] || "");
-      if (password.length < 4) return fail("Uma senha legada não atende ao mínimo de 4 caracteres. Nenhuma conta foi criada.",400);
-      const byUsername = await env.DB.prepare("SELECT id,role,unit_code,active FROM users WHERE username=? COLLATE NOCASE").bind(unitRow.name).first();
+      const imported = suppliedByCode.get(unitRow.code);
+      const username = String(imported?.username || "").trim();
+      const password = String(imported?.password || "");
+      if (username !== unitRow.name) return fail("O nome da unidade " + unitRow.name + " não corresponde ao arquivo importado.",400);
+      if (password.length < 4) return fail("A senha de " + unitRow.name + " precisa ter pelo menos 4 caracteres. Nenhuma conta foi criada.",400);
+      const byUsername = await env.DB.prepare("SELECT id,role,unit_code,active FROM users WHERE username=? COLLATE NOCASE").bind(username).first();
       const byUnit = await env.DB.prepare("SELECT id,username,active FROM users WHERE role='operator' AND unit_code=? LIMIT 1").bind(unitRow.code).first();
       if (byUsername) {
         if (byUsername.role === "operator" && byUsername.unit_code === unitRow.code) {
-          alreadyPresent.push({unitCode:unitRow.code,username:unitRow.name,active:!!byUsername.active});
+          alreadyPresent.push({unitCode:unitRow.code,username,active:!!byUsername.active});
           continue;
         }
         return fail("Já existe uma conta com o usuário da unidade " + unitRow.name + ". Nenhuma conta nova foi criada.",409);
       }
       if (byUnit) return fail("A unidade " + unitRow.name + " já possui uma conta Operador Master com outro usuário. Nenhuma conta nova foi criada.",409);
-      toCreate.push({unitCode:unitRow.code,username:unitRow.name,password});
+      toCreate.push({unitCode:unitRow.code,username,password});
     }
     if (!toCreate.length) {
       await audit(env,user,"BULK_PROVISION_CHECK","users",null,null,{created:0,alreadyPresent:alreadyPresent.length,source:"legacy_unit_operators"});
