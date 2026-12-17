@@ -917,9 +917,16 @@
 
     function iniciarTimerAtualizacao() {
       if (timerAtualizacaoAutomatica) clearInterval(timerAtualizacaoAutomatica);
+      segundosRestantes = 300;
+      atualizarTimerDisplay();
       timerAtualizacaoAutomatica = setInterval(function() {
+        if (document.visibilityState !== 'visible') {
+          segundosRestantes = 300;
+          atualizarTimerDisplay();
+          return;
+        }
         segundosRestantes--;
-        if (segundosRestantes <= 0) { segundosRestantes = 60; carregarDados(true); }
+        if (segundosRestantes <= 0) { segundosRestantes = 300; carregarDados(true); }
         atualizarTimerDisplay();
       }, 1000);
     }
