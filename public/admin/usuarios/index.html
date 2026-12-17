@@ -35,7 +35,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .hint{font-size:10px;color:#667085;margin-top:5px;line-height:1.5}
 .password-control{display:flex;align-items:stretch;gap:0}
 .password-control input{border-top-right-radius:0;border-bottom-right-radius:0;min-width:0;flex:1}
-.eye-btn{min-width:44px;border:1px solid #d0d5dd;border-left:0;border-radius:0 8px 8px 0;background:#f8fafc;color:#164875;cursor:pointer;font-size:16px}
+.eye-btn{min-width:44px;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid #d0d5dd;border-left:0;border-radius:0 8px 8px 0;background:#f8fafc;color:#164875;cursor:pointer}.eye-btn svg{width:20px;height:20px;display:block}
 .eye-btn:hover{background:#e7eef8}
 .match-message{display:none;margin-top:6px;font-size:11px;font-weight:700;color:#b42318}
 .match-message.ok{color:#15803d}
@@ -122,7 +122,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
           <label for="password">Senha inicial</label>
           <div class="password-control">
             <input id="password" type="password" minlength="8" autocomplete="new-password" required>
-            <button class="eye-btn" type="button" data-toggle-password="password" aria-label="Mostrar senha">👁</button>
+            <button class="eye-btn" type="button" data-toggle-password="password" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
           </div>
           <div class="hint">Mínimo de 8 caracteres. A troca será obrigatória no primeiro acesso.</div>
         </div>
@@ -130,7 +130,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
           <label for="passwordConfirm">Repetir senha</label>
           <div class="password-control">
             <input id="passwordConfirm" type="password" minlength="8" autocomplete="new-password" required>
-            <button class="eye-btn" type="button" data-toggle-password="passwordConfirm" aria-label="Mostrar confirmação de senha">👁</button>
+            <button class="eye-btn" type="button" data-toggle-password="passwordConfirm" aria-label="Mostrar confirmação de senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
           </div>
           <div id="createPasswordMatch" class="match-message" aria-live="polite"></div>
         </div>
@@ -165,14 +165,14 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
       <label for="resetPassword">Nova senha</label>
       <div class="password-control">
         <input id="resetPassword" type="password" minlength="8" autocomplete="new-password" required>
-        <button class="eye-btn" type="button" data-toggle-password="resetPassword" aria-label="Mostrar nova senha">👁</button>
+        <button class="eye-btn" type="button" data-toggle-password="resetPassword" aria-label="Mostrar nova senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
       </div>
     </div>
     <div class="field">
       <label for="resetPasswordConfirm">Repetir nova senha</label>
       <div class="password-control">
         <input id="resetPasswordConfirm" type="password" minlength="8" autocomplete="new-password" required>
-        <button class="eye-btn" type="button" data-toggle-password="resetPasswordConfirm" aria-label="Mostrar confirmação de senha">👁</button>
+        <button class="eye-btn" type="button" data-toggle-password="resetPasswordConfirm" aria-label="Mostrar confirmação de senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
       </div>
       <div id="resetPasswordMatch" class="match-message" aria-live="polite"></div>
     </div>
@@ -194,7 +194,9 @@ const roleNames={unit:"Conta operacional",operator:"Operador Master individual",
 
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function feedback(id,message,type){const box=el(id);box.textContent=message;box.className="feedback "+type;}
-function showPassword(id,button){const input=el(id);const visible=input.type==="password";input.type=visible?"text":"password";button.textContent=visible?"🙈":"👁";button.setAttribute("aria-label",visible?"Ocultar senha":"Mostrar senha");}
+const EYE_OPEN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg>';
+function showPassword(id,button){const input=el(id);const visible=input.type==="password";input.type=visible?"text":"password";button.innerHTML=visible?EYE_OPEN:EYE_OFF;button.setAttribute("aria-label",visible?"Ocultar senha":"Mostrar senha");button.setAttribute("aria-pressed",String(visible));}
 document.querySelectorAll("[data-toggle-password]").forEach(button=>button.addEventListener("click",()=>showPassword(button.dataset.togglePassword,button)));
 
 function updateMatch(firstId,secondId,messageId){
