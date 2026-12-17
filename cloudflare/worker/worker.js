@@ -406,15 +406,22 @@ async function prepareLegacyExcelSync(env,user,payload) {
   ).bind(...codes).all();
   const existingBySource = new Map();
   const existingByIdentity = new Map();
-  const existingOccurrences = new Map();
+  const existingLocalByIdentity = new Map();
+  const legacyOccurrences = new Map();
+  const localOccurrences = new Map();
   for (const record of (existingResult.results || [])) {
     const base = legacyBaseIdentity(record.unit_code,record.matricula,record.initial_date,record.situation);
-    const occurrence = (existingOccurrences.get(base) || 0) + 1;
-    existingOccurrences.set(base,occurrence);
-    const identity = base + "\\u001f" + occurrence;
-    if (!existingByIdentity.has(identity)) existingByIdentity.set(identity,record);
-    if (record.legacy_source_sheet && record.legacy_source_row) {
-      existingBySource.set(String(record.legacy_source_sheet) + ":" + String(record.legacy_source_row),record);
+    if (record.legacy_source_sheet) {
+      const occurrence = (legacyOccurrences.get(base) || 0) + 1;
+      legacyOccurrences.set(base,occurrence);
+      const identity = base + "\\u001f" + occurrence;
+      if (!existingByIdentity.has(identity)) existingByIdentity.set(identity,record);
+      if (record.legacy_source_row) existingBySource.set(String(record.legacy_source_sheet) + ":" + String(record.legacy_source_row),record);
+    } else {
+      const occurrence = (localOccurrences.get(base) || 0) + 1;
+      localOccurrences.set(base,occurrence);
+      const identity = base + "\\u001f" + occurrence;
+      if (!existingLocalByIdentity.has(identity)) existingLocalByIdentity.set(identity,record);
     }
   }
 
@@ -428,8 +435,12 @@ async function prepareLegacyExcelSync(env,user,payload) {
     const identity = row.base + "\\u001f" + row.occurrence;
     const sourceKey = "excel-v2:" + await sha256(identity);
     row.sourceKey = sourceKey;
-    const exactSource = existingBySource.get(row.sourceSheet + ":" + row.sourceRow) || null;
-    const current = exactSource || existingByIdentity.get(identity) || null;
+    const sourceCandidate = existingBySource.get(row.sourceSheet + ":" + row.sourceRow) || null;
+    const exactSource = sourceCandidate &&
+      sourceCandidate.unit_code === row.unitCode &&
+      normalizeLegacyText(sourceCandidate.matricula) === normalizeLegacyText(row.matricula)
+      ? sourceCandidate : null;
+    const current = exactSource || existingByIdentity.get(identity) || existingLocalByIdentity.get(identity) || null;
     const values = {
       person_name:row.nome,situation:row.situacao,initial_date:row.dataInicial,
       initial_time:row.horaInicial || null,final_date:row.dataFinal,status:row.status,
