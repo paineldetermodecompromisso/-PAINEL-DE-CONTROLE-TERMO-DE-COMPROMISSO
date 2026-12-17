@@ -134,7 +134,10 @@ async function getApplicationSession(request, env, front) {
     diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: false, step: "app_session_lookup", status: 401, code: "APP_SESSION_NOT_FOUND" });
     throw new ChatError(401, "APP_SESSION_NOT_FOUND", "A sessão principal expirou ou foi encerrada. Entre novamente no sistema.", "app_session");
   }
-  if (row.must_change_password) throw new ChatError(428, "PASSWORD_CHANGE_REQUIRED", "Atualize sua senha antes de usar o chat.", "app_session");
+  if (row.must_change_password) {
+    diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: true, profile: row.role, step: "app_password_change_required", status: 428, code: "PASSWORD_CHANGE_REQUIRED" });
+    throw new ChatError(428, "PASSWORD_CHANGE_REQUIRED", "Atualize sua senha antes de usar o chat.", "app_session");
+  }
   if (front === "chat_admin" && row.role !== "super_admin") {
     throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "A Central do Chat é exclusiva da conta superadministradora.", "authorization");
   }
@@ -202,6 +205,7 @@ async function getChatSession(request, env) {
     WHERE cs.token_hash=? AND cs.front=? AND cs.expires_at>? AND u.active=1
   `).bind(hash, front, nowIso()).first();
   if (user && user.must_change_password) {
+    diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: true, profile: user.role, step: "chat_password_change_required", status: 428, code: "PASSWORD_CHANGE_REQUIRED" });
     throw new ChatError(428, "PASSWORD_CHANGE_REQUIRED", "Atualize sua senha principal para continuar usando o chat.", "chat_session");
   }
   if (!user || user.role !== user.session_role || (user.unit_code || "") !== (user.session_unit || "") ||
