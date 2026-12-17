@@ -1,0 +1,720 @@
+const APP_SESSION_COOKIE = "__Host-termo_session";
+const APP_ADMIN_CHAT_COOKIE = "__Host-termo_chat_admin_session";
+const CHAT_UNIT_COOKIE = "__Host-termo_chat_service_unit";
+const CHAT_ADMIN_COOKIE = "__Host-termo_chat_service_admin";
+const CHAT_ADMIN_NAME = "Yuri Cruz";
+const CHAT_RETENTION_DAYS = 30;
+const CHAT_SESSION_HOURS = 8;
+const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const AUDIO_MAX_BYTES = 12 * 1024 * 1024;
+const UPLOAD_TICKET_TTL_SECONDS = 120;
+const UPLOAD_FINALIZE_TTL_SECONDS = 30 * 60;
+const MEDIA_TICKET_TTL_SECONDS = 10 * 60;
+const UNIT_ROLES = new Set(["unit", "operator"]);
+const CHAT_FRONTS = new Set(["units", "chat_admin"]);
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
+const ALLOWED_AUDIO_TYPES = new Set(["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav", "audio/aac", "audio/3gpp"]);
+
+class ChatError extends Error {
+  constructor(status, code, message, phase) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.phase = phase;
+  }
+}
+
+function nowIso() { return new Date().toISOString(); }
+function isoAfter(seconds) { return new Date(Date.now() + seconds * 1000).toISOString(); }
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
+  });
+}
+function randomHex(length = 32) {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
+}
+async function sha256(value) {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))]
+    .map((value) => value.toString(16).padStart(2, "0")).join("");
+}
+function parseCookies(request) {
+  const raw = request.headers.get("cookie") || "";
+  const parsed = {};
+  for (const part of raw.split(";")) {
+    const index = part.indexOf("=");
+    if (index < 1) continue;
+    const name = part.slice(0, index).trim();
+    try { parsed[name] = decodeURIComponent(part.slice(index + 1).trim()); }
+    catch { parsed[name] = ""; }
+  }
+  return parsed;
+}
+function cookieHeader(name, value, maxAge) {
+  return name + "=" + encodeURIComponent(value) + "; Path=/; Max-Age=" + maxAge + "; Secure; HttpOnly; SameSite=Lax";
+}
+function expectedChatCookie(front) {
+  return front === "chat_admin" ? CHAT_ADMIN_COOKIE : CHAT_UNIT_COOKIE;
+}
+function expectedAppCookie(front) {
+  return front === "chat_admin" ? APP_ADMIN_CHAT_COOKIE : APP_SESSION_COOKIE;
+}
+function safeFilename(value) {
+  const name = String(value || "arquivo").replace(/[\\/\\r\\n\\u0000-\\u001f]/g, "_").trim().slice(0, 180);
+  return name || "arquivo";
+}
+function diagnostic(request, details = {}) {
+  const url = new URL(request.url);
+  const appFront = request.headers.get("x-app-front") || null;
+  const chatFront = request.headers.get("x-chat-front") || url.searchParams.get("front") || null;
+  console.warn(JSON.stringify({
+    event: "chat_diagnostic",
+    endpoint: url.pathname,
+    method: request.method,
+    appFront,
+    chatFront,
+    profile: details.profile || null,
+    expectedCookie: details.expectedCookie || null,
+    cookiePresent: details.cookiePresent === true,
+    sessionFound: details.sessionFound === true,
+    step: details.step || "request",
+    status: details.status || 0,
+    code: details.code || null,
+    rayId: request.headers.get("cf-ray") || null,
+  }));
+}
+function fail(status, code, message, phase, request, details = {}) {
+  diagnostic(request, { ...details, step: phase, status, code });
+  return json({ success: false, error: message, code, phase }, status);
+}
+async function proxyAuthorized(request, env) {
+  const expected = String(env.CHAT_WORKER_PROXY_SECRET || "");
+  const supplied = String(request.headers.get("x-chat-proxy-secret") || "");
+  if (!expected || !supplied) return false;
+  const [a, b] = await Promise.all([sha256(expected), sha256(supplied)]);
+  let difference = 0;
+  for (let index = 0; index < a.length; index++) difference |= a.charCodeAt(index) ^ b.charCodeAt(index);
+  return difference === 0;
+}
+function userPayload(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.display_name || user.username,
+    role: user.role,
+    unitCode: user.unit_code || null,
+    unitName: user.unit_name || null,
+    mustChangePassword: !!user.must_change_password,
+  };
+}
+
+async function getApplicationSession(request, env, front) {
+  const cookieName = expectedAppCookie(front);
+  const token = parseCookies(request)[cookieName] || "";
+  if (!token) {
+    diagnostic(request, { expectedCookie: cookieName, cookiePresent: false, sessionFound: false, step: "app_session_cookie", status: 401, code: "APP_SESSION_COOKIE_MISSING" });
+    throw new ChatError(401, "APP_SESSION_COOKIE_MISSING", "A sessão principal não foi encontrada. Entre novamente no sistema.", "app_session");
+  }
+  const tokenHash = await sha256(token);
+  const row = await env.DB.prepare(`
+    SELECT s.user_id AS session_user_id, s.expires_at, u.id, u.username, u.display_name, u.role,
+           u.unit_code, u.active, u.must_change_password, units.name AS unit_name
+    FROM web_sessions s
+    JOIN users u ON u.id=s.user_id
+    LEFT JOIN units ON units.code=u.unit_code
+    WHERE s.token_hash=? AND s.expires_at>? AND u.active=1
+  `).bind(tokenHash, nowIso()).first();
+  if (!row) {
+    diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: false, step: "app_session_lookup", status: 401, code: "APP_SESSION_NOT_FOUND" });
+    throw new ChatError(401, "APP_SESSION_NOT_FOUND", "A sessão principal expirou ou foi encerrada. Entre novamente no sistema.", "app_session");
+  }
+  if (row.must_change_password) throw new ChatError(428, "PASSWORD_CHANGE_REQUIRED", "Atualize sua senha antes de usar o chat.", "app_session");
+  if (front === "chat_admin" && row.role !== "super_admin") {
+    throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "A Central do Chat é exclusiva da conta superadministradora.", "authorization");
+  }
+  if (front === "units" && (!UNIT_ROLES.has(row.role) || !row.unit_code)) {
+    throw new ChatError(403, "CHAT_UNIT_ROLE_REQUIRED", "O chat operacional é exclusivo das contas vinculadas a uma unidade.", "authorization");
+  }
+  diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: true, profile: row.role, step: "app_session_validated", status: 200 });
+  return row;
+}
+
+async function bootstrapChatSession(request, env) {
+  const front = request.headers.get("x-app-front") || "";
+  if (!CHAT_FRONTS.has(front)) throw new ChatError(400, "CHAT_FRONT_INVALID", "Área de autenticação do chat inválida.", "front");
+  const appUser = await getApplicationSession(request, env, front);
+  const serviceCookie = expectedChatCookie(front);
+  const existingToken = parseCookies(request)[serviceCookie] || "";
+  if (existingToken) {
+    const existingHash = await sha256(existingToken);
+    const existing = await env.DB.prepare(`
+      SELECT cs.user_id,cs.front,cs.expires_at,u.id,u.username,u.display_name,u.role,u.unit_code,units.name AS unit_name
+      FROM chat_sessions cs JOIN users u ON u.id=cs.user_id
+      LEFT JOIN units ON units.code=u.unit_code
+      WHERE cs.token_hash=? AND cs.expires_at>? AND u.active=1
+    `).bind(existingHash, nowIso()).first();
+    if (existing && existing.user_id === appUser.id && existing.front === front && existing.role === appUser.role && (existing.unit_code || "") === (appUser.unit_code || "")) {
+      return json({ success: true, user: userPayload(existing), session: "reused" });
+    }
+  }
+
+  const token = randomHex(32);
+  const createdAt = nowIso();
+  await env.DB.prepare(`
+    INSERT INTO chat_sessions(id,user_id,token_hash,front,user_role,unit_code,expires_at,last_seen_at,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?)
+  `).bind(
+    crypto.randomUUID(), appUser.id, await sha256(token), front, appUser.role,
+    appUser.unit_code || null, isoAfter(CHAT_SESSION_HOURS * 3600), createdAt, createdAt
+  ).run();
+
+  diagnostic(request, { expectedCookie: serviceCookie, cookiePresent: true, sessionFound: true, profile: appUser.role, step: "chat_session_created", status: 200 });
+  return json(
+    { success: true, user: userPayload(appUser), session: "created" },
+    200,
+    { "set-cookie": cookieHeader(serviceCookie, token, CHAT_SESSION_HOURS * 3600) }
+  );
+}
+
+async function getChatSession(request, env) {
+  const url = new URL(request.url);
+  const front = request.headers.get("x-chat-front") || url.searchParams.get("front") || "";
+  if (!CHAT_FRONTS.has(front)) throw new ChatError(400, "CHAT_FRONT_REQUIRED", "Informe a área do chat.", "front");
+  const cookieName = expectedChatCookie(front);
+  const token = parseCookies(request)[cookieName] || "";
+  if (!token) {
+    diagnostic(request, { expectedCookie: cookieName, cookiePresent: false, sessionFound: false, step: "chat_session_cookie", status: 401, code: "CHAT_SESSION_COOKIE_MISSING" });
+    throw new ChatError(401, "CHAT_SESSION_EXPIRED", "A sessão do chat expirou. O painel principal continuará conectado.", "chat_session");
+  }
+  const hash = await sha256(token);
+  const user = await env.DB.prepare(`
+    SELECT cs.id AS chat_session_id,cs.front,cs.user_role AS session_role,cs.unit_code AS session_unit,
+           cs.expires_at,cs.last_seen_at,u.id,u.username,u.display_name,u.role,u.unit_code,u.active,
+           u.must_change_password,units.name AS unit_name
+    FROM chat_sessions cs JOIN users u ON u.id=cs.user_id
+    LEFT JOIN units ON units.code=u.unit_code
+    WHERE cs.token_hash=? AND cs.front=? AND cs.expires_at>? AND u.active=1
+  `).bind(hash, front, nowIso()).first();
+  if (!user || user.role !== user.session_role || (user.unit_code || "") !== (user.session_unit || "") ||
+      (front === "chat_admin" && user.role !== "super_admin") ||
+      (front === "units" && (!UNIT_ROLES.has(user.role) || !user.unit_code)) {
+    diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: false, profile: user?.role, step: "chat_session_lookup", status: 401, code: "CHAT_SESSION_NOT_FOUND" });
+    throw new ChatError(401, "CHAT_SESSION_EXPIRED", "A sessão do chat expirou ou não corresponde ao perfil atual. O painel principal continuará conectado.", "chat_session");
+  }
+  const lastSeen = Date.parse(user.last_seen_at || "");
+  if (!Number.isFinite(lastSeen) || Date.now() - lastSeen >= 15 * 60 * 1000) {
+    await env.DB.prepare("UPDATE chat_sessions SET last_seen_at=? WHERE id=?").bind(nowIso(), user.chat_session_id).run();
+  }
+  diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: true, profile: user.role, step: "chat_session_validated", status: 200 });
+  return { ...user, chat_front: front };
+}
+
+async function chatConversation(env, user) {
+  if (user.role === "super_admin") return null;
+  if (!UNIT_ROLES.has(user.role) || !user.unit_code) return null;
+  let row = await env.DB.prepare("SELECT * FROM chat_conversations WHERE user_id=?").bind(user.id).first();
+  if (row) {
+    if (row.user_role !== user.role || row.unit_code !== user.unit_code) {
+      throw new ChatError(409, "CHAT_CONVERSATION_IDENTITY_MISMATCH", "O vínculo da conversa não corresponde à conta e à unidade autenticadas. O histórico foi preservado.", "conversation");
+    }
+    return row;
+  }
+  const id = crypto.randomUUID();
+  const createdAt = nowIso();
+  const name = user.unit_name || user.display_name || user.username;
+  await env.DB.prepare(`
+    INSERT OR IGNORE INTO chat_conversations(id,user_id,user_role,user_name,unit_code,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?)
+  `).bind(id, user.id, user.role, name, user.unit_code, createdAt, createdAt).run();
+  row = await env.DB.prepare("SELECT * FROM chat_conversations WHERE user_id=?").bind(user.id).first();
+  if (!row || row.user_role !== user.role || row.unit_code !== user.unit_code) {
+    throw new ChatError(409, "CHAT_CONVERSATION_IDENTITY_MISMATCH", "Não foi possível validar o vínculo da conversa com esta unidade.", "conversation");
+  }
+  return row;
+}
+
+async function requireConversation(env, user, conversationId) {
+  if (!conversationId) return null;
+  if (user.role === "super_admin") {
+    return await env.DB.prepare(`
+      SELECT * FROM chat_conversations
+      WHERE id=? AND user_role IN ('unit','operator') AND unit_code IS NOT NULL
+    `).bind(conversationId).first();
+  }
+  if (!UNIT_ROLES.has(user.role) || !user.unit_code) return null;
+  return await env.DB.prepare(`
+    SELECT * FROM chat_conversations
+    WHERE id=? AND user_id=? AND user_role=? AND unit_code=?
+  `).bind(conversationId, user.id, user.role, user.unit_code).first();
+}
+
+async function listMessages(env, conversationId, afterId) {
+  let result;
+  if (afterId) {
+    const after = await env.DB.prepare("SELECT created_at FROM chat_messages WHERE id=? AND conversation_id=?")
+      .bind(afterId, conversationId).first();
+    result = await env.DB.prepare(`
+      SELECT * FROM chat_messages
+      WHERE conversation_id=? AND created_at>?
+      ORDER BY created_at,id LIMIT 200
+    `).bind(conversationId, after?.created_at || "").all();
+  } else {
+    result = await env.DB.prepare(`
+      SELECT * FROM chat_messages
+      WHERE conversation_id=?
+      ORDER BY created_at DESC,id DESC LIMIT 200
+    `).bind(conversationId).all();
+  }
+  const messages = (result.results || []).reverse();
+  if (!messages.length) return messages;
+  const placeholders = messages.map(() => "?").join(",");
+  const attachments = await env.DB.prepare(
+    "SELECT id,message_id,conversation_id,mime_type,filename,size_bytes FROM chat_attachments WHERE message_id IN (" + placeholders + ") ORDER BY created_at,id"
+  ).bind(...messages.map((message) => message.id)).all();
+  const grouped = new Map();
+  for (const attachment of attachments.results || []) {
+    if (!grouped.has(attachment.message_id)) grouped.set(attachment.message_id, []);
+    grouped.get(attachment.message_id).push(attachment);
+  }
+  for (const message of messages) message.attachments = grouped.get(message.id) || [];
+  return messages;
+}
+
+async function markDeliveryAndRead(env, user, conversation, markRead) {
+  const now = nowIso();
+  if (user.role === "super_admin") {
+    await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role<>'super_admin'")
+      .bind(now, conversation.id).run();
+    if (markRead) {
+      await env.DB.prepare("UPDATE chat_messages SET read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role<>'super_admin'")
+        .bind(now, conversation.id).run();
+    }
+  } else {
+    await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role='super_admin'")
+      .bind(now, conversation.id).run();
+    if (markRead) {
+      await env.DB.prepare("UPDATE chat_messages SET read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role='super_admin'")
+        .bind(now, conversation.id).run();
+    }
+  }
+}
+
+function uploadType(type, mimeType) {
+  if (type === "image") return ALLOWED_IMAGE_TYPES.has(mimeType);
+  if (type === "audio") return ALLOWED_AUDIO_TYPES.has(mimeType);
+  return false;
+}
+
+async function createUploadTicket(request, env, user, url) {
+  const body = await request.json().catch(() => ({}));
+  const type = String(body.type || "");
+  const mimeType = String(body.mimeType || "").split(";")[0].toLowerCase();
+  const size = Number(body.size);
+  const conversationId = String(body.conversationId || "");
+  if (!["image", "audio"].includes(type) || !uploadType(type, mimeType)) {
+    throw new ChatError(415, "CHAT_UPLOAD_TYPE_NOT_ALLOWED", "Formato de arquivo não permitido.", "upload_authorization");
+  }
+  const limit = type === "image" ? IMAGE_MAX_BYTES : AUDIO_MAX_BYTES;
+  if (!Number.isSafeInteger(size) || size < 1 || size > limit) {
+    throw new ChatError(413, "CHAT_UPLOAD_SIZE_LIMIT", "Arquivo excede o limite permitido para este tipo de mídia.", "upload_authorization");
+  }
+  const conversation = await requireConversation(env, user, conversationId);
+  if (!conversation) throw new ChatError(403, "CHAT_UPLOAD_CONVERSATION_FORBIDDEN", "Você não tem acesso a esta conversa.", "upload_authorization");
+
+  const token = randomHex(32);
+  const objectKey = "chat/" + conversation.id + "/" + crypto.randomUUID();
+  const createdAt = nowIso();
+  await env.DB.prepare(`
+    INSERT INTO chat_upload_tickets(
+      ticket_hash,user_id,conversation_id,object_key,mime_type,filename,size_bytes,
+      upload_expires_at,expires_at,created_at
+    ) VALUES(?,?,?,?,?,?,?,?,?,?)
+  `).bind(
+    await sha256(token), user.id, conversation.id, objectKey, mimeType,
+    safeFilename(body.filename), size, isoAfter(UPLOAD_TICKET_TTL_SECONDS),
+    isoAfter(UPLOAD_FINALIZE_TTL_SECONDS), createdAt
+  ).run();
+
+  return json({
+    success: true,
+    file: { key: objectKey, filename: safeFilename(body.filename), size, type: mimeType },
+    uploadUrl: new URL("/api/chat/upload/" + token, url.origin).toString(),
+    expiresIn: UPLOAD_TICKET_TTL_SECONDS,
+  });
+}
+
+function allowedOrigin(origin) {
+  if (!origin) return false;
+  return origin === "https://painel-termo-compromisso.vercel.app" ||
+    /^https:\/\/painel-termo-compromisso-[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+    origin === "http://localhost:3000";
+}
+function directCorsHeaders(origin) {
+  if (!allowedOrigin(origin)) return { vary: "Origin" };
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "GET, HEAD, PUT, OPTIONS",
+    "access-control-allow-headers": "Content-Type, Range",
+    "access-control-max-age": "600",
+    "access-control-expose-headers": "Content-Length, Content-Range, Accept-Ranges",
+    "vary": "Origin",
+  };
+}
+async function receiveDirectUpload(request, env, token) {
+  const origin = request.headers.get("origin") || "";
+  const cors = directCorsHeaders(origin);
+  if (!allowedOrigin(origin)) return json({ success: false, error: "Origem não autorizada.", code: "CHAT_UPLOAD_ORIGIN_FORBIDDEN" }, 403, cors);
+  const tokenHash = await sha256(token);
+  const ticket = await env.DB.prepare(`
+    SELECT * FROM chat_upload_tickets
+    WHERE ticket_hash=? AND consumed_at IS NULL AND uploaded_at IS NULL AND upload_expires_at>?
+  `).bind(tokenHash, nowIso()).first();
+  if (!ticket) return json({ success: false, error: "Autorização de upload inválida, expirada ou já utilizada.", code: "CHAT_UPLOAD_TICKET_INVALID" }, 410, cors);
+  const receivedType = String(request.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  if (receivedType !== ticket.mime_type) return json({ success: false, error: "O tipo do arquivo não corresponde à autorização emitida.", code: "CHAT_UPLOAD_MIME_MISMATCH" }, 415, cors);
+  if (!request.body) return json({ success: false, error: "O corpo do arquivo não foi recebido.", code: "CHAT_UPLOAD_BODY_MISSING" }, 400, cors);
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength && declaredLength !== Number(ticket.size_bytes)) {
+    return json({ success: false, error: "O tamanho recebido não corresponde ao tamanho autorizado.", code: "CHAT_UPLOAD_SIZE_MISMATCH" }, 400, cors);
+  }
+  const consumed = await env.DB.prepare(`
+    UPDATE chat_upload_tickets SET consumed_at=?
+    WHERE ticket_hash=? AND consumed_at IS NULL AND uploaded_at IS NULL AND upload_expires_at>?
+  `).bind(nowIso(), tokenHash, nowIso()).run();
+  if (Number(consumed.meta?.changes || 0) !== 1) {
+    return json({ success: false, error: "Esta autorização de upload já foi utilizada.", code: "CHAT_UPLOAD_TICKET_REPLAY" }, 409, cors);
+  }
+
+  let total = 0;
+  const counter = new TransformStream({
+    transform(chunk, controller) {
+      total += chunk.byteLength;
+      if (total > Number(ticket.size_bytes)) throw new ChatError(413, "CHAT_UPLOAD_SIZE_LIMIT", "Arquivo excede o tamanho autorizado.", "upload_stream");
+      controller.enqueue(chunk);
+    },
+    flush() {
+      if (total !== Number(ticket.size_bytes)) throw new ChatError(400, "CHAT_UPLOAD_SIZE_MISMATCH", "O arquivo recebido está incompleto.", "upload_stream");
+    },
+  });
+  try {
+    await env.CHAT_MEDIA.put(ticket.object_key, request.body.pipeThrough(counter), {
+      httpMetadata: { contentType: ticket.mime_type },
+      customMetadata: { conversationId: ticket.conversation_id, uploaderId: ticket.user_id },
+    });
+    await env.DB.prepare("UPDATE chat_upload_tickets SET uploaded_at=? WHERE ticket_hash=? AND consumed_at IS NOT NULL")
+      .bind(nowIso(), tokenHash).run();
+    return json({ success: true, uploaded: true, size: total }, 200, cors);
+  } catch (error) {
+    await env.DB.prepare("UPDATE chat_upload_tickets SET failed_at=? WHERE ticket_hash=?")
+      .bind(nowIso(), tokenHash).run().catch(() => {});
+    const isChatError = error instanceof ChatError;
+    diagnostic(request, { profile: null, step: "r2_upload", status: isChatError ? error.status : 502, code: isChatError ? error.code : "CHAT_R2_UPLOAD_FAILED" });
+    return json({
+      success: false,
+      error: isChatError ? error.message : "O armazenamento recusou o arquivo. Gere uma nova autorização e tente novamente.",
+      code: isChatError ? error.code : "CHAT_R2_UPLOAD_FAILED",
+      phase: "r2_upload",
+    }, isChatError ? error.status : 502, cors);
+  }
+}
+
+async function issueMediaUrl(request, env, user, url) {
+  const attachmentId = url.searchParams.get("attachmentId") || "";
+  if (!/^[a-f0-9-]{36}$/i.test(attachmentId)) throw new ChatError(400, "CHAT_MEDIA_ID_INVALID", "Identificador de mídia inválido.", "media_authorization");
+  const attachment = await env.DB.prepare("SELECT * FROM chat_attachments WHERE id=?").bind(attachmentId).first();
+  if (!attachment) throw new ChatError(404, "CHAT_MEDIA_NOT_FOUND", "Arquivo não encontrado.", "media_authorization");
+  const conversation = await requireConversation(env, user, attachment.conversation_id);
+  if (!conversation) throw new ChatError(403, "CHAT_MEDIA_FORBIDDEN", "Você não tem permissão para consultar este arquivo.", "media_authorization");
+  const token = randomHex(32);
+  await env.DB.prepare(`
+    INSERT INTO chat_media_tickets(token_hash,attachment_id,user_id,expires_at,created_at)
+    VALUES(?,?,?,?,?)
+  `).bind(await sha256(token), attachment.id, user.id, isoAfter(MEDIA_TICKET_TTL_SECONDS), nowIso()).run();
+  return json({
+    success: true,
+    url: new URL("/api/chat/media/" + token, url.origin).toString(),
+    expiresIn: MEDIA_TICKET_TTL_SECONDS,
+  });
+}
+
+async function serveDirectMedia(request, env, token) {
+  const origin = request.headers.get("origin") || "";
+  const cors = directCorsHeaders(origin);
+  const ticket = await env.DB.prepare(`
+    SELECT mt.expires_at,a.object_key,a.mime_type,a.filename,a.size_bytes
+    FROM chat_media_tickets mt
+    JOIN chat_attachments a ON a.id=mt.attachment_id
+    WHERE mt.token_hash=? AND mt.expires_at>?
+  `).bind(await sha256(token), nowIso()).first();
+  if (!ticket) return json({ success: false, error: "Link de mídia inválido ou expirado.", code: "CHAT_MEDIA_TICKET_EXPIRED" }, 410, cors);
+  const headers = new Headers({
+    "content-type": ticket.mime_type,
+    "content-disposition": "inline; filename*=UTF-8''" + encodeURIComponent(ticket.filename),
+    "cache-control": "private, max-age=120, no-transform",
+    "x-content-type-options": "nosniff",
+    "accept-ranges": "bytes",
+  });
+  for (const [key, value] of Object.entries(cors)) headers.set(key, value);
+  const objectInfo = await env.CHAT_MEDIA.head(ticket.object_key);
+  if (!objectInfo) return json({ success: false, error: "O arquivo não está mais disponível.", code: "CHAT_MEDIA_OBJECT_MISSING" }, 404, cors);
+  if (request.method === "HEAD") {
+    headers.set("content-length", String(objectInfo.size));
+    return new Response(null, { status: 200, headers });
+  }
+  let rangeOptions;
+  let status = 200;
+  const range = request.headers.get("range");
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    if (!match || (!match[1] && !match[2])) {
+      headers.set("content-range", "bytes */" + objectInfo.size);
+      return new Response(null, { status: 416, headers });
+    }
+    let start = match[1] ? Number(match[1]) : Math.max(0, objectInfo.size - Number(match[2]));
+    let end = match[2] ? Number(match[2]) : objectInfo.size - 1;
+    if (!match[1]) end = objectInfo.size - 1;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || start >= objectInfo.size) {
+      headers.set("content-range", "bytes */" + objectInfo.size);
+      return new Response(null, { status: 416, headers });
+    }
+    end = Math.min(end, objectInfo.size - 1);
+    const length = end - start + 1;
+    rangeOptions = { range: { offset: start, length } };
+    headers.set("content-range", "bytes " + start + "-" + end + "/" + objectInfo.size);
+    headers.set("content-length", String(length));
+    status = 206;
+  } else {
+    headers.set("content-length", String(objectInfo.size));
+  }
+  const object = await env.CHAT_MEDIA.get(ticket.object_key, rangeOptions);
+  if (!object) return json({ success: false, error: "O arquivo não está mais disponível.", code: "CHAT_MEDIA_OBJECT_MISSING" }, 404, cors);
+  return new Response(object.body, { status, headers });
+}
+
+async function sendMessage(request, env, user) {
+  const body = await request.json().catch(() => ({}));
+  const requestedConversationId = String(body.conversationId || "");
+  let conversation;
+  if (user.role === "super_admin") {
+    conversation = await requireConversation(env, user, requestedConversationId);
+  } else {
+    if (requestedConversationId) throw new ChatError(403, "CHAT_UNIT_CANNOT_SELECT_CONVERSATION", "A unidade só pode enviar mensagens para sua própria conversa.", "conversation_authorization");
+    conversation = await chatConversation(env, user);
+  }
+  if (!conversation) throw new ChatError(404, "CHAT_CONVERSATION_NOT_FOUND", "Conversa não encontrada ou fora do seu acesso.", "conversation_authorization");
+
+  const type = String(body.type || "text");
+  const textBody = String(body.body || "").trim();
+  const sticker = String(body.stickerId || "");
+  const keys = Array.isArray(body.attachments) ? body.attachments : [];
+  if (!["text", "sticker", "image", "audio"].includes(type)) throw new ChatError(400, "CHAT_MESSAGE_TYPE_INVALID", "Tipo de mensagem inválido.", "message_validation");
+  if (type === "text" && (!textBody || textBody.length > 5000)) throw new ChatError(400, "CHAT_MESSAGE_TEXT_INVALID", "Mensagem vazia ou muito longa.", "message_validation");
+  if (type === "sticker" && !/^[a-z0-9_-]{1,40}$/i.test(sticker)) throw new ChatError(400, "CHAT_STICKER_INVALID", "Figurinha inválida.", "message_validation");
+  if ((type === "image" && (keys.length < 1 || keys.length > 3)) || (type === "audio" && keys.length !== 1)) {
+    throw new ChatError(400, "CHAT_ATTACHMENT_COUNT_INVALID", "Quantidade de anexos inválida.", "attachment_validation");
+  }
+  if (type === "text" || type === "sticker") {
+    if (keys.length) throw new ChatError(400, "CHAT_ATTACHMENT_NOT_EXPECTED", "Este tipo de mensagem não aceita anexos.", "attachment_validation");
+  }
+  if (keys.length && (new Set(keys.map((item) => item?.key)).size !== keys.length || keys.some((item) => !item || typeof item.key !== "string"))) {
+    throw new ChatError(400, "CHAT_ATTACHMENT_DUPLICATE_OR_INVALID", "A lista de anexos é inválida.", "attachment_validation");
+  }
+
+  const validatedFiles = [];
+  for (const item of keys) {
+    if (!item.key.startsWith("chat/" + conversation.id + "/")) {
+      throw new ChatError(403, "CHAT_ATTACHMENT_CONVERSATION_MISMATCH", "Um dos arquivos não pertence a esta conversa.", "attachment_validation");
+    }
+    const ticket = await env.DB.prepare(`
+      SELECT * FROM chat_upload_tickets
+      WHERE object_key=? AND user_id=? AND conversation_id=? AND uploaded_at IS NOT NULL
+        AND attached_at IS NULL AND expires_at>?
+    `).bind(item.key, user.id, conversation.id, nowIso()).first();
+    if (!ticket) throw new ChatError(403, "CHAT_ATTACHMENT_TICKET_INVALID", "Um dos arquivos não possui autorização válida para esta conversa.", "attachment_validation");
+    const stored = await env.CHAT_MEDIA.head(ticket.object_key);
+    if (!stored || Number(stored.size) !== Number(ticket.size_bytes) ||
+        (stored.httpMetadata?.contentType || "") !== ticket.mime_type ||
+        (type === "image" && !ticket.mime_type.startsWith("image/")) ||
+        (type === "audio" && !ticket.mime_type.startsWith("audio/"))) {
+      throw new ChatError(400, "CHAT_ATTACHMENT_METADATA_MISMATCH", "Os metadados do arquivo não correspondem ao arquivo armazenado.", "attachment_validation");
+    }
+    validatedFiles.push(ticket);
+  }
+
+  const messageId = crypto.randomUUID();
+  const createdAt = nowIso();
+  const senderName = user.role === "super_admin" ? CHAT_ADMIN_NAME : conversation.user_name;
+  const statements = [
+    env.DB.prepare(`
+      INSERT INTO chat_messages(id,conversation_id,sender_user_id,sender_role,sender_name,message_type,body,sticker_id,created_at,expires_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?)
+    `).bind(messageId, conversation.id, user.id, user.role, senderName, type, textBody || null, sticker || null, createdAt, isoAfter(CHAT_RETENTION_DAYS * 86400)),
+  ];
+  for (const file of validatedFiles) {
+    statements.push(env.DB.prepare(`
+      INSERT INTO chat_attachments(id,message_id,conversation_id,object_key,mime_type,filename,size_bytes,created_at,expires_at)
+      VALUES(?,?,?,?,?,?,?,?,?)
+    `).bind(
+      crypto.randomUUID(), messageId, conversation.id, file.object_key, file.mime_type,
+      file.filename, file.size_bytes, createdAt, isoAfter(CHAT_RETENTION_DAYS * 86400)
+    ));
+    statements.push(env.DB.prepare("UPDATE chat_upload_tickets SET attached_at=? WHERE ticket_hash=? AND attached_at IS NULL")
+      .bind(createdAt, file.ticket_hash));
+  }
+  statements.push(env.DB.prepare(`
+    UPDATE chat_conversations SET updated_at=?,last_message_at=?,last_message_sender_role=? WHERE id=?
+  `).bind(createdAt, createdAt, user.role, conversation.id));
+  await env.DB.batch(statements);
+  return json({ success: true, messageId });
+}
+
+async function handleChat(request, env, user, url) {
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (!env.CHAT_MEDIA) throw new ChatError(503, "CHAT_MEDIA_UNAVAILABLE", "O armazenamento de mídia do chat não está configurado.", "configuration");
+
+  if (path === "/api/chat/logout" && request.method === "POST") {
+    const cookieName = expectedChatCookie(user.chat_front);
+    const token = parseCookies(request)[cookieName] || "";
+    if (token) await env.DB.prepare("DELETE FROM chat_sessions WHERE token_hash=?").bind(await sha256(token)).run();
+    return json({ success: true }, 200, { "set-cookie": cookieHeader(cookieName, "", 0) });
+  }
+
+  if (path === "/api/chat/unread" && request.method === "GET") {
+    let row;
+    if (user.role === "super_admin") {
+      row = await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_messages WHERE sender_role<>'super_admin' AND read_at IS NULL").first();
+    } else {
+      const now = nowIso();
+      await env.DB.prepare(`
+        UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?)
+        WHERE conversation_id IN (SELECT id FROM chat_conversations WHERE user_id=? AND unit_code=?)
+          AND sender_role='super_admin'
+      `).bind(now, user.id, user.unit_code).run();
+      row = await env.DB.prepare(`
+        SELECT COUNT(*) AS total FROM chat_messages m
+        JOIN chat_conversations c ON c.id=m.conversation_id
+        WHERE c.user_id=? AND c.unit_code=? AND m.sender_role='super_admin' AND m.read_at IS NULL
+      `).bind(user.id, user.unit_code).first();
+    }
+    return json({ success: true, unreadCount: Number(row?.total || 0) });
+  }
+
+  if (path === "/api/chat/conversation" && request.method === "GET") {
+    if (user.role === "super_admin") throw new ChatError(403, "CHAT_ADMIN_HAS_NO_UNIT_CONVERSATION", "A conta superadministradora é o destinatário do atendimento e não possui conversa operacional própria.", "conversation_authorization");
+    const conversation = await chatConversation(env, user);
+    if (!conversation) throw new ChatError(404, "CHAT_CONVERSATION_NOT_FOUND", "Não foi possível localizar a conversa desta unidade.", "conversation");
+    return json({ success: true, conversation });
+  }
+
+  if (path === "/api/chat/admin/conversations" && request.method === "GET") {
+    if (user.role !== "super_admin") throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "Acesso exclusivo ao superadministrador.", "authorization");
+    const rows = await env.DB.prepare(`
+      SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,
+        CASE WHEN m.sender_role='super_admin' THEN 'respondido' ELSE 'pendente' END AS status
+      FROM chat_conversations c
+      LEFT JOIN chat_messages m ON m.id=(
+        SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1
+      )
+      WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL
+      ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500
+    `).all();
+    return json({ success: true, conversations: rows.results || [] });
+  }
+
+  if (path === "/api/chat/messages" && request.method === "GET") {
+    const id = url.searchParams.get("conversationId") || "";
+    const conversation = id
+      ? await requireConversation(env, user, id)
+      : user.role === "super_admin" ? null : await chatConversation(env, user);
+    if (!conversation) throw new ChatError(404, "CHAT_CONVERSATION_NOT_FOUND", "Conversa não encontrada ou fora do seu acesso.", "conversation_authorization");
+    const markRead = url.searchParams.get("read") !== "0";
+    await markDeliveryAndRead(env, user, conversation, markRead);
+    const messages = await listMessages(env, conversation.id, url.searchParams.get("after") || "");
+    return json({ success: true, conversation, messages });
+  }
+
+  if (path === "/api/chat/messages" && request.method === "POST") {
+    return await sendMessage(request, env, user);
+  }
+
+  if (path === "/api/chat/upload-ticket" && request.method === "POST") {
+    return await createUploadTicket(request, env, user, url);
+  }
+
+  if (path === "/api/chat/media-url" && request.method === "GET") {
+    return await issueMediaUrl(request, env, user, url);
+  }
+
+  throw new ChatError(404, "CHAT_ROUTE_NOT_FOUND", "Rota do chat não encontrada.", "routing");
+}
+
+async function cleanupChat(env) {
+  const expiredAttachments = await env.DB.prepare("SELECT object_key FROM chat_attachments WHERE expires_at<=? LIMIT 500").bind(nowIso()).all();
+  for (const row of expiredAttachments.results || []) await env.CHAT_MEDIA.delete(row.object_key);
+  await env.DB.prepare("DELETE FROM chat_messages WHERE expires_at<=?").bind(nowIso()).run();
+  await env.DB.prepare("DELETE FROM chat_attachments WHERE expires_at<=?").bind(nowIso()).run();
+
+  const unattached = await env.DB.prepare(`
+    SELECT object_key FROM chat_upload_tickets
+    WHERE expires_at<=? AND uploaded_at IS NOT NULL AND attached_at IS NULL LIMIT 500
+  `).bind(nowIso()).all();
+  for (const row of unattached.results || []) await env.CHAT_MEDIA.delete(row.object_key);
+  await env.DB.prepare("DELETE FROM chat_upload_tickets WHERE expires_at<=?").bind(nowIso()).run();
+  await env.DB.prepare("DELETE FROM chat_media_tickets WHERE expires_at<=?").bind(nowIso()).run();
+  await env.DB.prepare("DELETE FROM chat_sessions WHERE expires_at<=?").bind(nowIso()).run();
+
+  await env.DB.prepare(`
+    UPDATE chat_conversations
+    SET last_message_at=(SELECT MAX(created_at) FROM chat_messages WHERE conversation_id=chat_conversations.id),
+        last_message_sender_role=(SELECT sender_role FROM chat_messages WHERE conversation_id=chat_conversations.id ORDER BY created_at DESC,id DESC LIMIT 1)
+    WHERE last_message_at IS NOT NULL AND last_message_at<?
+  `).bind(new Date(Date.now() - CHAT_RETENTION_DAYS * 86400000).toISOString()).run();
+}
+
+export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(cleanupChat(env));
+  },
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const uploadMatch = url.pathname.match(/^\/api\/chat\/upload\/([a-f0-9]{64})$/i);
+    const directMediaMatch = url.pathname.match(/^\/api\/chat\/media\/([a-f0-9]{64})$/i);
+
+    if (uploadMatch && request.method === "OPTIONS") {
+      const origin = request.headers.get("origin") || "";
+      if (!allowedOrigin(origin)) return new Response(null, { status: 403, headers: directCorsHeaders(origin) });
+      return new Response(null, { status: 204, headers: directCorsHeaders(origin) });
+    }
+    if (uploadMatch && request.method === "PUT") return await receiveDirectUpload(request, env, uploadMatch[1]);
+    if (directMediaMatch && ["GET", "HEAD"].includes(request.method)) {
+      try { return await serveDirectMedia(request, env, directMediaMatch[1]); }
+      catch (error) {
+        diagnostic(request, { step: "direct_media", status: 500, code: "CHAT_MEDIA_STREAM_FAILED" });
+        return json({ success: false, error: "Não foi possível carregar a mídia.", code: "CHAT_MEDIA_STREAM_FAILED" }, 502, directCorsHeaders(request.headers.get("origin") || ""));
+      }
+    }
+
+    if (url.pathname === "/health" && request.method === "GET") return json({ success: true, service: "chat-api", database: !!env.DB, media: !!env.CHAT_MEDIA });
+    if (!(await proxyAuthorized(request, env))) return fail(403, "CHAT_PROXY_UNAUTHORIZED", "Proxy do chat não autorizado.", "proxy_auth", request);
+
+    try {
+      if (url.pathname === "/api/chat/session" && request.method === "POST") return await bootstrapChatSession(request, env);
+      const user = await getChatSession(request, env);
+      return await handleChat(request, env, user, url);
+    } catch (error) {
+      if (error instanceof ChatError) {
+        return fail(error.status, error.code, error.message, error.phase, request, {
+          profile: null,
+          expectedCookie: expectedChatCookie(request.headers.get("x-chat-front") || ""),
+          cookiePresent: !!parseCookies(request)[expectedChatCookie(request.headers.get("x-chat-front") || "")],
+          sessionFound: false,
+        });
+      }
+      diagnostic(request, { step: "unhandled_exception", status: 500, code: "CHAT_INTERNAL_ERROR" });
+      return json({ success: false, error: "Falha interna ao processar a operação do chat.", code: "CHAT_INTERNAL_ERROR", phase: "internal" }, 500);
+    }
+  },
+};
