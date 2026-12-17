@@ -1558,6 +1558,7 @@ function restaurarSessao(){
   sessaoRestaurada=true;
   google.script.run.withSuccessHandler(function(r){
     if(r && r.success && r.user && r.user.unitName === unidadeLogada){
+      window.APP_AUTH_USER=r.user;
       const iniciar = function(){ inicializarSistema(); };
       if(r.user.mustChangePassword && window.APP_PASSWORD) window.APP_PASSWORD.requireChange(r.user, iniciar);
       else iniciar();
