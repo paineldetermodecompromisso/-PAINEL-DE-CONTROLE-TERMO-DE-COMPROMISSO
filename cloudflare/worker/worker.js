@@ -70,7 +70,6 @@ async function getSession(request, env, explicitCookieName = "") {
   const names = explicitCookieName ? [explicitCookieName]
     : front === "chat_admin" ? [CHAT_ADMIN_SESSION_COOKIE]
     : front === "units" || front === "admin" ? [SESSION_COOKIE]
-    : path.startsWith("/api/chat/media/") ? [SESSION_COOKIE, CHAT_ADMIN_SESSION_COOKIE]
     : [SESSION_COOKIE];
   for (const name of names) {
     const token = cookies[name];
