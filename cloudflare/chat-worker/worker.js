@@ -200,7 +200,7 @@ async function getChatSession(request, env) {
   `).bind(hash, front, nowIso()).first();
   if (!user || user.role !== user.session_role || (user.unit_code || "") !== (user.session_unit || "") ||
       (front === "chat_admin" && user.role !== "super_admin") ||
-      (front === "units" && (!UNIT_ROLES.has(user.role) || !user.unit_code)) {
+      (front === "units" && (!UNIT_ROLES.has(user.role) || !user.unit_code))) {
     diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: false, profile: user?.role, step: "chat_session_lookup", status: 401, code: "CHAT_SESSION_NOT_FOUND" });
     throw new ChatError(401, "CHAT_SESSION_EXPIRED", "A sessão do chat expirou ou não corresponde ao perfil atual. O painel principal continuará conectado.", "chat_session");
   }
