@@ -658,20 +658,20 @@
       -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
       -webkit-mask-composite: xor;
       mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-      /* Faixa de luz suave que percorre o contorno completo do cartão. */
-      background: linear-gradient(110deg,
-        rgba(255,255,255,0.035) 0%,
-        rgba(255,255,255,0.055) 35%,
-        rgba(255,255,255,0.18) 50%,
-        rgba(255,255,255,0.055) 65%,
-        rgba(255,255,255,0.035) 100%);
-      background-size: 260% 100%;
-      background-position: 170% 0;
-      animation: lbBordaReflexoHistorico 9.5s ease-in-out infinite;
-      filter: blur(0.5px)
+      /* Mesmo deslocamento de gradiente do HTML original de Unidades, com brilho suavizado. */
+      background: linear-gradient(120deg,
+        rgba(255,255,255,0.13) 0%,
+        rgba(255,255,255,0.55) 18%,
+        rgba(255,255,255,0.13) 36%,
+        rgba(255,255,255,0.13) 64%,
+        rgba(255,255,255,0.48) 82%,
+        rgba(255,255,255,0.13) 100%);
+      background-size: 300% 100%;
+      animation: lbBrilho 8s linear infinite;
+      filter: blur(0.45px)
         drop-shadow(0 0 3px rgba(225,250,255,0.34))
         drop-shadow(0 0 7px rgba(120,225,245,0.14));
-      opacity: 0.80;
+      opacity: 0.84;
       pointer-events: none;
     }
     #loginContainer .lb-vidro { inset: 1.5px; background: linear-gradient(150deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.05) 55%, rgba(255,255,255,0.10) 100%); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
@@ -2367,14 +2367,7 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
       .footer-info { padding: 0 15mm; }
       .footer-tipo-termo { position: absolute; top: 0; right: 15mm; transform: translateY(calc(-100% - 2px)); font-size: 10px; color: #999; font-style: italic; }
       .watermark { position: absolute; top: 32%; left: 50%; margin-left: -170px; width: 340px; opacity: 0.13; pointer-events: none; }
-      @media print { body { background: none; padding: 0; } .page { box-shadow: none; margin: 0; width: 210mm; min-height: 297mm; } .footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; margin: 0; } }
-    
-
-    /* Movimento independente do brilho da borda; não afeta os elementos internos. */
-    @keyframes lbBordaReflexoHistorico {
-      0%, 9% { background-position: 170% 0; }
-      82%, 100% { background-position: -170% 0; }
-    }
+      @media print { body { background: none; padding: 0; } .page { box-shadow: none; margin: 0; width: 210mm; min-height: 297mm; } .footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; margin: 0; } } 
 </style>
   </head>
   <body>
