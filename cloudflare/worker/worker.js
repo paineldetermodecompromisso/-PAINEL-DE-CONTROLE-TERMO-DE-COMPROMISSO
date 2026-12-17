@@ -1224,10 +1224,133 @@ async function compat(request, env, user, body) {
   return fail(`Operação não implementada no adaptador: ${method}`,404);
 }
 
+
+const CHAT_ADMIN_NAME = "Yuri Cruz";
+const CHAT_RETENTION_DAYS = 30;
+function chatExpiry() { return new Date(Date.now() + CHAT_RETENTION_DAYS*86400000).toISOString(); }
+function chatUserName(user, unitName) {
+  if (user.unit_code) return unitName || user.display_name || user.username;
+  return user.display_name || user.username;
+}
+async function chatConversation(env,user) {
+  let row=await env.DB.prepare("SELECT * FROM chat_conversations WHERE user_id=?").bind(user.id).first();
+  if (row) return row;
+  const unitName=await unitNameFromCode(env,user.unit_code);
+  const id=crypto.randomUUID(), now=nowIso(), name=chatUserName(user,unitName);
+  await env.DB.prepare("INSERT OR IGNORE INTO chat_conversations(id,user_id,user_role,user_name,unit_code,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
+    .bind(id,user.id,user.role,name,user.unit_code||null,now,now).run();
+  return await env.DB.prepare("SELECT * FROM chat_conversations WHERE user_id=?").bind(user.id).first();
+}
+async function chatRequireConversation(env,user,id) {
+  if (user.role==="super_admin") return await env.DB.prepare("SELECT * FROM chat_conversations WHERE id=?").bind(id).first();
+  return await env.DB.prepare("SELECT * FROM chat_conversations WHERE id=? AND user_id=?").bind(id,user.id).first();
+}
+async function chatListMessages(env,conversationId,afterId) {
+  let rows;
+  if (afterId) {
+    const after=await env.DB.prepare("SELECT created_at FROM chat_messages WHERE id=? AND conversation_id=?").bind(afterId,conversationId).first();
+    rows=await env.DB.prepare("SELECT * FROM chat_messages WHERE conversation_id=? AND created_at>? ORDER BY created_at,id LIMIT 200").bind(conversationId,after?.created_at||"").all();
+  } else rows=await env.DB.prepare("SELECT * FROM chat_messages WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 200").bind(conversationId).all();
+  const messages=(rows.results||[]).reverse();
+  for (const m of messages) {
+    const a=await env.DB.prepare("SELECT id,mime_type,filename,size_bytes FROM chat_attachments WHERE message_id=?").bind(m.id).all();
+    m.attachments=a.results||[];
+  }
+  return messages;
+}
+async function handleChat(request,env,user,url) {
+  const path=url.pathname;
+  if (!env.CHAT_MEDIA) return json({success:false,error:"Armazenamento de mídia não configurado."},503);
+  if (user.must_change_password) return json({success:false,error:"Atualize sua senha para usar o chat."},428);
+  if (path==="/api/chat/conversation" && request.method==="GET") {
+    const c=await chatConversation(env,user);
+    return json({success:true,conversation:c});
+  }
+  if (path==="/api/chat/admin/conversations" && request.method==="GET") {
+    if(user.role!=="super_admin") return json({success:false,error:"Acesso exclusivo ao superadministrador."},403);
+    const rows=await env.DB.prepare(`SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,
+      CASE WHEN m.sender_role='super_admin' THEN 'respondido' ELSE 'pendente' END AS status
+      FROM chat_conversations c LEFT JOIN chat_messages m ON m.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1)
+      ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500`).all();
+    return json({success:true,conversations:rows.results||[]});
+  }
+  if (path==="/api/chat/messages" && request.method==="GET") {
+    const id=url.searchParams.get("conversationId")||"";
+    const c=id?await chatRequireConversation(env,user,id):user.role==="super_admin"?null:await chatConversation(env,user);
+    if(!c) return json({success:false,error:"Conversa não encontrada."},404);
+    const messages=await chatListMessages(env,c.id,url.searchParams.get("after")||"");
+    const now=nowIso();
+    if(user.role==="super_admin") await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role<>'super_admin'").bind(now,c.id).run();
+    else await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?),read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role='super_admin'").bind(now,now,c.id).run();
+    return json({success:true,conversation:c,messages});
+  }
+  if (path==="/api/chat/messages" && request.method==="POST") {
+    const body=await readJson(request);
+    let c;
+    if(user.role==="super_admin") c=await chatRequireConversation(env,user,String(body.conversationId||""));
+    else c=await chatConversation(env,user);
+    if(!c) return json({success:false,error:"Conversa não encontrada."},404);
+    const type=String(body.type||"text");
+    if(!["text","sticker","image","audio"].includes(type)) return json({success:false,error:"Tipo de mensagem inválido."},400);
+    const textBody=String(body.body||"").trim();
+    const sticker=String(body.stickerId||"");
+    const keys=Array.isArray(body.attachments)?body.attachments:[];
+    if(type==="text" && (!textBody||textBody.length>5000)) return json({success:false,error:"Mensagem vazia ou muito longa."},400);
+    if(type==="sticker" && !/^[a-z0-9_-]{1,40}$/i.test(sticker)) return json({success:false,error:"Figurinha inválida."},400);
+    if((type==="image" && (keys.length<1||keys.length>3)) || (type==="audio" && keys.length!==1)) return json({success:false,error:"Quantidade de anexos inválida."},400);
+    const id=crypto.randomUUID(),now=nowIso(),senderName=user.role==="super_admin"?CHAT_ADMIN_NAME:c.user_name;
+    await env.DB.prepare("INSERT INTO chat_messages(id,conversation_id,sender_user_id,sender_role,sender_name,message_type,body,sticker_id,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+      .bind(id,c.id,user.id,user.role,senderName,type,textBody||null,sticker||null,now,chatExpiry()).run();
+    for(const item of keys) {
+      if(!item||typeof item.key!=="string"||!item.key.startsWith("chat/"+c.id+"/")) continue;
+      const meta=await env.CHAT_MEDIA.head(item.key);
+      if(!meta) continue;
+      const mime=meta.httpMetadata?.contentType||"application/octet-stream";
+      if((type==="image"&&!mime.startsWith("image/"))||(type==="audio"&&!mime.startsWith("audio/"))) continue;
+      await env.DB.prepare("INSERT INTO chat_attachments(id,message_id,conversation_id,object_key,mime_type,filename,size_bytes,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?)")
+        .bind(crypto.randomUUID(),id,c.id,item.key,mime,String(item.filename||"arquivo").slice(0,180),meta.size,now,chatExpiry()).run();
+    }
+    await env.DB.prepare("UPDATE chat_conversations SET updated_at=?,last_message_at=?,last_message_sender_role=? WHERE id=?").bind(now,now,user.role,c.id).run();
+    return json({success:true,messageId:id});
+  }
+  if(path==="/api/chat/upload" && request.method==="POST") {
+    const cId=url.searchParams.get("conversationId")||"";
+    const c=await chatRequireConversation(env,user,cId);
+    if(!c) return json({success:false,error:"Conversa não encontrada."},404);
+    const form=await request.formData(),file=form.get("file");
+    if(!(file instanceof File)) return json({success:false,error:"Arquivo não recebido."},400);
+    const isImage=file.type.startsWith("image/"),isAudio=file.type.startsWith("audio/");
+    if(!isImage&&!isAudio) return json({success:false,error:"Formato não permitido."},415);
+    if(file.size<1||file.size>(isImage?5*1024*1024:12*1024*1024)) return json({success:false,error:"Arquivo excede o limite permitido."},413);
+    const key="chat/"+c.id+"/"+crypto.randomUUID();
+    await env.CHAT_MEDIA.put(key,file.stream(),{httpMetadata:{contentType:file.type}});
+    return json({success:true,file:{key,filename:String(file.name||"arquivo").slice(0,180),size:file.size,type:file.type}});
+  }
+  const mediaMatch=path.match(/^\/api\/chat\/media\/([a-f0-9-]+)$/i);
+  if(mediaMatch && request.method==="GET") {
+    const a=await env.DB.prepare("SELECT * FROM chat_attachments WHERE id=?").bind(mediaMatch[1]).first();
+    if(!a) return json({success:false,error:"Arquivo não encontrado."},404);
+    const c=await chatRequireConversation(env,user,a.conversation_id);
+    if(!c) return json({success:false,error:"Acesso negado."},403);
+    const obj=await env.CHAT_MEDIA.get(a.object_key);
+    if(!obj) return json({success:false,error:"Arquivo expirado."},404);
+    return new Response(obj.body,{headers:{"content-type":a.mime_type,"content-length":String(a.size_bytes),"cache-control":"private, no-store","content-disposition":`inline; filename*=UTF-8''${encodeURIComponent(a.filename)}`,"x-content-type-options":"nosniff"}});
+  }
+  return json({success:false,error:"Rota de chat não encontrada."},404);
+}
+async function cleanupChat(env) {
+  const expired=await env.DB.prepare("SELECT object_key FROM chat_attachments WHERE expires_at<=? LIMIT 500").bind(nowIso()).all();
+  for(const row of expired.results||[]) await env.CHAT_MEDIA.delete(row.object_key);
+  await env.DB.prepare("DELETE FROM chat_messages WHERE expires_at<=?").bind(nowIso()).run();
+  await env.DB.prepare("DELETE FROM chat_attachments WHERE expires_at<=?").bind(nowIso()).run();
+  await env.DB.prepare("UPDATE chat_conversations SET last_message_at=(SELECT MAX(created_at) FROM chat_messages WHERE conversation_id=chat_conversations.id),last_message_sender_role=(SELECT sender_role FROM chat_messages WHERE conversation_id=chat_conversations.id ORDER BY created_at DESC LIMIT 1) WHERE last_message_at IS NOT NULL AND last_message_at<?").bind(new Date(Date.now()-CHAT_RETENTION_DAYS*86400000).toISOString()).run();
+}
+
 export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil((async () => {
       await recalcAll(env);
+      await cleanupChat(env);
       const archiveResult = await env.DB.prepare(`UPDATE terms SET archived_for_unit=1,archive_bucket='CONCLUIDOS',updated_at=? WHERE active=1 AND status='CONCLUÍDO' AND legacy_status_locked=0 AND (archived_for_unit=0 OR archive_bucket<>'CONCLUIDOS')`).bind(nowIso()).run();
       if (Number(archiveResult.meta?.changes || 0) > 0) await bumpTermsRevision(env);
     })());
@@ -1259,7 +1382,7 @@ export default {
         if (!user) return json({success:false,error:"Sessão expirada."},401);
         return json({success:true,user:{id:user.id,username:user.username,displayName:user.username,role:user.role,unitCode:user.unit_code,unitName:await unitNameFromCode(env,user.unit_code),mustChangePassword:!!user.must_change_password}});
       }
-      if (url.pathname.startsWith("/api/compat/") && request.method === "POST") {
+      if (url.pathname.startsWith("/api/chat/")) {\n        const user=await getSession(request,env);\n        if(!user) return json({success:false,error:"Sessão expirada. Faça login novamente."},401);\n        return await handleChat(request,env,user,url);\n      }\n      if (url.pathname.startsWith("/api/compat/") && request.method === "POST") {
         const method=url.pathname.slice("/api/compat/".length);
         const body=await readJson(request);
         if (method === "validarLogin") {
