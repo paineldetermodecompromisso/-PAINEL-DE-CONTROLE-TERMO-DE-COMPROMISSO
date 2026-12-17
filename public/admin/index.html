@@ -486,7 +486,18 @@
       }
     }
 
-  </style>
+  
+    .archive-tabs-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px;margin:10px 0 12px;border:1px solid #dbe2ea;border-radius:12px;background:#f8fafc}
+    .archive-tab-button{border:1px solid #cbd5e1;border-radius:8px;padding:9px 15px;background:#fff;color:#1e293b;font-weight:700;cursor:pointer}
+    .archive-tab-button.active{background:#1e3a8a;border-color:#1e3a8a;color:#fff}
+    .archive-tab-count{display:inline-block;margin-left:5px;min-width:25px;padding:2px 7px;border-radius:20px;background:rgba(148,163,184,.2);font-size:12px;text-align:center}
+    .archive-tab-button.active .archive-tab-count{background:rgba(255,255,255,.2)}
+    .legacy-import-area{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-left:auto}
+    .legacy-import-area button{border:1px solid #94a3b8;border-radius:8px;padding:8px 12px;background:#fff;color:#1e293b;font-weight:600;cursor:pointer}
+    .legacy-import-area button:disabled{opacity:.45;cursor:not-allowed}
+    .legacy-import-status{font-size:12px;color:#475569;max-width:260px}
+    @media(max-width:700px){.legacy-import-area{width:100%;margin-left:0}.legacy-import-status{max-width:100%}}
+</style>
   <script>window.APP_CONFIG = { front: "admin" };</script>
   <script src="/shared/gs-bridge.js"></script>
 </head>
@@ -583,6 +594,16 @@
       <div class="print-header"><h2>SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</h2><h3>DEMONSTRATIVO GERAL DE TERMOS</h3></div>
       <div class="table-header">
         <h3>📋 REGISTRO DE TERMOS EMITIDOS <span id="badgeDuplicados" class="badge-duplicado" style="display:none;">DUPLICADOS</span></h3>
+      </div>
+      <div class="archive-tabs-bar">
+        <button type="button" id="btnAbaGeral" class="archive-tab-button active" onclick="alternarAbaRegistros('GERAL')">GERAL <span id="totalAbaGeral" class="archive-tab-count">0</span></button>
+        <button type="button" id="btnAbaConcluidos" class="archive-tab-button" onclick="alternarAbaRegistros('CONCLUIDOS')">CONCLUÍDOS <span id="totalAbaConcluidos" class="archive-tab-count">0</span></button>
+        <div class="legacy-import-area">
+          <input type="file" id="arquivoImportacaoLegada" accept=".json,application/json" style="display:none" onchange="arquivoImportacaoSelecionado(this)">
+          <button type="button" onclick="document.getElementById('arquivoImportacaoLegada').click()">Selecionar arquivo de migração</button>
+          <button type="button" id="btnImportarLegado" onclick="executarImportacaoLegada()" disabled>Importar histórico</button>
+          <span id="statusImportacaoLegada" class="legacy-import-status">Importação inicial do histórico antigo (acesso Super Admin).</span>
+        </div>
       </div>
       <div class="search-section-header">
         <label>🔍 Buscar por Matrícula ou Nome:</label>
@@ -826,6 +847,8 @@
     const RADAR_DIAS_ATENCAO = 15;
     const RADAR_DIAS_CRITICO = 30;
     let dadosCompletos = [];
+    let abaRegistrosAtual = 'GERAL';
+    let arquivoLegadoSelecionado = null;
     let modalTimerInterval = null;
     let modalTimerSeconds = 30;
     let timerAtualizacaoAutomatica = null;
@@ -912,6 +935,7 @@
       google.script.run.withSuccessHandler(function(response) {
         if (response.success) {
           dadosCompletos = response.data;
+          atualizarContadoresAbas();
           totalRegistrosMaria = dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado)).length;
           preencherFiltros(response.filtros);
           restaurarSelecaoFiltros(filtrosAtuais);
@@ -1041,8 +1065,9 @@
       const tf = document.getElementById('filtroTipoTermo').value;
       const mf = document.getElementById('filtroTipoMonitorado').value;
       const busca = document.getElementById('campoBusca').value.trim().toUpperCase();
-      let dados = dadosCompletos;
-      if (filtroDuplicadosAtivo) { const dup = obterMatriculasDuplicadas(dadosCompletos); dados = dados.filter(i => dup.has((i.colA_id || '').toString().trim())); }
+      const dadosDaAba = dadosCompletos.filter(i => obterGrupoArquivo(i) === abaRegistrosAtual);
+      let dados = dadosDaAba;
+      if (filtroDuplicadosAtivo) { const dup = obterMatriculasDuplicadas(dadosDaAba); dados = dados.filter(i => dup.has((i.colA_id || '').toString().trim())); }
       if (filtroGrupoUnidadeAtivo === 'cme') dados = dados.filter(i => isUnidadeCME(i.colI_local));
       else if (filtroGrupoUnidadeAtivo === 'sme') dados = dados.filter(i => i.colI_local && i.colI_local.toString().trim() && !isUnidadeCME(i.colI_local));
       if (uf !== 'TODAS UNIDADES') dados = dados.filter(i => i.colI_local && i.colI_local.toString().toUpperCase() === uf.toUpperCase());
@@ -1052,6 +1077,95 @@
       if (filtroMotivoAtivo) dados = dados.filter(i => normalizarTexto(i.colC_situacao || '') === filtroMotivoAtivo);
       if (busca) dados = dados.filter(i => (i.colA_id || '').toString().toUpperCase().includes(busca) || normalizarTexto(i.colB || '').includes(busca));
       atualizarTabela(dados);
+    }
+
+
+    function obterGrupoArquivo(item) {
+      if (item && item.archiveBucket === 'CONCLUIDOS') return 'CONCLUIDOS';
+      if (item && item.archiveBucket === 'GERAL') return 'GERAL';
+      return normalizarTexto(item && item.colG_status || '') === 'CONCLUIDO' ? 'CONCLUIDOS' : 'GERAL';
+    }
+
+    function atualizarContadoresAbas() {
+      const geral = dadosCompletos.filter(i => obterGrupoArquivo(i) === 'GERAL').length;
+      const concluidos = dadosCompletos.filter(i => obterGrupoArquivo(i) === 'CONCLUIDOS').length;
+      const elGeral = document.getElementById('totalAbaGeral');
+      const elConcluidos = document.getElementById('totalAbaConcluidos');
+      if (elGeral) elGeral.textContent = geral.toLocaleString('pt-BR');
+      if (elConcluidos) elConcluidos.textContent = concluidos.toLocaleString('pt-BR');
+    }
+
+    function alternarAbaRegistros(aba) {
+      if (aba !== 'GERAL' && aba !== 'CONCLUIDOS') return;
+      abaRegistrosAtual = aba;
+      document.getElementById('btnAbaGeral').classList.toggle('active', aba === 'GERAL');
+      document.getElementById('btnAbaConcluidos').classList.toggle('active', aba === 'CONCLUIDOS');
+      aplicarTodosFiltros();
+    }
+
+    function arquivoImportacaoSelecionado(input) {
+      const file = input && input.files ? input.files[0] : null;
+      arquivoLegadoSelecionado = file || null;
+      const status = document.getElementById('statusImportacaoLegada');
+      const button = document.getElementById('btnImportarLegado');
+      if (!file) {
+        button.disabled = true;
+        status.textContent = 'Nenhum arquivo selecionado.';
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024 || !/\\.json$/i.test(file.name)) {
+        arquivoLegadoSelecionado = null;
+        input.value = '';
+        button.disabled = true;
+        status.textContent = 'Selecione o arquivo JSON de migração (até 5 MB).';
+        return;
+      }
+      button.disabled = false;
+      status.textContent = 'Arquivo selecionado: ' + file.name;
+    }
+
+    function executarImportacaoLegada() {
+      if (!arquivoLegadoSelecionado) {
+        mostrarToast('Selecione primeiro o arquivo JSON de migração.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      const button = document.getElementById('btnImportarLegado');
+      const status = document.getElementById('statusImportacaoLegada');
+      reader.onerror = function() { status.textContent = 'Não foi possível ler o arquivo.'; };
+      reader.onload = function(event) {
+        let payload;
+        try { payload = JSON.parse(String(event.target.result || '')); }
+        catch (error) { status.textContent = 'O arquivo não contém JSON válido.'; return; }
+        if (!payload || payload.version !== 1 || !Array.isArray(payload.records) || payload.records.length !== 1178) {
+          status.textContent = 'Arquivo inválido: esperados 1.178 registros.';
+          return;
+        }
+        if (!window.confirm('Importar 751 registros da GERAL e 427 da aba CONCLUÍDOS? A operação preserva cada linha e não apaga a planilha antiga.')) return;
+        button.disabled = true;
+        status.textContent = 'Importando histórico...';
+        google.script.run
+          .withSuccessHandler(function(result) {
+            button.disabled = false;
+            if (result && result.success) {
+              status.textContent = result.message || 'Migração concluída.';
+              arquivoLegadoSelecionado = null;
+              document.getElementById('arquivoImportacaoLegada').value = '';
+              atualizarDashboard();
+              mostrarToast(result.message || 'Histórico importado.', 'success');
+            } else {
+              status.textContent = (result && result.error) || 'A importação não foi concluída.';
+              mostrarToast(status.textContent, 'error');
+            }
+          })
+          .withFailureHandler(function(error) {
+            button.disabled = false;
+            status.textContent = 'Falha na comunicação: ' + ((error && error.message) || 'tente novamente.');
+            mostrarToast(status.textContent, 'error');
+          })
+          .importLegacyTerms(payload);
+      };
+      reader.readAsText(arquivoLegadoSelecionado, 'UTF-8');
     }
 
     function definirMotivoAtivo(motivo) {
