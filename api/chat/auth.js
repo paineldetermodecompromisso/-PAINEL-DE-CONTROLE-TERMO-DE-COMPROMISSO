@@ -1,21 +1,27 @@
 module.exports = async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
-    return res.status(405).json({ success: false, error: "Método não permitido." });
+    return res.status(405).json({ success: false, error: "Método não permitido.", code: "CHAT_AUTH_METHOD_NOT_ALLOWED" });
   }
-  const workerUrl = process.env.CF_WORKER_URL;
-  const proxySecret = process.env.WORKER_PROXY_SECRET;
-  if (!workerUrl || !proxySecret) return res.status(503).json({ success: false, error: "A API ainda não foi configurada no ambiente." });
+  const workerUrl = process.env.CF_CHAT_WORKER_URL;
+  const proxySecret = process.env.CHAT_WORKER_PROXY_SECRET;
+  if (!workerUrl || !proxySecret) return res.status(503).json({ success: false, error: "O serviço independente do chat ainda não foi configurado.", code: "CHAT_SERVICE_NOT_CONFIGURED" });
+  const front = String(req.headers["x-app-front"] || "");
+  if (!["units", "chat_admin"].includes(front)) return res.status(400).json({ success: false, error: "Área de autenticação do chat inválida.", code: "CHAT_FRONT_INVALID" });
   try {
-    const upstream = await fetch(workerUrl.replace(/\/$/, "") + "/api/auth/me", {
-      method: "GET",
-      headers: { "x-vercel-proxy-secret": proxySecret, "x-app-front": "chat_admin", ...(req.headers.cookie ? { cookie: req.headers.cookie } : {}) }
-    });
-    const data = await upstream.json().catch(() => ({}));
-    if (upstream.status === 401) return res.status(200).json({ success: false, authenticated: false });
-    return res.status(upstream.status).json(data);
+    const headers = { "content-type": "application/json", "x-chat-proxy-secret": proxySecret, "x-app-front": front };
+    if (req.headers.cookie) headers.cookie = req.headers.cookie;
+    if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
+    const upstream = await fetch(workerUrl.replace(/\/$/, "") + "/api/chat/session", { method: "POST", headers, body: "{}" });
+    const raw = await upstream.text();
+    const setCookie = upstream.headers.get("set-cookie");
+    if (setCookie) res.setHeader("Set-Cookie", setCookie);
+    res.setHeader("Cache-Control", "no-store");
+    res.status(upstream.status);
+    res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
+    return res.send(raw);
   } catch (error) {
-    console.error("Chat auth proxy error:", error);
-    return res.status(502).json({ success: false, error: "Não foi possível verificar a sessão do chat." });
+    console.error("Chat session bootstrap failure:", JSON.stringify({ code: "CHAT_SESSION_BOOTSTRAP_FAILED", front }));
+    return res.status(502).json({ success: false, error: "Não foi possível iniciar a sessão independente do chat.", code: "CHAT_SESSION_BOOTSTRAP_FAILED" });
   }
 };
