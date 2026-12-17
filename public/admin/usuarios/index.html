@@ -332,9 +332,9 @@ el("legacyOperatorSource").addEventListener("change",async event=>{
   if(!file){legacyImportStatus("Selecione o arquivo com o código legado.",true);return;}
   try{
     const source=await file.text();
-    const block=source.match(/const\\s+senhasUnidades\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*;/);
+    const block=source.match(new RegExp("const\\s+senhasUnidades\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*;"));
     if(!block){legacyImportStatus("Não encontrei o bloco senhasUnidades no arquivo selecionado.",true);return;}
-    const pairs=[...block[1].matchAll(/"([^"]+)"\\s*:\\s*"([^"]+)"/g)];
+    const pairs=[...block[1].matchAll(new RegExp('"([^"]+)"\\s*:\\s*"([^"]+)"',"g"))];
     const imported=new Map(pairs.map(match=>[match[1],match[2]]));
     if(imported.size!==28||pairs.length!==28){legacyImportStatus("O arquivo precisa conter exatamente 28 senhas de unidade. Foram encontradas "+pairs.length+".",true);return;}
     const entries=[];
