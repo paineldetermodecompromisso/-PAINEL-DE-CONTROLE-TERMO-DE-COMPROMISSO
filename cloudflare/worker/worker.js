@@ -493,7 +493,7 @@ async function prepareLegacyExcelSync(env,user,payload) {
     const metadataChanged = moved ||
       String(current.legacy_source_sheet || "") !== row.sourceSheet ||
       Number(current.legacy_source_row || 0) !== row.sourceRow ||
-      String(current.legacy_source_key || "") !== sourceKey ||
+      String(current.legacy_source_key || "") !== String(values.legacy_source_key || "") ||
       Number(current.archived_for_unit || 0) !== values.archived_for_unit;
     if (differs || metadataChanged) {
       if (differs) summary.atualizados++;
