@@ -636,7 +636,7 @@ async function applyLegacyExcelSync(env,user,plan) {
 async function compat(request, env, user, body) {
   const method = request.url.split("/api/compat/")[1]?.split("?")[0] || "";
   const args = Array.isArray(body.args) ? body.args : [];
-  const front = body.front === "admin" ? "admin" : "units";
+  const front = body.front === "chat_admin" ? "chat_admin" : body.front === "admin" ? "admin" : "units";
   const success = (data) => json(data);
   const fail = (error, status = 400) => json({ success:false, error }, status);
   const manager = ROLE_SUPERVISION.has(user.role);
