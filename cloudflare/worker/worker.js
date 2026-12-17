@@ -324,7 +324,7 @@ async function compat(request, env, user, body) {
     const password = String(d.password || "");
     const unitCode = d.unitCode || d.unit_code || null;
     const allowedRoles = new Set(["unit","operator","sme","cme","supervisor","director","admin","super_admin"]);
-    if (!username || !displayName || password.length < 14 || !allowedRoles.has(role)) return fail("Informe usuário, nome, perfil válido e senha com pelo menos 14 caracteres.");
+    if (!username || !displayName || password.length < 8 || !allowedRoles.has(role)) return fail("Informe usuário, nome, perfil válido e senha com pelo menos 8 caracteres.");
     if (user.role !== "super_admin" && ["admin","super_admin"].includes(role)) return fail("Somente o superadministrador pode criar administradores.",403);
     if (["unit","operator"].includes(role) && !unitCode) return fail("Conta operacional exige uma unidade vinculada.");
     if (["unit","operator"].includes(role)) {
@@ -357,7 +357,7 @@ async function compat(request, env, user, body) {
   }
   if (method === "changePassword") {
     const [currentPassword,newPassword] = args;
-    if (String(newPassword || "").length < 14) return fail("A nova senha deve ter pelo menos 14 caracteres.");
+    if (String(newPassword || "").length < 8) return fail("A nova senha deve ter pelo menos 8 caracteres.");
     if (!(await verifyCurrentPassword(env,user.id,String(currentPassword || "")))) return fail("Senha atual incorreta.",401);
     const salt=randomHex(16), digest=await passwordHash(String(newPassword),salt,PBKDF2_ITERATIONS);
     await env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,must_change_password=0,updated_at=? WHERE id=?")
@@ -532,7 +532,7 @@ export default {
         const username=String(body.username || "").trim();
         const displayName=String(body.displayName || "").trim();
         const password=String(body.password || "");
-        if (!username || !displayName || password.length < 14) return json({success:false,error:"Informe usuário, nome e senha com pelo menos 14 caracteres."},400);
+        if (!username || !displayName || password.length < 8) return json({success:false,error:"Informe usuário, nome e senha com pelo menos 8 caracteres."},400);
         const salt=randomHex(16), digest=await passwordHash(password,salt,PBKDF2_ITERATIONS), id=crypto.randomUUID();
         await env.DB.prepare("INSERT INTO users(id,username,display_name,role,password_hash,password_salt,password_iterations,must_change_password,active) VALUES(?,?,?,'super_admin',?,?,?,0,1)")
           .bind(id,username,displayName,digest,salt,PBKDF2_ITERATIONS).run();
