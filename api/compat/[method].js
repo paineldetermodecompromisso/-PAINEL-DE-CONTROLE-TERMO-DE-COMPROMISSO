@@ -14,13 +14,25 @@ export default async function handler(req, res) {
     if (req.headers.cookie) headers.cookie = req.headers.cookie;
     if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
     if (req.headers["x-forwarded-for"]) headers["x-forwarded-for"] = req.headers["x-forwarded-for"];
-    const upstream = await fetch(upstreamUrl, { method:"POST", headers, body:JSON.stringify(req.body || {}) });
+    const payload = req.body || {};
+    const upstream = await fetch(upstreamUrl, { method:"POST", headers, body:JSON.stringify(payload) });
+    const raw = await upstream.text();
+    let data = null;
+    try { data = raw ? JSON.parse(raw) : null; } catch {}
+    // A central do chat aceita exclusivamente super_admin. Se a autenticação
+    // retornar outro perfil, não propague o Set-Cookie: a sessão da unidade
+    // ou do painel que já existe no navegador precisa permanecer intacta.
+    if (method === "loginAdmin" && payload.front === "chat_admin" &&
+        data && data.success && (!data.user || data.user.role !== "super_admin")) {
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(403).json({ success:false, error:"A Central do Chat é exclusiva da conta superadministradora." });
+    }
     const setCookie = upstream.headers.get("set-cookie");
     if (setCookie) res.setHeader("Set-Cookie", setCookie);
     res.setHeader("Cache-Control", "no-store");
     res.status(upstream.status);
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
-    return res.send(await upstream.text());
+    return res.send(raw);
   } catch (error) {
     console.error("Cloudflare API proxy error:", error);
     return res.status(502).json({ success:false, error:"Não foi possível comunicar com o servidor." });
