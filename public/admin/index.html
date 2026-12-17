@@ -1113,7 +1113,7 @@
         status.textContent = 'Nenhum arquivo selecionado.';
         return;
       }
-      if (file.size > 5 * 1024 * 1024 || !/\\.json$/i.test(file.name)) {
+      if (file.size > 5 * 1024 * 1024 || !/\.json$/i.test(file.name)) {
         arquivoLegadoSelecionado = null;
         input.value = '';
         button.disabled = true;
