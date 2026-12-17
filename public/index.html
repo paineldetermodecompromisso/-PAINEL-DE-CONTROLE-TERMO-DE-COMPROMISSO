@@ -916,9 +916,9 @@
 }
 #loginContainer .login-image img{
   display:block;
-  width:min(100%, 390px);
+  width:min(100%, 430px);
   max-width:100%;
-  max-height:420px;
+  max-height:440px;
   height:auto;
   object-fit:contain;
   margin-left:auto!important;
@@ -981,7 +981,7 @@
   #loginContainer .login-image .subtitle-sistema{
     pointer-events:none;
   }
-  #loginContainer .login-image img{width:min(100%,390px);max-height:380px}
+  #loginContainer .login-image img{width:min(100%,430px);max-height:440px}
   #loginContainer .login-coluna{grid-column:2}
 }
 @media(max-width:760px){
@@ -997,11 +997,36 @@
     flex:none;
     padding:14px 14px 0!important;
   }
-  #loginContainer .login-image img{width:min(100%,300px);max-height:280px}
+  #loginContainer .login-image img{width:min(100%,320px);max-height:300px}
   #loginContainer .subtitle-sme,#loginContainer .subtitle-cme{font-size:12px}
   #loginContainer .subtitle-sistema{font-size:11.5px}
   #loginContainer .login-coluna{width:100%;grid-column:auto}
 }
+
+/* Bloqueia seleção e arraste no login sem interferir nos controles. */
+#loginContainer,
+#loginContainer *{
+  -webkit-user-select:none!important;
+  user-select:none!important;
+  -webkit-user-drag:none!important;
+  -webkit-touch-callout:none;
+}
+#loginContainer input,
+#loginContainer textarea,
+#loginContainer [contenteditable="true"]{
+  -webkit-user-select:text!important;
+  user-select:text!important;
+  -webkit-user-drag:auto!important;
+}
+#loginContainer select,
+#loginContainer option,
+#loginContainer button,
+#loginContainer a{
+  -webkit-user-select:none!important;
+  user-select:none!important;
+  -webkit-user-drag:none!important;
+}
+
 </style>
   <script>window.APP_CONFIG = { front: "units" };</script>
   <script src="/shared/gs-bridge.js"></script>
@@ -1026,6 +1051,21 @@
     </div>
   </div>
   
+
+  <script>
+  (function(){
+    const login=document.getElementById('loginContainer');
+    if(!login)return;
+    const isEditable=el=>!!(el&&el.closest('input,textarea,[contenteditable="true"]'));
+    login.addEventListener('selectstart',function(e){
+      if(!isEditable(e.target)) e.preventDefault();
+    },true);
+    login.addEventListener('dragstart',function(e){
+      if(!isEditable(e.target)) e.preventDefault();
+    },true);
+  })();
+  </script>
+
   <!-- MAIN CONTENT -->
   <div id="mainContent" class="main-content">
     <div class="radar-widget nivel-ok" id="radarWidget" onclick="abrirModalRadar()" title="Clique para ver as pendências mais antigas"><div class="radar-widget-icone"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="8"/><circle class="radar-ping" cx="16" cy="16" r="3" stroke-width="1.5"/><g class="radar-sweep"><path d="M16 16 L16 3 A13 13 0 0 1 27.3 9.5 Z" fill="currentColor" stroke="none" opacity="0.35"/><path d="M16 16 L16 3"/></g><circle class="radar-blip" cx="22" cy="10" r="1.6" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="2.2" fill="currentColor" stroke="none"/></svg></div><div class="radar-widget-info"><div class="radar-widget-titulo">Radar de Pendências</div><div class="radar-widget-sub" id="radarWidgetSub">Carregando...</div><div class="radar-widget-linha"></div><div class="radar-widget-antiga" id="radarWidgetAntiga">&nbsp;</div></div><div class="radar-widget-seta">&rsaquo;</div></div>
@@ -2486,39 +2526,6 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
       .watermark { position: absolute; top: 32%; left: 50%; margin-left: -170px; width: 340px; opacity: 0.13; pointer-events: none; }
       @media print { body { background: none; padding: 0; } .page { box-shadow: none; margin: 0; width: 210mm; min-height: 297mm; } .footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; margin: 0; } } 
 
-/* Impede seleção/arraste acidental de textos e elementos da tela de login,
-   sem bloquear digitação, seleção de campos ou uso dos controles nativos. */
-#loginContainer,
-#loginContainer *{
-  -webkit-user-select:none!important;
-  user-select:none!important;
-  -webkit-user-drag:none!important;
-}
-#loginContainer input,
-#loginContainer textarea,
-#loginContainer [contenteditable="true"]{
-  -webkit-user-select:text!important;
-  user-select:text!important;
-  -webkit-user-drag:auto!important;
-}
-#loginContainer select,
-#loginContainer option,
-#loginContainer button{
-  -webkit-user-select:none!important;
-  user-select:none!important;
-  -webkit-user-drag:none!important;
-}
-/* Brasão ligeiramente maior, preservando proporção e centralização. */
-#loginContainer .login-image img{
-  width:min(100%,410px);
-  max-height:400px;
-}
-@media(min-width:1200px){
-  #loginContainer .login-image img{
-    width:min(100%,410px);
-    max-height:400px;
-  }
-}
 </style>
   </head>
   <body>
