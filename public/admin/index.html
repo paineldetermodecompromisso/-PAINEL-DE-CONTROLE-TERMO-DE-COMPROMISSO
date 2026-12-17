@@ -1834,7 +1834,7 @@
         const tdAcoes = document.createElement('td'); tdAcoes.style.textAlign = 'center';
         const divAcoes = document.createElement('div'); divAcoes.className = 'col-obs-content';
         const btnVisualizar = document.createElement('button'); btnVisualizar.textContent = 'VISUALIZAR'; btnVisualizar.className = 'btn-visualizar';
-        btnVisualizar.setAttribute('onclick', `abrirModalObservacao('${escaparTexto(item.colK_observacoes || '')}', '${escaparTexto(item.colA_id || '')}', '${escaparTexto(item.colB || '')}', '${escaparTexto(item.colG_status || '')}', '${escaparTexto(item.colL_registroPrimeiroTermo || '')}', '${escaparTexto(item.colD_dataInicial || '')}', '${escaparTexto(item.colL_dataEnvio || '')}')`);
+        btnVisualizar.setAttribute('onclick', `abrirModalObservacao('${escaparTexto(item.colK_observacoes || '')}', '${escaparTexto(item.colA_id || '')}', '${escaparTexto(item.colB || '')}', '${escaparTexto(item.colG_status || '')}', '${escaparTexto(item.colJ_servidor || '')}', '${escaparTexto(item.colL_registroPrimeiroTermo || '')}', '${escaparTexto(item.colD_dataInicial || '')}', '${escaparTexto(item.colL_dataEnvio || '')}')`);
         divAcoes.appendChild(btnVisualizar); tdAcoes.appendChild(divAcoes); tr.appendChild(tdAcoes);
         tbody.appendChild(tr);
       });
