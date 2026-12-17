@@ -1878,6 +1878,7 @@ function fazerLogin(){
     });
   };
   const sucesso=function(result){
+    if(result&&result.user) window.APP_AUTH_USER=result.user;
     if(window.salvarPreferenciasLoginUnidade) window.salvarPreferenciasLoginUnidade(u,s);
     loginAnimSucesso(function(){
       unidadeLogada=u;
