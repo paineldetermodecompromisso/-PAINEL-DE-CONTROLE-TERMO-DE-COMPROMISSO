@@ -3,11 +3,11 @@ module.exports = async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ success: false, error: "Método não permitido." });
   }
-  const workerUrl = process.env.CF_WORKER_URL;
-  const proxySecret = process.env.WORKER_PROXY_SECRET;
-  if (!workerUrl || !proxySecret) return res.status(503).json({ success: false, error: "A API ainda não foi configurada no ambiente." });
+  const workerUrl = process.env.CF_CHAT_WORKER_URL;
+  const proxySecret = process.env.CHAT_WORKER_PROXY_SECRET;
+  if (!workerUrl || !proxySecret) return res.status(503).json({ success: false, error: "O serviço independente do chat ainda não foi configurado." });
   const base = workerUrl.endsWith("/") ? workerUrl.slice(0, -1) : workerUrl;
-  const headers = { "x-vercel-proxy-secret": proxySecret, "cache-control": "no-store", "x-app-front": "chat_admin" };
+  const headers = { "x-chat-proxy-secret": proxySecret, "cache-control": "no-store", "x-chat-front": "chat_admin" };
   if (req.headers.cookie) headers.cookie = req.headers.cookie;
   if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
   try {
@@ -31,7 +31,7 @@ module.exports = async function handler(req, res) {
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
     return res.status(upstream.status).send(raw);
   } catch (error) {
-    console.error("Chat admin conversations proxy error:", error);
+    console.error("Chat admin conversations proxy failure:", JSON.stringify({ code:"CHAT_ADMIN_CONVERSATIONS_PROXY_FAILED", method:"GET", path:"/api/chat/admin/conversations" }));
     return res.status(502).json({ success: false, error: "Não foi possível comunicar com o servidor do chat." });
   }
 };
