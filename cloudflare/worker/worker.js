@@ -321,13 +321,18 @@ async function compat(request, env, user, body) {
     const d = args[0] || {};
     const role = String(d.role || "");
     const username = String(d.username || "").trim();
-    const displayName = String(d.displayName || d.display_name || "").trim();
+    let displayName = String(d.displayName || d.display_name || "").trim();
     const password = String(d.password || "");
     const unitCode = d.unitCode || d.unit_code || null;
     const allowedRoles = new Set(["unit","operator","sme","cme","supervisor","director","admin","super_admin"]);
-    if (!username || !displayName || password.length < 8 || !allowedRoles.has(role)) return fail("Informe usuário, nome, perfil válido e senha com pelo menos 8 caracteres.");
+    if (!username || password.length < 8 || !allowedRoles.has(role)) return fail("Informe usuário, perfil válido e senha com pelo menos 8 caracteres.");
     if (user.role !== "super_admin" && ["admin","super_admin"].includes(role)) return fail("Somente o superadministrador pode criar administradores.",403);
     if (["unit","operator"].includes(role) && !unitCode) return fail("Conta operacional exige uma unidade vinculada.");
+    if (role === "operator") {
+      displayName = "Operador Master — " + (await unitNameFromCode(env,unitCode) || unitCode);
+    } else if (!displayName) {
+      return fail("Informe o nome completo para este perfil.");
+    }
     if (["unit","operator"].includes(role)) {
       const existingUnitUser = await env.DB.prepare("SELECT id FROM users WHERE role=? AND unit_code=? AND active=1 LIMIT 1").bind(role,unitCode).first();
       if (existingUnitUser) return fail("Esta unidade já possui uma conta ativa deste perfil. Desative a conta existente antes de criar outra.",409);
@@ -345,6 +350,12 @@ async function compat(request, env, user, body) {
     try {
       const statements = [env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,password_hash,password_salt,password_iterations,must_change_password,active) VALUES(?,?,?,?,?,?,?,?,1,1)")
         .bind(id,username,displayName,role,unitCode,digest,salt,PBKDF2_ITERATIONS)];
+      // A senha inicial da conta principal da unidade vira referência de recuperação.
+      // Ela permanece protegida por hash e nunca pode ser consultada em texto puro.
+      if (role === "unit") {
+        statements.push(env.DB.prepare("UPDATE units SET default_password_hash=?,default_password_salt=?,default_password_iterations=?,updated_at=? WHERE code=?")
+          .bind(digest,salt,PBKDF2_ITERATIONS,nowIso(),unitCode));
+      }
       for (const code of requestedUnits) statements.push(env.DB.prepare("INSERT INTO user_unit_access(user_id,unit_code) VALUES(?,?)").bind(id,code));
       await env.DB.batch(statements);
     } catch (e) { return fail("Não foi possível cadastrar. Verifique usuário e permissões das unidades.",409); }
@@ -353,8 +364,55 @@ async function compat(request, env, user, body) {
   }
   if (method === "listUsers") {
     if (user.role !== "super_admin" && user.role !== "admin") return fail("Sem permissão.",403);
-    const rows = await env.DB.prepare("SELECT id,username,display_name,role,unit_code,active,must_change_password,last_login_at FROM users ORDER BY display_name").all();
+    const rows = await env.DB.prepare("SELECT u.id,u.username,u.display_name,u.role,u.unit_code,u.active,u.must_change_password,u.last_login_at,CASE WHEN un.default_password_hash IS NOT NULL THEN 1 ELSE 0 END AS has_default_password FROM users u LEFT JOIN units un ON un.code=u.unit_code ORDER BY u.display_name").all();
     return success({success:true,users:rows.results || []});
+  }
+  if (method === "resetUserPassword") {
+    if (!admin) return fail("Somente administradores podem redefinir senhas.",403);
+    const targetId = String(args[0] || "");
+    const mode = String(args[1] || "custom");
+    const target = await env.DB.prepare("SELECT id,username,role,unit_code FROM users WHERE id=?").bind(targetId).first();
+    if (!target) return fail("Conta não encontrada.",404);
+    if (target.role === "super_admin") return fail("A conta Superadministrador é protegida e não pode ser redefinida por esta rotina.",403);
+    if (target.id === user.id) return fail("Para alterar sua própria senha, utilize a opção de troca de senha da conta.",403);
+
+    let digest, salt, iterations;
+    if (mode === "unit_default") {
+      if (!target.unit_code) return fail("Esta conta não está vinculada a uma unidade e não possui senha padrão de unidade.");
+      const baseline = await env.DB.prepare("SELECT default_password_hash,default_password_salt,default_password_iterations FROM units WHERE code=?")
+        .bind(target.unit_code).first();
+      if (!baseline || !baseline.default_password_hash || !baseline.default_password_salt) {
+        return fail("Ainda não existe senha padrão de recuperação cadastrada para esta unidade. Redefina a senha manualmente ou cadastre a conta operacional da unidade com a senha padrão.");
+      }
+      digest = baseline.default_password_hash;
+      salt = baseline.default_password_salt;
+      iterations = baseline.default_password_iterations || PBKDF2_ITERATIONS;
+    } else {
+      const newPassword = String(args[2] || "");
+      if (newPassword.length < 8) return fail("A nova senha deve ter pelo menos 8 caracteres.");
+      salt = randomHex(16);
+      digest = await passwordHash(newPassword,salt,PBKDF2_ITERATIONS);
+      iterations = PBKDF2_ITERATIONS;
+    }
+
+    await env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,must_change_password=1,failed_attempts=0,locked_until=NULL,updated_at=? WHERE id=?")
+      .bind(digest,salt,iterations,nowIso(),target.id).run();
+    await env.DB.prepare("DELETE FROM web_sessions WHERE user_id=?").bind(target.id).run();
+    await audit(env,user,"RESET_PASSWORD","user",target.id,target.unit_code,{mode});
+    return success({success:true,message:mode === "unit_default" ? "Senha padrão da unidade restaurada. O usuário deverá alterá-la no próximo acesso." : "Senha redefinida. O usuário deverá alterá-la no próximo acesso."});
+  }
+  if (method === "setUserActive") {
+    if (!admin) return fail("Somente administradores podem alterar o acesso de usuários.",403);
+    const targetId = String(args[0] || "");
+    const active = args[1] === true || args[1] === 1 || args[1] === "true";
+    const target = await env.DB.prepare("SELECT id,username,role,unit_code,active FROM users WHERE id=?").bind(targetId).first();
+    if (!target) return fail("Conta não encontrada.",404);
+    if (target.role === "super_admin") return fail("A conta Superadministrador é protegida e não pode ser desativada.",403);
+    if (!active && target.id === user.id) return fail("Você não pode desativar a própria conta durante a sessão atual.",403);
+    await env.DB.prepare("UPDATE users SET active=?,updated_at=? WHERE id=?").bind(active ? 1 : 0,nowIso(),target.id).run();
+    if (!active) await env.DB.prepare("DELETE FROM web_sessions WHERE user_id=?").bind(target.id).run();
+    await audit(env,user,active ? "ACTIVATE_USER" : "DEACTIVATE_USER","user",target.id,target.unit_code,{});
+    return success({success:true,message:active ? "Conta reativada." : "Conta desativada. O acesso foi bloqueado e o histórico foi preservado."});
   }
   if (method === "changePassword") {
     const [currentPassword,newPassword] = args;
