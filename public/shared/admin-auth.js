@@ -197,7 +197,7 @@
       readyCallback = callback;
       // O modal fica oculto durante a checagem: só aparece se não houver sessão válida.
       if (window.APP_CHAT_ADMIN_ONLY) {
-        fetch("/api/chat/auth", { credentials: "same-origin", cache: "no-store" })
+        fetch("/api/chat/auth", { credentials: "same-origin", cache: "no-store", headers: { "x-app-front": "chat_admin" } })
           .then(response => response.json())
           .then(result => {
             if (result && result.success && result.user && result.user.role === "super_admin") authenticated(result.user);
