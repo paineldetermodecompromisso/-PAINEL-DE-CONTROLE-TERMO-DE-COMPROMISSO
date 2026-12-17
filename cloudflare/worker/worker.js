@@ -143,11 +143,32 @@ function computeStatus(finalizationStatus, finalDate) {
   const today = localDateString();
   return today > finalDate ? "REQUER ATENÇÃO" : "AGUARDANDO";
 }
+function formatLegacyDeliveryValue(value) {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const wholeDays = Math.floor(value);
+    const fraction = value - wholeDays;
+    const date = new Date(Date.UTC(1899,11,30) + wholeDays * 86400000);
+    if (Number.isNaN(date.getTime())) return String(value);
+    const pad = n => String(n).padStart(2,"0");
+    const base = pad(date.getUTCDate()) + "/" + pad(date.getUTCMonth()+1) + "/" + date.getUTCFullYear();
+    if (fraction <= 0) return base;
+    const minutes = Math.round(fraction * 1440);
+    return base + " AS " + pad(Math.floor(minutes/60)) + "h" + pad(minutes%60) + "min";
+  }
+  return String(value);
+}
 function formatRecord(row) {
   const unitName = row.unit_name || row.unit_code || "";
+  let legacyValues = [];
+  if (row.legacy_source_sheet === "CONCLUIDOS" && row.legacy_values_json) {
+    try { legacyValues = JSON.parse(row.legacy_values_json); } catch {}
+  }
+  const legacyDelivery = row.legacy_source_sheet === "CONCLUIDOS" ? formatLegacyDeliveryValue(legacyValues[11]) : "";
   return {
     rowNumber: row.row_id,
     archiveBucket: row.archive_bucket || (["CONCLUÍDO","CONCLUIDO"].includes(String(row.status || "").toUpperCase()) ? "CONCLUIDOS" : "GERAL"),
+    colL_dataEnvio: legacyDelivery,
     colA_id: row.matricula || "",
     colB: row.person_name || "",
     colC_situacao: row.situation || "",
@@ -159,7 +180,7 @@ function formatRecord(row) {
     colI_local: unitName,
     colJ_servidor: row.server_name || "",
     colK_observacoes: row.observations || "",
-    colL_registroPrimeiroTermo: row.first_term_date || "",
+    colL_registroPrimeiroTermo: row.legacy_source_sheet === "CONCLUIDOS" ? "" : (row.first_term_date || ""),
     colM_tipoTermo: row.term_type || "",
     colN_tipoMonitorado: row.monitored_type || "",
     colO_historicoTransferencia: row.transfer_history || "",
