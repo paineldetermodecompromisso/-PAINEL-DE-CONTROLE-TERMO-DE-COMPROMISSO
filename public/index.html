@@ -2234,44 +2234,44 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
       .watermark { position: absolute; top: 32%; left: 50%; margin-left: -170px; width: 340px; opacity: 0.13; pointer-events: none; }
       @media print { body { background: none; padding: 0; } .page { box-shadow: none; margin: 0; width: 210mm; min-height: 297mm; } .footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; margin: 0; } }
     
-/* LOGIN: UMA ÚNICA REGRA PARA O OLHO E UM ÚNICO REFLEXO DE FUNDO */
-#loginContainer .login-painel {
+/* LOGIN: REFLEXO SOMENTE ATRÁS DO BRASÃO; OLHO SEM EFEITOS */
+#loginContainer .login-image {
   position: relative !important;
   isolation: isolate !important;
   overflow: hidden !important;
 }
-#loginContainer .login-painel::before {
+#loginContainer .login-image::before {
   content: "" !important;
   position: absolute !important;
   z-index: 0 !important;
   pointer-events: none !important;
   top: -10% !important;
   bottom: -10% !important;
-  left: -38% !important;
-  width: 34% !important;
+  left: -42% !important;
+  width: 42% !important;
   opacity: 0 !important;
   filter: blur(20px) !important;
   background: linear-gradient(105deg,
     rgba(255,255,255,0) 0%,
     rgba(230,255,255,0.05) 24%,
-    rgba(235,255,255,0.30) 50%,
+    rgba(235,255,255,0.34) 50%,
     rgba(230,255,255,0.06) 76%,
     rgba(255,255,255,0) 100%) !important;
   transform: translateX(0) skewX(-14deg) !important;
-  animation: loginReflexoPainel 10s cubic-bezier(0.42,0,0.58,1) infinite !important;
+  animation: loginReflexoBrasao 10s cubic-bezier(0.42,0,0.58,1) infinite !important;
 }
-#loginContainer .login-painel > .login-wrapper {
+#loginContainer .login-image > * {
   position: relative !important;
   z-index: 1 !important;
 }
-@keyframes loginReflexoPainel {
+@keyframes loginReflexoBrasao {
   0%, 10% { transform: translateX(0) skewX(-14deg); opacity: 0; }
-  18% { opacity: 0.22; }
-  76% { transform: translateX(380%) skewX(-14deg); opacity: 0.18; }
-  88%, 100% { transform: translateX(430%) skewX(-14deg); opacity: 0; }
+  18% { opacity: 0.24; }
+  76% { transform: translateX(360%) skewX(-14deg); opacity: 0.18; }
+  88%, 100% { transform: translateX(410%) skewX(-14deg); opacity: 0; }
 }
 
-/* O contorno não recebe mais animação; o reflexo fica somente no painel de fundo. */
+/* Desliga completamente o brilho antigo do contorno do cartão. */
 #loginContainer #loginBox > .lb-borda {
   animation: none !important;
   opacity: 0 !important;
@@ -2280,7 +2280,7 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
   filter: none !important;
 }
 
-/* O campo é a referência geométrica do botão do olho. */
+/* O campo define a posição do olho; o botão não herda o brilho dos botões gerais. */
 #loginContainer #loginBox .login-password-field .login-password-control {
   display: block !important;
   position: relative !important;
@@ -2298,6 +2298,10 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
   margin: 0 !important;
   box-sizing: border-box !important;
   padding: 10px 54px 10px 44px !important;
+}
+#loginContainer #loginBox .login-password-field .login-password-control > input#loginSenha:focus {
+  box-shadow: none !important;
+  filter: none !important;
 }
 #loginContainer #loginBox .login-password-field .login-password-control > button#toggleLoginPassword,
 #loginContainer #loginBox .login-password-field .login-password-control > button#toggleLoginPassword:hover,
@@ -2319,7 +2323,7 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
   justify-content: center !important;
   border: 0 !important;
   border-radius: 8px !important;
-  background: transparent !important;
+  background: rgba(255,255,255,0.92) !important;
   color: #0a3550 !important;
   box-shadow: none !important;
   text-shadow: none !important;
@@ -2331,7 +2335,7 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
   animation: none !important;
   transition: none !important;
   outline: none !important;
-  overflow: visible !important;
+  overflow: hidden !important;
   cursor: pointer !important;
 }
 #loginContainer #loginBox .login-password-field .login-password-control > button#toggleLoginPassword::before,
@@ -2358,7 +2362,7 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #loginContainer .login-painel::before {
+  #loginContainer .login-image::before {
     animation: none !important;
     opacity: 0 !important;
   }
