@@ -1,7 +1,7 @@
 (function () {
   const style = document.createElement("style");
   style.textContent =
-    "#adminAuthOverlay{position:fixed;inset:0;z-index:20000;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(135deg,#1c4774 0%,#597ba6 55%,#1b3e66 100%);font-family:Inter,'Segoe UI',sans-serif}" +
+    "#adminAuthOverlay{position:fixed;inset:0;z-index:20000;display:none;align-items:center;justify-content:center;padding:24px;background:linear-gradient(135deg,#1c4774 0%,#597ba6 55%,#1b3e66 100%);font-family:Inter,'Segoe UI',sans-serif}" +
     "#adminAuthCard{width:min(440px,94vw);background:#fff;border-radius:18px;padding:34px;box-shadow:0 22px 60px rgba(0,0,0,.28);text-align:center}" +
     "#adminAuthCard h1{font-size:22px;color:#183657;margin:0 0 8px;font-weight:800}" +
     "#adminAuthCard p{color:#667085;font-size:13px;line-height:1.5;margin:0 0 24px}" +
@@ -16,9 +16,10 @@
     ".auth-nav-users:hover{background:rgba(37,99,235,.48)}" +
     ".auth-nav-logout{background:linear-gradient(135deg,#dc2626 0%,#991b1b 100%);border-color:rgba(254,202,202,.75);box-shadow:0 3px 9px rgba(127,29,29,.24)}" +
     ".auth-nav-logout:hover{background:linear-gradient(135deg,#ef4444 0%,#b91c1c 100%);box-shadow:0 5px 13px rgba(127,29,29,.32)}" +
-    ".auth-page-logout{margin-left:8px;background:linear-gradient(135deg,#dc2626 0%,#991b1b 100%);border-color:#fecaca;color:#fff}" +
+    ".auth-page-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex-wrap:wrap}" +
+    ".auth-page-logout{margin:0;background:linear-gradient(135deg,#dc2626 0%,#991b1b 100%);border-color:#fecaca;color:#fff}" +
     ".auth-page-logout:hover{background:linear-gradient(135deg,#ef4444 0%,#b91c1c 100%)}" +
-    "@media(max-width:700px){.top-bar-info-bloco .auth-nav-button{padding:7px 10px;font-size:10px}.top-bar-info-bloco{justify-content:center}}";
+    "@media(max-width:700px){.top-bar-info-bloco .auth-nav-button{padding:7px 10px;font-size:10px}.top-bar-info-bloco{justify-content:center}.auth-page-actions{width:100%;margin-left:0;justify-content:flex-start}}";
   document.head.appendChild(style);
 
   const overlay = document.createElement("div");
@@ -54,39 +55,55 @@
     document.getElementById("adminAuthUser").focus();
   }
 
-  function placeHeaderActions(user) {
-    const canManageUsers = user && ["super_admin", "admin"].includes(user.role);
-    const toolbar = document.querySelector(".top-bar-info-bloco");
+  function setAdminControlsVisible(canManage) {
+    ["btnLimparCache", "btnProcessar"].forEach(id => {
+      const button = document.getElementById(id);
+      if (button) button.style.display = canManage ? "inline-flex" : "none";
+    });
+  }
 
+  function placeHeaderActions(user) {
+    const canManage = !!(user && ["super_admin", "admin"].includes(user.role));
+    setAdminControlsVisible(canManage);
+
+    const toolbar = document.querySelector(".top-bar-info-bloco");
     if (toolbar) {
       if (!toolbar.contains(usersLink)) toolbar.appendChild(usersLink);
       if (!toolbar.contains(logout)) toolbar.appendChild(logout);
       usersLink.classList.remove("auth-page-logout");
-      usersLink.style.display = canManageUsers ? "inline-flex" : "none";
+      usersLink.style.display = canManage ? "inline-flex" : "none";
       logout.classList.remove("auth-page-logout");
       logout.style.display = "inline-flex";
       return;
     }
 
-    // Na tela de administração de usuários, mantém o botão Sair no próprio cabeçalho.
+    // Mantém Voltar e Sair agrupados, sem espalhá-los nas extremidades do cabeçalho.
     const pageHeader = document.querySelector(".header");
     if (pageHeader) {
       if (usersLink.parentNode) usersLink.parentNode.removeChild(usersLink);
-      logout.classList.add("auth-page-logout");
-      const backButton = pageHeader.querySelector("button");
-      if (backButton && backButton.parentNode === pageHeader) {
-        backButton.insertAdjacentElement("afterend", logout);
-      } else if (!pageHeader.contains(logout)) {
-        pageHeader.appendChild(logout);
+      let actions = pageHeader.querySelector(".auth-page-actions");
+      if (!actions) {
+        actions = document.createElement("div");
+        actions.className = "auth-page-actions";
+        const backButton = pageHeader.querySelector(".btn.secondary") || pageHeader.querySelector("button");
+        if (backButton && backButton.parentNode === pageHeader) {
+          pageHeader.insertBefore(actions, backButton);
+          actions.appendChild(backButton);
+        } else {
+          pageHeader.appendChild(actions);
+        }
       }
+      if (!actions.contains(logout)) actions.appendChild(logout);
+      logout.classList.add("auth-page-logout");
       logout.style.display = "inline-flex";
       usersLink.style.display = "none";
+      setAdminControlsVisible(false);
       return;
     }
 
     document.body.appendChild(usersLink);
     document.body.appendChild(logout);
-    usersLink.style.display = canManageUsers ? "inline-flex" : "none";
+    usersLink.style.display = canManage ? "inline-flex" : "none";
     logout.style.display = "inline-flex";
   }
 
@@ -106,6 +123,7 @@
   window.APP_AUTH = {
     guard(callback) {
       readyCallback = callback;
+      // O modal fica oculto durante a checagem: só aparece se não houver sessão válida.
       google.script.run
         .withSuccessHandler(result => {
           if (result && result.success && result.user && ["super_admin", "admin", "director", "supervisor", "sme", "cme"].includes(result.user.role)) {
