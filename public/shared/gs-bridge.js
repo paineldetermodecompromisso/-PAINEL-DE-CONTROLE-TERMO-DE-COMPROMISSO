@@ -1,6 +1,6 @@
 /* Compatibility bridge: preserves the Apps Script client call shape. */
 (function installGoogleScriptBridge() {
-  const front = window.APP_CONFIG?.front === "admin" ? "admin" : "units";
+  const front = window.APP_CONFIG?.front === "chat_admin" ? "chat_admin" : window.APP_CONFIG?.front === "admin" ? "admin" : "units";
   window.google = window.google || {};
   window.google.script = window.google.script || {};
   function runner(successHandler, failureHandler) {

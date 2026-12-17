@@ -223,7 +223,7 @@ async function createLoginSession(env, request, user) {
   return token;
 }
 async function handleLogin(request, env, body) {
-  const front = body.front === "admin" ? "admin" : "units";
+  const front = body.front === "chat_admin" ? "chat_admin" : body.front === "admin" ? "admin" : "units";
   const unitName = body.unit || "";
   const password = String(body.password || body.senha || "");
   const username = String(body.username || "");
@@ -239,7 +239,7 @@ async function handleLogin(request, env, body) {
   } else {
     identity = `admin:${username}`;
     user = await env.DB.prepare("SELECT * FROM users WHERE username=? COLLATE NOCASE AND active=1 LIMIT 1").bind(username).first();
-    if (user && !ROLE_SUPERVISION.has(user.role)) user = null;
+    if (user && (front === "chat_admin" ? user.role !== "super_admin" : !ROLE_SUPERVISION.has(user.role))) user = null;
   }
   if (!user) { await recordLoginFailure(env, identity); return json({ success:false, error:"Usuário não provisionado ou sem permissão para esta área." }, 401); }
   const key = await sha256(identity.toLowerCase());
@@ -260,6 +260,7 @@ async function handleLogin(request, env, body) {
     return json({ success:false, error:"Esta conta não está autorizada para a unidade selecionada." }, 403);
   }
   if (front === "admin" && !ROLE_SUPERVISION.has(user.role)) return json({ success:false, error:"Acesso não autorizado ao Controle Geral." }, 403);
+  if (front === "chat_admin" && user.role !== "super_admin") return json({ success:false, error:"Acesso exclusivo ao superadministrador." }, 403);
   const token = await createLoginSession(env, request, user);
   await audit(env, user, "LOGIN", "session", null, user.unit_code, { front });
   const userInfo = { id:user.id, username:user.username, displayName:user.username, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password };

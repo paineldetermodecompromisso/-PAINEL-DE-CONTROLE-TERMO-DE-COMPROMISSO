@@ -244,8 +244,10 @@
         button.disabled = false;
         button.textContent = "ACESSAR PAINEL";
         if (result && result.success && window.APP_CHAT_ADMIN_ONLY && (!result.user || result.user.role !== "super_admin")) {
-          google.script.run.logoutSession();
+          // Nunca encerre a sessão compartilhada ao recusar um perfil na central.
+          // O servidor deve impedir a criação dessa sessão; esta proteção é apenas defensiva.
           document.getElementById("adminAuthPassword").value = "";
+          setError("Acesso exclusivo à conta superadministradora.");
         } else if (result && result.success) {
           persistRememberedUser();
           persistRememberedPassword();
