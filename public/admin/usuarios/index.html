@@ -83,7 +83,10 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     </div>
     <div class="header-actions">
       <button class="btn secondary" type="button" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button>
-      <button class="btn primary" type="button" id="provisionLegacyOperators" style="display:none">CADASTRAR 28 OPERADORES MASTER</button>
+      <input id="legacyOperatorSource" type="file" accept=".txt,.gs,.js,text/plain" style="display:none">
+      <button class="btn secondary" type="button" id="selectLegacyOperators" style="display:none">IMPORTAR CÓDIGO LEGADO</button>
+      <button class="btn primary" type="button" id="provisionLegacyOperators" style="display:none" disabled>CADASTRAR 28 OPERADORES MASTER</button>
+      <span id="legacyOperatorImportStatus" style="display:none;font-size:10px;font-weight:700;color:#667085"></span>
 
     </div>
   </header>
@@ -271,7 +274,10 @@ function startPage(user){
     el("userPage").style.display="block";return;
   }
   currentAdmin=user;
-  if(user.role==="super_admin") el("provisionLegacyOperators").style.display="inline-flex";
+  if(user.role==="super_admin") {
+    el("selectLegacyOperators").style.display="inline-flex";
+    el("legacyOperatorImportStatus").style.display="inline-block";
+  }
   el("userPage").style.display="block";
   google.script.run.withSuccessHandler(r=>{
     if(!r||!r.success){feedback("formFeedback",(r&&r.error)||"Falha ao carregar unidades.","error");return;}
@@ -311,21 +317,70 @@ function toggleActive(user){
 
 el("role").addEventListener("change",roleChanged);
 el("refreshUsers").addEventListener("click",loadUsers);
+let legacyOperatorEntries=[];
+function legacyImportStatus(message,isError){
+  const status=el("legacyOperatorImportStatus");
+  status.style.display="inline-block";
+  status.style.color=isError?"#b42318":"#166534";
+  status.textContent=message;
+}
+el("selectLegacyOperators").addEventListener("click",()=>el("legacyOperatorSource").click());
+el("legacyOperatorSource").addEventListener("change",async event=>{
+  legacyOperatorEntries=[];
+  el("provisionLegacyOperators").disabled=true;
+  const file=event.target.files&&event.target.files[0];
+  if(!file){legacyImportStatus("Selecione o arquivo com o código legado.",true);return;}
+  try{
+    const source=await file.text();
+    const block=source.match(/const\\s+senhasUnidades\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*;/);
+    if(!block){legacyImportStatus("Não encontrei o bloco senhasUnidades no arquivo selecionado.",true);return;}
+    const pairs=[...block[1].matchAll(/"([^"]+)"\\s*:\\s*"([^"]+)"/g)];
+    const imported=new Map(pairs.map(match=>[match[1],match[2]]));
+    if(imported.size!==28||pairs.length!==28){legacyImportStatus("O arquivo precisa conter exatamente 28 senhas de unidade. Foram encontradas "+pairs.length+".",true);return;}
+    const entries=[];
+    const missing=[];
+    for(const unit of units){
+      const password=imported.get(unit.name);
+      if(!password){missing.push(unit.name);continue;}
+      if(password.length<4){legacyImportStatus("A senha importada para "+unit.name+" tem menos de 4 caracteres.",true);return;}
+      entries.push({unitCode:unit.code,username:unit.name,password});
+    }
+    const namesFromFile=new Set(pairs.map(match=>match[1]));
+    const unmatched=[...namesFromFile].filter(name=>!units.some(unit=>unit.name===name));
+    if(entries.length!==28||missing.length||unmatched.length){
+      legacyImportStatus("O arquivo não corresponde às 28 unidades ativas. Confira os nomes das unidades.",true);return;
+    }
+    legacyOperatorEntries=entries;
+    el("provisionLegacyOperators").disabled=false;
+    legacyImportStatus("Arquivo reconhecido: 28 de 28 unidades. Senhas não são exibidas.",false);
+  }catch(error){
+    legacyImportStatus("Não foi possível ler o arquivo selecionado.",true);
+  }
+});
 el("provisionLegacyOperators").addEventListener("click",()=>{
-  if(!currentAdmin||currentAdmin.role!=="super_admin")return;
-  const proceed=confirm("Serão cadastradas as 28 contas Operador Master, cada uma vinculada à sua unidade e com a senha inicial legada correspondente. Todas as contas novas exigirão troca de senha no primeiro acesso. Deseja continuar?");
+  if(!currentAdmin||currentAdmin.role!=="super_admin"||legacyOperatorEntries.length!==28)return;
+  const proceed=confirm("Serão cadastradas as 28 contas Operador Master com as senhas extraídas do arquivo legado. Todas as contas novas exigirão troca de senha no primeiro acesso. Continuar?");
   if(!proceed)return;
   const btn=el("provisionLegacyOperators");
   btn.disabled=true;btn.textContent="CADASTRANDO...";
   google.script.run.withSuccessHandler(r=>{
-    btn.disabled=false;btn.textContent="CADASTRAR 28 OPERADORES MASTER";
-    if(r&&r.success){feedback("listFeedback",r.message||"Cadastro coletivo concluído.", "success");loadUsers();}
-    else feedback("listFeedback",(r&&r.error)||"Não foi possível cadastrar as contas.", "error");
+    btn.textContent="CADASTRAR 28 OPERADORES MASTER";
+    if(r&&r.success){
+      legacyOperatorEntries=[];
+      el("legacyOperatorSource").value="";
+      legacyImportStatus(r.message||"Cadastro coletivo concluído.",false);
+      feedback("listFeedback",r.message||"Cadastro coletivo concluído.","success");
+      loadUsers();
+    }else{
+      btn.disabled=false;
+      feedback("listFeedback",(r&&r.error)||"Não foi possível cadastrar as contas.","error");
+    }
   }).withFailureHandler(()=>{
     btn.disabled=false;btn.textContent="CADASTRAR 28 OPERADORES MASTER";
-    feedback("listFeedback","Falha de comunicação ao cadastrar as contas. Atualize a lista antes de tentar novamente.","error");
-  }).provisionLegacyOperators();
+    feedback("listFeedback","Falha de comunicação ao cadastrar as contas. Nenhuma confirmação foi recebida.","error");
+  }).provisionLegacyOperators(legacyOperatorEntries);
 });
+
 el("password").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
 el("passwordConfirm").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
 el("resetPassword").addEventListener("input",()=>updateMatch("resetPassword","resetPasswordConfirm","resetPasswordMatch"));
