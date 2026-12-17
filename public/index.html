@@ -2485,6 +2485,40 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
       .footer-tipo-termo { position: absolute; top: 0; right: 15mm; transform: translateY(calc(-100% - 2px)); font-size: 10px; color: #999; font-style: italic; }
       .watermark { position: absolute; top: 32%; left: 50%; margin-left: -170px; width: 340px; opacity: 0.13; pointer-events: none; }
       @media print { body { background: none; padding: 0; } .page { box-shadow: none; margin: 0; width: 210mm; min-height: 297mm; } .footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; margin: 0; } } 
+
+/* Impede seleção/arraste acidental de textos e elementos da tela de login,
+   sem bloquear digitação, seleção de campos ou uso dos controles nativos. */
+#loginContainer,
+#loginContainer *{
+  -webkit-user-select:none!important;
+  user-select:none!important;
+  -webkit-user-drag:none!important;
+}
+#loginContainer input,
+#loginContainer textarea,
+#loginContainer [contenteditable="true"]{
+  -webkit-user-select:text!important;
+  user-select:text!important;
+  -webkit-user-drag:auto!important;
+}
+#loginContainer select,
+#loginContainer option,
+#loginContainer button{
+  -webkit-user-select:none!important;
+  user-select:none!important;
+  -webkit-user-drag:none!important;
+}
+/* Brasão ligeiramente maior, preservando proporção e centralização. */
+#loginContainer .login-image img{
+  width:min(100%,410px);
+  max-height:400px;
+}
+@media(min-width:1200px){
+  #loginContainer .login-image img{
+    width:min(100%,410px);
+    max-height:400px;
+  }
+}
 </style>
   </head>
   <body>
