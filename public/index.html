@@ -2395,6 +2395,30 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
   animation: none !important;
 }
 
+
+/* REFLEXO SUAVE NO CONTORNO DO MODAL — separado do botão do olho */
+#loginContainer .login-box > .lb-borda {
+  background: linear-gradient(110deg,
+    rgba(255,255,255,0.035) 0%,
+    rgba(255,255,255,0.055) 35%,
+    rgba(255,255,255,0.22) 49%,
+    rgba(255,255,255,0.055) 63%,
+    rgba(255,255,255,0.035) 100%) !important;
+  background-size: 260% 100% !important;
+  background-position: 170% 0 !important;
+  animation: lbBrilhoSuave 9.5s ease-in-out infinite !important;
+  opacity: 0.78 !important;
+}
+@keyframes lbBrilhoSuave {
+  0%, 9% { background-position: 170% 0; }
+  82%, 100% { background-position: -170% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loginContainer .login-box > .lb-borda {
+    animation: none !important;
+  }
+}
+
 </style>
   </head>
   <body>
