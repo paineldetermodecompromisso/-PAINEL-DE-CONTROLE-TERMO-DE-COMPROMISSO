@@ -1382,7 +1382,11 @@ export default {
         if (!user) return json({success:false,error:"Sessão expirada."},401);
         return json({success:true,user:{id:user.id,username:user.username,displayName:user.username,role:user.role,unitCode:user.unit_code,unitName:await unitNameFromCode(env,user.unit_code),mustChangePassword:!!user.must_change_password}});
       }
-      if (url.pathname.startsWith("/api/chat/")) {\n        const user=await getSession(request,env);\n        if(!user) return json({success:false,error:"Sessão expirada. Faça login novamente."},401);\n        return await handleChat(request,env,user,url);\n      }\n      if (url.pathname.startsWith("/api/compat/") && request.method === "POST") {
+      if (url.pathname.startsWith("/api/chat/")) {
+        const user=await getSession(request,env);
+        if(!user) return json({success:false,error:"Sessão expirada. Faça login novamente."},401);
+        return await handleChat(request,env,user,url);
+      }\n      if (url.pathname.startsWith("/api/compat/") && request.method === "POST") {
         const method=url.pathname.slice("/api/compat/".length);
         const body=await readJson(request);
         if (method === "validarLogin") {
