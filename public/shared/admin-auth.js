@@ -19,12 +19,15 @@
     ".auth-page-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex-wrap:wrap}" +
     ".auth-page-logout{margin:0;background:linear-gradient(135deg,#dc2626 0%,#991b1b 100%);border-color:#fecaca;color:#fff}" +
     ".auth-page-logout:hover{background:linear-gradient(135deg,#ef4444 0%,#b91c1c 100%)}" +
+    "#adminAuthCard .admin-password-control{display:flex;align-items:stretch;gap:0}" +
+    "#adminAuthCard .admin-password-control input{flex:1;min-width:0;border-radius:9px 0 0 9px}" +
+    "#adminAuthCard .admin-password-eye{width:46px;border:1px solid #d0d5dd;border-left:0;border-radius:0 9px 9px 0;background:#f8fafc;color:#164875;cursor:pointer;font-size:16px}" +
     "@media(max-width:700px){.top-bar-info-bloco .auth-nav-button{padding:7px 10px;font-size:10px}.top-bar-info-bloco{justify-content:center}.auth-page-actions{width:100%;margin-left:0;justify-content:flex-start}}";
   document.head.appendChild(style);
 
   const overlay = document.createElement("div");
   overlay.id = "adminAuthOverlay";
-  overlay.innerHTML = '<form id="adminAuthCard" autocomplete="on"><div style="font-size:34px;margin-bottom:12px">🔐</div><h1>CONTROLE GERAL — ADMIN</h1><p>Acesso restrito a diretores e responsáveis autorizados pela supervisão e monitoramento eletrônico.</p><label for="adminAuthUser">Usuário</label><input id="adminAuthUser" name="username" autocomplete="username" required><label for="adminAuthPassword">Senha</label><input id="adminAuthPassword" name="password" type="password" autocomplete="current-password" required><button id="adminAuthSubmit" type="submit">ACESSAR PAINEL</button><div id="adminAuthError" role="alert"></div><p id="adminAuthFoot">SEAP · MARANHÃO · SESSÃO SEGURA</p></form>';
+  overlay.innerHTML = '<form id="adminAuthCard" autocomplete="on"><div style="font-size:34px;margin-bottom:12px">🔐</div><h1>CONTROLE GERAL — ADMIN</h1><p>Acesso restrito a diretores e responsáveis autorizados pela supervisão e monitoramento eletrônico.</p><label for="adminAuthUser">Usuário</label><input id="adminAuthUser" name="username" autocomplete="username" required><label for="adminAuthPassword">Senha</label><div class="admin-password-control"><input id="adminAuthPassword" name="password" type="password" autocomplete="current-password" required><button class="admin-password-eye" type="button" id="toggleAdminPassword" aria-label="Mostrar senha">👁</button></div><button id="adminAuthSubmit" type="submit">ACESSAR PAINEL</button><div id="adminAuthError" role="alert"></div><p id="adminAuthFoot">SEAP · MARANHÃO · SESSÃO SEGURA</p></form>';
   document.body.appendChild(overlay);
 
   const usersLink = document.createElement("button");
@@ -136,6 +139,14 @@
         .authMe();
     }
   };
+
+  document.getElementById("toggleAdminPassword").addEventListener("click", () => {
+    const input = document.getElementById("adminAuthPassword");
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    document.getElementById("toggleAdminPassword").textContent = show ? "🙈" : "👁";
+    document.getElementById("toggleAdminPassword").setAttribute("aria-label", show ? "Ocultar senha" : "Mostrar senha");
+  });
 
   document.getElementById("adminAuthCard").addEventListener("submit", event => {
     event.preventDefault();
