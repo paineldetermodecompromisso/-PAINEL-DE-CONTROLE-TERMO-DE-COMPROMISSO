@@ -1264,9 +1264,13 @@ async function handleChat(request,env,user,url) {
   if (user.must_change_password) return json({success:false,error:"Atualize sua senha para usar o chat."},428);
   if (path==="/api/chat/unread" && request.method==="GET") {
     let row;
+    const deliveredAt=nowIso();
     if (user.role==="super_admin") {
+      await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE sender_role<>'super_admin' AND read_at IS NULL").bind(deliveredAt).run();
       row=await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_messages WHERE sender_role<>'super_admin' AND read_at IS NULL").first();
     } else {
+      const conversation=await env.DB.prepare("SELECT id FROM chat_conversations WHERE user_id=?").bind(user.id).first();
+      if(conversation) await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role='super_admin' AND read_at IS NULL").bind(deliveredAt,conversation.id).run();
       row=await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id WHERE c.user_id=? AND m.sender_role='super_admin' AND m.read_at IS NULL").bind(user.id).first();
     }
     return json({success:true,unreadCount:Number(row?.total||0)});
