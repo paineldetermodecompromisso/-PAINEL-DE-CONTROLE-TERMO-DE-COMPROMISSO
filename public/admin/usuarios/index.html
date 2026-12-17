@@ -298,10 +298,6 @@ function startPage(user){
     el("userPage").style.display="block";return;
   }
   currentAdmin=user;
-  if(user.role==="super_admin") {
-    el("selectLegacyOperators").style.display="inline-flex";
-    el("legacyOperatorImportStatus").style.display="inline-block";
-  }
   el("userPage").style.display="block";
   google.script.run.withSuccessHandler(r=>{
     if(!r||!r.success){feedback("formFeedback",(r&&r.error)||"Falha ao carregar unidades.","error");return;}
