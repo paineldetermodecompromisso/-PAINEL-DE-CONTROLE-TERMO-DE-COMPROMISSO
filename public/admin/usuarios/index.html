@@ -59,6 +59,8 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .btn-xs{padding:6px 8px;font-size:9px;border-radius:7px}
 .account-name{font-weight:800;color:#1b2f4a}
 .account-login{color:#667085;font-size:10px;margin-top:3px}
+.list-controls{display:flex;justify-content:center;margin-top:12px}
+.list-controls .btn{min-width:190px}
 .modal-overlay{display:none;position:fixed;inset:0;z-index:21000;align-items:center;justify-content:center;padding:18px;background:rgba(8,32,60,.65);backdrop-filter:blur(4px)}
 .modal-card{width:min(440px,96vw);background:#fff;border-radius:18px;padding:25px;box-shadow:0 25px 60px rgba(0,0,0,.28)}
 .modal-card h2{margin:0 0 8px;color:#12304f;text-align:center}
@@ -213,6 +215,9 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
           <thead><tr><th>USUÁRIO</th><th>PERFIL</th><th>UNIDADE</th><th>STATUS</th><th>AÇÕES</th></tr></thead>
           <tbody id="usersBody"><tr><td colspan="5" class="empty">Carregando usuários...</td></tr></tbody>
         </table>
+      </div>
+      <div class="list-controls" id="userListControls" style="display:none">
+        <button class="btn secondary" type="button" id="userListToggle" aria-expanded="false">VER TODAS AS CONTAS</button>
       </div>
       <div class="hint" style="margin-top:10px">Contas desativadas perdem o acesso imediatamente, mas seus registros e histórico de auditoria permanecem preservados.</div>
     </section>
@@ -376,11 +381,16 @@ function appendActionButton(container,label,className,handler,title){
 }
 function renderUsers(users){
   const body=el("usersBody");body.innerHTML="";
+  usersExpanded=false;
+  el("userListControls").style.display="none";
+  el("userListToggle").setAttribute("aria-expanded","false");
   if(!users.length){body.innerHTML='<tr><td colspan="5" class="empty">Nenhuma conta cadastrada.</td></tr>';return;}
   const unitMap=Object.fromEntries(units.map(u=>[u.code,u.name]));
   const orderedUsers=[...users].sort((a,b)=>Number(b.role==="super_admin")-Number(a.role==="super_admin"));
-  orderedUsers.forEach(u=>{
+  orderedUsers.forEach((u,index)=>{
     const tr=document.createElement("tr");
+    tr.dataset.accountIndex=String(index);
+    tr.hidden=index>=9;
     const who=document.createElement("td");
     const name=document.createElement("div");name.className="account-name";name.textContent=u.username;who.appendChild(name);
     const role=document.createElement("td");role.textContent=roleNames[u.role]||u.role;
@@ -403,8 +413,23 @@ function renderUsers(users){
     }
     tr.append(who,role,unit,status,actions);body.appendChild(tr);
   });
+  if(orderedUsers.length>9){
+    const toggle=el("userListToggle");
+    toggle.textContent="VER TODAS AS CONTAS ("+orderedUsers.length+")";
+    el("userListControls").style.display="flex";
+  }
+}
+function toggleUsersList(){
+  const rows=[...el("usersBody").querySelectorAll("tr[data-account-index]")];
+  if(rows.length<=9)return;
+  usersExpanded=!usersExpanded;
+  rows.forEach((row,index)=>{row.hidden=!usersExpanded&&index>=9;});
+  const toggle=el("userListToggle");
+  toggle.textContent=usersExpanded?"MOSTRAR MENOS":"VER TODAS AS CONTAS ("+rows.length+")";
+  toggle.setAttribute("aria-expanded",String(usersExpanded));
 }
 
+let usersExpanded=false;
 let pendingExcelPayload=null;
 let quotaAnalyticsData=null;
 let quotaActivePeriod="current";
@@ -894,6 +919,7 @@ function toggleActive(user){
 
 el("role").addEventListener("change",roleChanged);
 el("refreshUsers").addEventListener("click",loadUsers);
+el("userListToggle").addEventListener("click",toggleUsersList);
 el("chooseExcelFile").addEventListener("click",()=>el("excelWorkbookFile").click());
 el("excelWorkbookFile").addEventListener("change",event=>{
   const file=event.target.files&&event.target.files[0];
