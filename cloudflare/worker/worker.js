@@ -279,8 +279,8 @@ async function handleLogin(request, env, body) {
   const userInfo = { id:user.id, username:user.username, displayName:user.username, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password };
   return json({ success:true, user:userInfo }, 200, { "set-cookie":sessionCookie(token, SESSION_HOURS * 3600, front) });
 }
-async function logout(request, env) {
-  const front = request.headers.get("x-app-front") || "";
+async function logout(request, env, frontOverride = "") {
+  const front = frontOverride || request.headers.get("x-app-front") || "";
   const cookieName = front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
   const token = parseCookies(request)[cookieName];
   if (token) await env.DB.prepare("DELETE FROM web_sessions WHERE token_hash=?").bind(await sha256(token)).run();
@@ -1072,7 +1072,7 @@ async function compat(request, env, user, body) {
   if (method === "authMe") {
     return success({ success:true, user:{ id:user.id, username:user.username, displayName:user.username, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password } });
   }
-  if (method === "logoutSession") return await logout(request,env);
+  if (method === "logoutSession") return await logout(request,env,front);
   if (method === "loginAdmin") return json({ success:false, error:"Use a tela de autenticação administrativa para iniciar sessão." }, 400);
   if (method === "listarUnidades") return success({ success:true, data:await getUnits(env) });
 
@@ -1454,7 +1454,8 @@ export default {
           const [username,password]=body.args || [];
           return await handleLogin(request,env,{front:body.front === "chat_admin" ? "chat_admin" : "admin",username,password});
         }
-        const user=await getSession(request,env);
+        const cookieName=body.front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
+        const user=await getSession(request,env,cookieName);
         if (!user) return json({success:false,error:"Sessão expirada. Faça login novamente."},401);
         if (user.must_change_password && !["changePassword","authMe","logoutSession"].includes(method)) {
           return json({success:false,error:"Atualize sua senha provisória para continuar."},428);
