@@ -347,13 +347,13 @@ async function compat(request, env, user, body) {
     const counts = rows.reduce((acc,row) => { const s=String(row.sourceSheet || ""); acc[s]=(acc[s] || 0)+1; return acc; },{});
     if (counts.GERAL !== 751 || counts.CONCLUIDOS !== 427) return fail("A distribuição do arquivo não corresponde às abas GERAL (751) e CONCLUÍDOS (427).",400);
     const unitRows = await env.DB.prepare("SELECT code,name FROM units WHERE active=1").all();
-    const units = new Map((unitRows.results || []).map(row => [String(row.name).trim().toUpperCase().,row.code]));
+    const units = new Map((unitRows.results || []).map(row => [String(row.name).trim().toUpperCase(),row.code]));
     const sourceKeys = new Set();
     for (const row of rows) {
       const sheet = String(row.sourceSheet || "");
       const expectedBucket = sheet === "CONCLUIDOS" ? "CONCLUIDOS" : "GERAL";
       const sourceKey = String(row.sourceKey || "");
-      const unitKey = String(row.local || "").trim().toUpperCase().;
+      const unitKey = String(row.local || "").trim().toUpperCase();
       if (!["GERAL","CONCLUIDOS"].includes(sheet) || row.archiveBucket !== expectedBucket ||
           !Number.isInteger(Number(row.sourceRow)) || Number(row.sourceRow) < 6 ||
           !sourceKey.startsWith("legacy-2026-12-17:" + sheet + ":") ||
@@ -374,7 +374,7 @@ async function compat(request, env, user, body) {
     const statements = rows.map(row => env.DB.prepare(sql).bind(
       String(row.recordUuid),String(row.matricula).trim(),String(row.nome).trim(),String(row.situacao || ""),
       parseDate(row.dataInicial),String(row.horaInicial || ""),parseDate(row.dataFinal),String(row.status ?? ""),
-      String(row.finalizado || "PENDENTE"),units.get(String(row.local).trim().toUpperCase().),
+      String(row.finalizado || "PENDENTE"),units.get(String(row.local).trim().toUpperCase()),
       row.servidor || null,row.observacoes || null,parseDate(row.dataPrimeiroTermo),row.tipoTermo || null,
       row.tipoMonitorado || null,row.historicoTransferencia || null,row.oficioEmitido || null,
       1,user.id,user.id,row.archiveBucket,row.archiveBucket === "CONCLUIDOS" ? 1 : 0,
