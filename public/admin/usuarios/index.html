@@ -239,7 +239,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     </section>
 
     <section class="card" id="quotaCard" style="display:none">
-      <div class="tool-heading"><div><h2>ANÁLISE DE USO E COTAS DO SERVIDOR</h2><div class="quota-period-caption" id="quotaCycleCaption">Monitoramento do Cloudflare D1</div></div><div class="tool-actions"><button class="btn secondary" type="button" id="replaceQuotaTokenButton" style="display:none">SUBSTITUIR TOKEN</button><button class="btn secondary" type="button" id="refreshQuotaButton">ATUALIZAR COTAS</button></div></div>
+      <div class="tool-heading"><div><h2>ANÁLISE DE USO E COTAS DO SERVIDOR</h2><div class="quota-period-caption" id="quotaCycleCaption">Monitoramento do Cloudflare D1</div></div><div class="tool-actions"><button class="btn secondary" type="button" id="refreshQuotaButton">ATUALIZAR COTAS</button></div></div>
       <div class="quota-token-box" id="quotaTokenBox" style="display:none">
         <h3>CONFIGURAR LEITURA DAS MÉTRICAS</h3>
         <p class="tool-copy">Crie no Cloudflare um token somente de leitura com a permissão <strong>Account Analytics Read</strong>. Cole-o aqui uma única vez. Ele será criptografado no banco e não ficará visível depois de salvo.</p>
@@ -373,7 +373,8 @@ function renderUsers(users){
   const body=el("usersBody");body.innerHTML="";
   if(!users.length){body.innerHTML='<tr><td colspan="5" class="empty">Nenhuma conta cadastrada.</td></tr>';return;}
   const unitMap=Object.fromEntries(units.map(u=>[u.code,u.name]));
-  users.forEach(u=>{
+  const orderedUsers=[...users].sort((a,b)=>Number(b.role==="super_admin")-Number(a.role==="super_admin"));
+  orderedUsers.forEach(u=>{
     const tr=document.createElement("tr");
     const who=document.createElement("td");
     const name=document.createElement("div");name.className="account-name";name.textContent=u.username;who.appendChild(name);
@@ -719,10 +720,10 @@ function loadQuotaAnalytics(){
       button.disabled=false;button.textContent="ATUALIZAR COTAS";
       if(!result||!result.success){setToolFeedback("quotaFeedback",(result&&result.error)||"Não foi possível consultar as cotas.","error");return;}
       if(!result.configured){
-        el("quotaTokenBox").style.display="block";el("quotaDashboard").style.display="none";el("replaceQuotaTokenButton").style.display="none";
+        el("quotaTokenBox").style.display="block";el("quotaDashboard").style.display="none";
         setToolFeedback("quotaFeedback","Configure o token de leitura uma única vez para ativar o monitoramento.","info");return;
       }
-      quotaAnalyticsData=result;el("quotaTokenBox").style.display="none";el("quotaDashboard").style.display="block";el("replaceQuotaTokenButton").style.display="inline-flex";
+      quotaAnalyticsData=result;el("quotaTokenBox").style.display="none";el("quotaDashboard").style.display="block";
       setToolFeedback("quotaFeedback","Métricas atualizadas em "+new Date(result.generatedAt).toLocaleString("pt-BR")+".","success");
       renderQuotaPeriod();
     })
@@ -876,10 +877,6 @@ el("cancelExcelPreview").addEventListener("click",closeExcelPreview);
 el("excelPreviewOverlay").addEventListener("click",event=>{if(event.target===el("excelPreviewOverlay"))closeExcelPreview();});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&el("excelPreviewOverlay").style.display==="flex")closeExcelPreview();});
 el("refreshQuotaButton").addEventListener("click",loadQuotaAnalytics);
-el("replaceQuotaTokenButton").addEventListener("click",()=>{
-  el("quotaTokenBox").style.display="block";
-  el("quotaAnalyticsToken").focus();
-});
 el("saveQuotaTokenButton").addEventListener("click",saveQuotaAnalyticsToken);
 document.querySelectorAll("[data-quota-period]").forEach(button=>button.addEventListener("click",()=>{
   quotaActivePeriod=button.dataset.quotaPeriod;renderQuotaPeriod();
