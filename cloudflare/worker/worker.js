@@ -658,9 +658,20 @@ async function compat(request, env, user, body) {
     const storageBytes=storageDatabases.reduce((sum,item)=>sum+item.bytes,0);
     const mainId="6cae8296-55a7-4d06-a16c-33f4f2c94f38";
     const knownNames={[mainId]:"painel-termo-compromisso"};
+    const restNames={};
+    try {
+      const restParams=new URLSearchParams({since:thirtyStart+"T00:00:00.000Z",until:now.toISOString(),limit:"1000",order_by:"rows_read"});
+      const restResponse=await fetch("https://api.cloudflare.com/client/v4/accounts/b5c0f4b8fc960c9b01ae2a165c3403a2/d1/insights/databases?"+restParams.toString(),{
+        headers:{"authorization":"Bearer "+credentials.token,"accept":"application/json"}
+      });
+      if(restResponse.ok){
+        const restData=await restResponse.json();
+        for(const row of (restData.result || [])) if(row.database_id && row.database_name) restNames[String(row.database_id)]=String(row.database_name);
+      }
+    } catch(error) {}
     const allIds=new Set([...Object.keys(thirty.databases),...storageDatabases.map(x=>x.databaseId)]);
     const databases=[...allIds].map(id=>({
-      databaseId:id,name:knownNames[id] || ("D1 — "+id.slice(0,8)),
+      databaseId:id,name:knownNames[id] || restNames[id] || ("D1 — "+id.slice(0,8)),
       currentRowsRead:Number(current.databases[id] && current.databases[id].rowsRead || 0),
       currentRowsWritten:Number(current.databases[id] && current.databases[id].rowsWritten || 0),
       thirtyRowsRead:Number(thirty.databases[id] && thirty.databases[id].rowsRead || 0),
