@@ -763,9 +763,8 @@
       <div class="login-image"><img src="https://logo-seap.vercel.app/logo.png" alt="Logo Sistema Penitenciário Maranhão"><div class="subtitle-sme">SUPERVISÃO DE MONITORAMENTO ELETRÔNICO - SME</div><div class="subtitle-sistema">PAINEL DE CONTROLE - TERMO DE COMPROMISSO</div></div>
       <div class="login-coluna">
       <div class="login-box" id="loginBox"><span class="lb-borda"></span><span class="lb-vidro"></span><span class="lb-aba lb-aba-tl"></span><span class="lb-aba lb-aba-br"></span><div class="lb-conteudo" id="loginConteudo"><h2>ACESSO RESTRITO</h2><div class="subtitle">Selecione sua unidade e informe a senha</div>
-        <div class="form-group"><label>SELECIONE A UNIDADE</label><select id="loginUnidade"><option value="">Selecione...</option><option>CME - IMPERATRIZ</option><option>SME</option><option>UPR DE AÇAILÂNDIA</option><option>UPR DE BACABAL</option><option>UPR DE BALSAS</option><option>UPR DE BARRA DO CORDA</option><option>UPR DE BREJO</option><option>UPR DE CAROLINA</option><option>UPR DE CAXIAS</option><option>UPR DE CHAPADINHA</option><option>UPR DE CODÓ</option><option>UPR DE COLINAS</option><option>UPR DE COROATÁ</option><option>UPR DE GODOFREDO VIANA</option><option>UPR DE GOV. NUNES FREIRE</option><option>UPR DE GRAJAÚ</option><option>UPR DE ITAPECURU MIRIM</option><option>UPR DE PEDREIRAS</option><option>UPR DE PINHEIRO</option><option>UPR DE PORTO FRANCO</option><option>UPR DE PRESIDENTE DUTRA</option><option>UPR DE ROSÁRIO</option><option>UPR DE SANTA INÊS</option><option>UPR DE SÃO JOÃO DOS PATOS</option><option>UPR DE TIMON</option><option>UPR FEMININA DE TIMON</option><option>UPR DE VIANA</option><option>UPR DE ZÉ DOCA</option></select></div>
-        <div class="form-group"><label>SENHA</label><input type="password" id="loginSenha" placeholder="Digite a senha" onkeypress="if(event.key === 'Enter') fazerLogin()"><div class="show-password-container"><button type="button" id="toggleLoginPassword" class="show-password-link" onclick="toggleSenha()" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button></div></div><div class="login-remember-options"><label><input type="checkbox" id="lembrarUnidade"> <span>Salvar unidade selecionada</span></label><label><input type="checkbox" id="lembrarSenhaUnidade"> <span>Salvar senha neste dispositivo</span></label></div>
-        <button id="btnLogin" onclick="fazerLogin()"><span class="lb-cadeado" id="loginCadeado"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="lb-shackle" d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="#dbe3ec" stroke-width="2.4" stroke-linecap="round"/><rect x="5" y="11" width="14" height="10" rx="2.5" fill="#f2b13a" stroke="#c7861a" stroke-width="1"/><circle cx="12" cy="16" r="1.6" fill="#7a4e08"/></svg></span> ACESSAR SISTEMA</button><a class="admin-access-link" href="/admin/" aria-label="Acessar o Controle Geral Admin">CONTROLE GERAL — ADMIN</a><div id="loginError" class="login-error"></div><div class="login-footer">Digite a senha da unidade selecionada</div>
+        <div class="form-group login-unit-field"><label for="loginUnidade">SELECIONE A UNIDADE</label><select id="loginUnidade"><option value="">Selecione...</option><option>CME - IMPERATRIZ</option><option>SME</option><option>UPR DE AÇAILÂNDIA</option><option>UPR DE BACABAL</option><option>UPR DE BALSAS</option><option>UPR DE BARRA DO CORDA</option><option>UPR DE BREJO</option><option>UPR DE CAROLINA</option><option>UPR DE CAXIAS</option><option>UPR DE CHAPADINHA</option><option>UPR DE CODÓ</option><option>UPR DE COLINAS</option><option>UPR DE COROATÁ</option><option>UPR DE GODOFREDO VIANA</option><option>UPR DE GOV. NUNES FREIRE</option><option>UPR DE GRAJAÚ</option><option>UPR DE ITAPECURU MIRIM</option><option>UPR DE PEDREIRAS</option><option>UPR DE PINHEIRO</option><option>UPR DE PORTO FRANCO</option><option>UPR DE PRESIDENTE DUTRA</option><option>UPR DE ROSÁRIO</option><option>UPR DE SANTA INÊS</option><option>UPR DE SÃO JOÃO DOS PATOS</option><option>UPR DE TIMON</option><option>UPR FEMININA DE TIMON</option><option>UPR DE VIANA</option><option>UPR DE ZÉ DOCA</option></select></div><div class="login-remember-options login-unit-remember"><label><input type="checkbox" id="lembrarUnidade"> <span>Salvar unidade selecionada</span></label></div>
+        <div class="form-group login-password-field"><label for="loginSenha">SENHA</label><div class="login-password-control"><input type="password" id="loginSenha" placeholder="Digite a senha" onkeypress="if(event.key === 'Enter') fazerLogin()"><button type="button" id="toggleLoginPassword" class="show-password-link" onclick="toggleSenha()" aria-label="Mostrar senha" aria-pressed="false" aria-controls="loginSenha"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button></div></div><div class="login-remember-options login-password-remember"><label><input type="checkbox" id="lembrarSenhaUnidade"> <span>Salvar senha neste dispositivo</span></label></div><button id="btnLogin" onclick="fazerLogin()"><span class="lb-cadeado" id="loginCadeado"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="lb-shackle" d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="#dbe3ec" stroke-width="2.4" stroke-linecap="round"/><rect x="5" y="11" width="14" height="10" rx="2.5" fill="#f2b13a" stroke="#c7861a" stroke-width="1"/><circle cx="12" cy="16" r="1.6" fill="#7a4e08"/></svg></span> ACESSAR SISTEMA</button><a class="admin-access-link" href="/admin/" aria-label="Acessar o Controle Geral Admin">CONTROLE GERAL — ADMIN</a><div id="loginError" class="login-error"></div><div class="login-footer">Digite a senha da unidade selecionada</div>
         </div>
         <div class="lb-carregando" id="loginCarregando"><div class="lb-icone"></div><div class="lb-anel"></div><div class="lb-orbe"></div><div class="lb-terminal" id="loginTerminal"></div></div>
       </div>
@@ -1415,7 +1414,49 @@ function verificarTodosCamposPreenchidos(){
 
 const LOGIN_EYE_OPEN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 const LOGIN_EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg>';
-function toggleSenha(){const si=document.getElementById('loginSenha');const visible=si.type==='password';si.type=visible?'text':'password';const button=document.getElementById('toggleLoginPassword');button.innerHTML=visible?LOGIN_EYE_OPEN:LOGIN_EYE_OFF;button.setAttribute('aria-label',visible?'Ocultar senha':'Mostrar senha');button.setAttribute('aria-pressed',String(visible));}
+function toggleSenha(){
+  const si=document.getElementById('loginSenha');
+  const button=document.getElementById('toggleLoginPassword');
+  if(!si||!button)return;
+  const visible=si.type==='password';
+  si.type=visible?'text':'password';
+  button.innerHTML=visible?LOGIN_EYE_OPEN:LOGIN_EYE_OFF;
+  button.setAttribute('aria-label',visible?'Ocultar senha':'Mostrar senha');
+  button.setAttribute('aria-pressed',String(visible));
+}
+
+const LOGIN_UNIDADE_KEY='painel_tc_login_unidade_v1';
+const LOGIN_SENHA_KEY='painel_tc_login_senha_unidade_v1';
+function salvarPreferenciasLoginUnidade(unidade,senha){
+  const lembrarUnidade=document.getElementById('lembrarUnidade');
+  const lembrarSenha=document.getElementById('lembrarSenhaUnidade');
+  try{
+    if(lembrarUnidade&&lembrarUnidade.checked&&unidade) localStorage.setItem(LOGIN_UNIDADE_KEY,unidade);
+    else localStorage.removeItem(LOGIN_UNIDADE_KEY);
+    if(lembrarSenha&&lembrarSenha.checked&&senha) localStorage.setItem(LOGIN_SENHA_KEY,senha);
+    else localStorage.removeItem(LOGIN_SENHA_KEY);
+  }catch(e){console.warn('Não foi possível salvar as preferências de acesso neste dispositivo.',e);}
+}
+function inicializarPreferenciasLoginUnidade(){
+  const unidade=document.getElementById('loginUnidade');
+  const senha=document.getElementById('loginSenha');
+  const lembrarUnidade=document.getElementById('lembrarUnidade');
+  const lembrarSenha=document.getElementById('lembrarSenhaUnidade');
+  if(!unidade||!senha||!lembrarUnidade||!lembrarSenha)return;
+  try{
+    const unidadeSalva=localStorage.getItem(LOGIN_UNIDADE_KEY)||'';
+    const senhaSalva=localStorage.getItem(LOGIN_SENHA_KEY)||'';
+    if(unidadeSalva){unidade.value=unidadeSalva;lembrarUnidade.checked=true;}
+    if(senhaSalva){senha.value=senhaSalva;lembrarSenha.checked=true;}
+  }catch(e){}
+  const persistir=()=>salvarPreferenciasLoginUnidade(unidade.value,senha.value);
+  lembrarUnidade.addEventListener('change',persistir);
+  lembrarSenha.addEventListener('change',persistir);
+  unidade.addEventListener('change',persistir);
+  senha.addEventListener('input',persistir);
+}
+window.salvarPreferenciasLoginUnidade=salvarPreferenciasLoginUnidade;
+inicializarPreferenciasLoginUnidade();
 
 function mostrarModalInfo(titulo,conteudoHTML,tipo,autoFechar=true){
   const modal=document.getElementById('modalInfoGeral'),content=document.getElementById('modalInfoGeralContent');
@@ -2192,7 +2233,51 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
       .footer-tipo-termo { position: absolute; top: 0; right: 15mm; transform: translateY(calc(-100% - 2px)); font-size: 10px; color: #999; font-style: italic; }
       .watermark { position: absolute; top: 32%; left: 50%; margin-left: -170px; width: 340px; opacity: 0.13; pointer-events: none; }
       @media print { body { background: none; padding: 0; } .page { box-shadow: none; margin: 0; width: 210mm; min-height: 297mm; } .footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; margin: 0; } }
-    </style>
+    
+/* ===== LOGIN: POSICIONAMENTO DOS CONTROLES E CAMPO DE SENHA ===== */
+#loginContainer .login-box .login-unit-field,
+#loginContainer .login-box .login-password-field { margin-bottom: 4px; }
+#loginContainer .login-box .login-unit-remember { margin: 0 0 16px; }
+#loginContainer .login-box .login-password-remember { margin: 10px 0 16px; }
+#loginContainer .login-box .login-password-control { display: flex; align-items: stretch; width: 100%; height: 44px; }
+#loginContainer .login-box .login-password-control input {
+  flex: 1 1 auto; min-width: 0; width: 1%; height: 44px;
+  border: 1px solid rgba(255,255,255,0.55) !important;
+  border-right: 0 !important; border-bottom: 2px solid #0a3550 !important;
+  border-radius: 12px 0 0 12px !important; padding: 10px 12px 10px 44px !important;
+}
+#loginContainer .login-box .login-password-control button.show-password-link {
+  display: inline-flex !important; flex: 0 0 46px; align-items: center; justify-content: center;
+  width: 46px !important; min-width: 46px !important; height: 44px !important;
+  margin: 0 !important; padding: 0 !important;
+  border: 1px solid rgba(255,255,255,0.55) !important;
+  border-left: 0 !important; border-bottom: 2px solid #0a3550 !important;
+  border-radius: 0 12px 12px 0 !important;
+  position: static !important; overflow: hidden !important;
+  background: rgba(255,255,255,0.12) !important; color: #0a3550 !important;
+  box-shadow: none !important; font-size: 0 !important; letter-spacing: 0 !important;
+  line-height: 1 !important; animation: none !important; transition: background 0.2s, color 0.2s !important;
+  cursor: pointer;
+}
+#loginContainer .login-box .login-password-control button.show-password-link::after {
+  content: none !important; display: none !important; animation: none !important;
+}
+#loginContainer .login-box .login-password-control button.show-password-link:hover {
+  color: #ffffff !important; background: rgba(8,42,92,0.18) !important;
+  transform: none !important; box-shadow: none !important;
+}
+#loginContainer .login-box .login-password-control button.show-password-link svg {
+  width: 20px; height: 20px; display: block; flex: 0 0 auto;
+}
+#loginContainer .login-box .login-password-control:focus-within input,
+#loginContainer .login-box .login-password-control:focus-within button.show-password-link {
+  border-bottom-color: #ffffff !important;
+}
+@media (max-width: 520px) {
+  #loginContainer .login-box .login-unit-remember { margin-bottom: 13px; }
+  #loginContainer .login-box .login-password-remember { margin-bottom: 13px; }
+}
+</style>
   </head>
   <body>
     <div class="page">
@@ -2278,31 +2363,6 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
       </div>
     </div>
   
-<script>
-(function(){
- const KU='painel_tc_login_unidade_v1', KS='painel_tc_login_senha_unidade_v1';
- const get=k=>{try{return localStorage.getItem(k)||'';}catch(e){return '';}};
- const set=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
- const del=k=>{try{localStorage.removeItem(k);}catch(e){}};
- function init(){
-  const un=document.getElementById('loginUnidade'), pw=document.getElementById('loginSenha');
-  const cu=document.getElementById('lembrarUnidade'), cs=document.getElementById('lembrarSenhaUnidade');
-  if(!un||!pw||!cu||!cs)return;
-  const savedUnit=get(KU), savedPassword=get(KS);
-  if(savedUnit){un.value=savedUnit;cu.checked=true;}
-  if(savedPassword){pw.value=savedPassword;cs.checked=true;}
-  cu.addEventListener('change',()=>{if(!cu.checked)del(KU);else if(un.value)set(KU,un.value);});
-  cs.addEventListener('change',()=>{if(!cs.checked)del(KS);else if(pw.value)set(KS,pw.value);});
-  un.addEventListener('change',()=>{if(cu.checked&&un.value)set(KU,un.value);});
- }
- window.salvarPreferenciasLoginUnidade=(unidade,senha)=>{
-  const cu=document.getElementById('lembrarUnidade'), cs=document.getElementById('lembrarSenhaUnidade');
-  if(cu&&cu.checked)set(KU,unidade);else del(KU);
-  if(cs&&cs.checked)set(KS,senha);else del(KS);
- };
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
-})();
-</script>
 </body>
   </html>`;
   
