@@ -1923,7 +1923,8 @@ function restaurarSessao(){
   if(!verificarSessao()) return false;
   sessaoRestaurada=true;
   google.script.run.withSuccessHandler(function(r){
-    if(r && r.success && r.user && r.user.unitName === unidadeLogada){\n      window.APP_AUTH_USER=r.user;
+    if(r && r.success && r.user && r.user.unitName === unidadeLogada){
+      window.APP_AUTH_USER=r.user;
       document.getElementById('loginContainer').style.display='none';
       document.documentElement.classList.remove("session-restoring");
       const iniciar = function(){ inicializarSistema(); };
