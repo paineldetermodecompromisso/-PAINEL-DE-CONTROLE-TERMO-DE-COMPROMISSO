@@ -190,30 +190,30 @@
       }
       if (typeof readyCallback === "function") readyCallback(finalUser);
     };
-    const finishAfterPassword = finalUser => {
-      if (finalUser && finalUser.mustChangePassword && window.APP_PASSWORD) {
-        window.APP_PASSWORD.requireChange(finalUser, () => finish(finalUser));
-      } else {
+    const bootstrapChat = finalUser => {
+      if (!window.APP_CHAT_ADMIN_ONLY || chatSessionReady) {
         finish(finalUser);
+        return;
       }
-    };
-    if (window.APP_CHAT_ADMIN_ONLY && !chatSessionReady) {
       fetch("/api/chat/auth", { credentials: "same-origin", cache: "no-store", headers: { "x-app-front": "chat_admin" } })
         .then(async response => {
           const session = await response.json().catch(() => ({}));
           if (!response.ok || !session.success || !session.user || session.user.role !== "super_admin" ||
-              (user && String(session.user.id) !== String(user.id))) {
+              (finalUser && String(session.user.id) !== String(finalUser.id))) {
             throw new Error(session.error || "Não foi possível iniciar a sessão independente da central.");
           }
-          finishAfterPassword(session.user);
+          finish(session.user);
         })
         .catch(error => {
           setError(error && error.message ? error.message : "Não foi possível iniciar a sessão independente da central.");
           showOverlay();
         });
-      return;
+    };
+    if (user && user.mustChangePassword && window.APP_PASSWORD) {
+      window.APP_PASSWORD.requireChange(user, () => bootstrapChat(user));
+    } else {
+      bootstrapChat(user);
     }
-    finishAfterPassword(user);
   }
 
   window.APP_AUTH = {
