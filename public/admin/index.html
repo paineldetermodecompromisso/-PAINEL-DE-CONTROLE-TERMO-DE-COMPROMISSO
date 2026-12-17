@@ -521,7 +521,7 @@
       <div class="top-bar-info-bloco">
         <span class="timer-display" id="topBarInfo">CARREGANDO...</span>
         <button id="btnLimparCache" class="btn-cache" style="display:none" onclick="limparCache()">🗄 LIMPAR CACHE</button>
-        <button id="btnProcessar" class="btn-cache" style="display:none" onclick="abrirModalSenha('processar')">⚡ PROCESSAR</button>
+        <button id="btnProcessar" class="btn-cache" style="display:none" onclick="abrirModalSenha()">⚡ PROCESSAR</button>
       </div>
     </div>
 
@@ -575,7 +575,7 @@
     <div class="grupo-botoes-linha">
       <button class="btn-search-header btn-grupo-header btn-grupo-cme" id="btnGrupoCME" onclick="alternarFiltroGrupoUnidade('cme')">🏢 CENTRAL DE MONITORAMENTO - CME</button>
       <button class="btn-search-header btn-grupo-header btn-grupo-sme" id="btnGrupoSME" onclick="alternarFiltroGrupoUnidade('sme')">🏢 SUPERVISÃO DE MONITORAMENTO - SME</button>
-      <button class="btn-search-header btn-grupo-header" id="btnLimparRegistro" onclick="abrirModalSenha('limpar')">🧹 LIMPAR REGISTRO</button>
+      <button class="btn-search-header btn-grupo-header" id="btnLimparRegistro" style="display:none" onclick="abrirModalLimparRegistro()">🧹 LIMPAR REGISTRO</button>
     <div class="resumo-tipos-termo-header" id="resumoTiposTermoHeader">
         <span id="resumoItensHeader"></span>
         <div class="total-filtrado-card" id="totalFiltradoCard">
@@ -850,6 +850,7 @@
     let segundosRestantes = 60;
     let toastTimeout = null;
     let registroParaExcluir = null;
+    let adminRoleAtual = null;
     let filtroDuplicadosAtivo = false;
     let filtroGrupoUnidadeAtivo = null;
     let radarAutoAberto = false;
@@ -874,7 +875,10 @@
 
     document.addEventListener('DOMContentLoaded', function() {
       limparBuscaInicialRegistroTermos();
-      const iniciarPainel = function() {
+      const iniciarPainel = function(user) {
+        adminRoleAtual = user && user.role ? user.role : null;
+        const btnLimpar = document.getElementById('btnLimparRegistro');
+        if (btnLimpar) btnLimpar.style.display = adminRoleAtual === 'super_admin' ? 'inline-flex' : 'none';
         carregarDados();
         iniciarTimerAtualizacao();
         atualizarTimerDisplay();
@@ -1643,25 +1647,26 @@
     function fecharModalConfirmacao() { document.getElementById('confirmOverlay').classList.remove('active'); }
     function executarExclusao() {
       if (!registroParaExcluir) return;
-      if (!senhaAdminSessao) { fecharModalConfirmacao(); mostrarToast('❌ Sessão expirada. Digite a senha novamente.', 'error'); return; }
+      if (adminRoleAtual !== 'super_admin') {
+        fecharModalConfirmacao();
+        mostrarToast('❌ Somente o Superadministrador pode limpar registros.', 'error');
+        return;
+      }
       google.script.run
         .withSuccessHandler(function(r) {
           fecharModalConfirmacao();
-          if (r && r.success) { mostrarToast(r.message || 'Excluído!', 'success'); carregarDados(); }
-          else { mostrarToast('❌ ' + ((r && r.error) || 'Falha ao excluir'), 'error'); }
+          if (r && r.success) { mostrarToast(r.message || 'Registro limpo!', 'success'); carregarDados(); }
+          else { mostrarToast('❌ ' + ((r && r.error) || 'Falha ao limpar registro'), 'error'); }
         })
-        .withFailureHandler(function() { fecharModalConfirmacao(); mostrarToast('❌ Falha ao excluir', 'error'); })
-        .excluirRegistro(registroParaExcluir.row, senhaAdminSessao, registroParaExcluir.mat);
+        .withFailureHandler(function() { fecharModalConfirmacao(); mostrarToast('❌ Falha ao limpar registro', 'error'); })
+        .limparRegistro(registroParaExcluir.row, registroParaExcluir.mat);
     }
     function excluirRegistroHTML(row, mat, nome) { abrirModalConfirmacao(row, mat, nome); }
 
     // ============ SENHA ============
-    let senhaModo = 'processar';
-    let senhaAdminSessao = null;
-    function abrirModalSenha(modo) {
-      senhaModo = modo === 'limpar' ? 'limpar' : 'processar';
-      document.getElementById('senhaTitulo').textContent = senhaModo === 'limpar' ? '🔒 ACESSO RESTRITO - LIMPAR REGISTRO' : '🔒 AUTORIZAÇÃO NECESSÁRIA';
-      document.getElementById('senhaDescricao').textContent = senhaModo === 'limpar' ? 'Digite a senha para acessar a limpeza de registros' : 'Digite a senha para executar o processamento';
+    function abrirModalSenha() {
+      document.getElementById('senhaTitulo').textContent = '🔒 AUTORIZAÇÃO NECESSÁRIA';
+      document.getElementById('senhaDescricao').textContent = 'Digite a senha para executar o processamento';
       document.getElementById('senhaInput').value = '';
       document.getElementById('senhaOverlay').classList.add('active');
       setTimeout(function() { document.getElementById('senhaInput').focus(); }, 50);
@@ -1671,28 +1676,21 @@
       const senha = document.getElementById('senhaInput').value;
       if (!senha) { mostrarToast('❌ Digite a senha!', 'error'); return; }
       fecharModalSenha();
-      if (senhaModo === 'limpar') {
-        google.script.run
-          .withSuccessHandler(function(r) {
-            if (r && r.success) { senhaAdminSessao = senha; abrirModalLimparRegistro(); }
-            else { mostrarToast('❌ ' + ((r && r.error) || 'Senha incorreta!'), 'error'); }
-          })
-          .withFailureHandler(function() { mostrarToast('❌ Falha ao validar a senha', 'error'); })
-          .validarSenhaAdmin(senha);
-      } else {
-        executarSistemaAutomatico(senha);
-      }
+      executarSistemaAutomatico(senha);
     }
 
     // ============ LIMPAR REGISTRO ============
     function abrirModalLimparRegistro() {
+      if (adminRoleAtual !== 'super_admin') {
+        mostrarToast('❌ Somente o Superadministrador pode acessar a limpeza de registros.', 'error');
+        return;
+      }
       document.getElementById('limparBusca').value = '';
       document.getElementById('modalLimparRegistro').classList.add('active');
       renderizarResultadosLimpar();
       setTimeout(function() { document.getElementById('limparBusca').focus(); }, 50);
     }
     function fecharModalLimparRegistro() {
-      senhaAdminSessao = null;
       document.getElementById('modalLimparRegistro').classList.remove('active');
     }
     function renderizarResultadosLimpar() {
