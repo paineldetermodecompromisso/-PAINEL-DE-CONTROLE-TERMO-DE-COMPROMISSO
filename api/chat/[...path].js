@@ -17,13 +17,14 @@ module.exports = async function handler(req, res) {
   }
   const upstreamUrl = workerUrl.replace(/\/$/, "") + "/api/chat/" + parts.map(encodeURIComponent).join("/") + incoming.search;
   const headers = { "x-vercel-proxy-secret": proxySecret };
-  for (const name of ["cookie", "content-type", "user-agent", "x-forwarded-for"]) if (req.headers[name]) headers[name] = req.headers[name];
+  for (const name of ["cookie", "content-type", "user-agent", "x-forwarded-for", "range"]) if (req.headers[name]) headers[name] = req.headers[name];
   try {
     const init = { method: req.method, headers };
     if (!["GET", "HEAD"].includes(req.method)) { init.body = req; init.duplex = "half"; }
     const upstream = await fetch(upstreamUrl, init);
     res.status(upstream.status);
-    for (const name of ["content-type", "cache-control", "content-disposition", "x-content-type-options"]) { const value = upstream.headers.get(name); if (value) res.setHeader(name, value); }
+    for (const name of ["content-type", "cache-control", "content-disposition", "content-range", "accept-ranges", "content-length", "x-content-type-options"]) { const value = upstream.headers.get(name); if (value) res.setHeader(name, value); }
+    if (req.method === "HEAD") return res.end();
     return res.send(Buffer.from(await upstream.arrayBuffer()));
   } catch (error) {
     console.error("Chat proxy error:", error);
