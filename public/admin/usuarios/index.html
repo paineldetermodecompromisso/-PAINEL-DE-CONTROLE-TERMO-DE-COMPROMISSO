@@ -84,8 +84,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     <div class="header-actions">
       <button class="btn secondary" type="button" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button>
       <input id="legacyOperatorSource" type="file" accept=".txt,.gs,.js,text/plain" style="display:none">
-      <button class="btn secondary" type="button" id="selectLegacyOperators" style="display:none">IMPORTAR CÓDIGO LEGADO</button>
-      <button class="btn primary" type="button" id="provisionLegacyOperators" style="display:none" disabled>CADASTRAR 28 OPERADORES MASTER</button>
+      <button class="btn primary" type="button" id="selectLegacyOperators" style="display:none">IMPORTAR TXT E CADASTRAR 28 CONTAS</button>
       <span id="legacyOperatorImportStatus" style="display:none;font-size:10px;font-weight:700;color:#667085"></span>
 
     </div>
@@ -317,68 +316,71 @@ function toggleActive(user){
 
 el("role").addEventListener("change",roleChanged);
 el("refreshUsers").addEventListener("click",loadUsers);
-let legacyOperatorEntries=[];
 function legacyImportStatus(message,isError){
   const status=el("legacyOperatorImportStatus");
   status.style.display="inline-block";
   status.style.color=isError?"#b42318":"#166534";
   status.textContent=message;
 }
-el("selectLegacyOperators").addEventListener("click",()=>el("legacyOperatorSource").click());
+function submitLegacyOperatorAccounts(entries){
+  const btn=el("selectLegacyOperators");
+  btn.disabled=true;btn.textContent="CADASTRANDO AS 28 CONTAS...";
+  feedback("listFeedback","Arquivo validado. Enviando as 28 contas para o cadastro seguro...","success");
+  google.script.run.withSuccessHandler(r=>{
+    btn.disabled=false;btn.textContent="IMPORTAR TXT E CADASTRAR 28 CONTAS";
+    if(r&&r.success){
+      el("legacyOperatorSource").value="";
+      legacyImportStatus(r.message||"Cadastro concluído.",false);
+      feedback("listFeedback",r.message||"Cadastro coletivo concluído.","success");
+      loadUsers();
+    }else{
+      legacyImportStatus((r&&r.error)||"O cadastro não foi concluído.",true);
+      feedback("listFeedback",(r&&r.error)||"Não foi possível cadastrar as contas.","error");
+    }
+  }).withFailureHandler(error=>{
+    btn.disabled=false;btn.textContent="IMPORTAR TXT E CADASTRAR 28 CONTAS";
+    const message=error&&error.message?error.message:"Falha de comunicação. Nenhuma confirmação foi recebida.";
+    legacyImportStatus(message,true);
+    feedback("listFeedback",message,"error");
+  }).provisionLegacyOperators(entries);
+}
+el("selectLegacyOperators").addEventListener("click",()=>{
+  if(!currentAdmin||currentAdmin.role!=="super_admin")return;
+  el("legacyOperatorSource").click();
+});
 el("legacyOperatorSource").addEventListener("change",async event=>{
-  legacyOperatorEntries=[];
-  el("provisionLegacyOperators").disabled=true;
   const file=event.target.files&&event.target.files[0];
-  if(!file){legacyImportStatus("Selecione o arquivo com o código legado.",true);return;}
+  if(!file){legacyImportStatus("Selecione o arquivo TXT com o código legado.",true);return;}
+  const btn=el("selectLegacyOperators");
+  btn.disabled=true;
+  legacyImportStatus("Lendo o arquivo e conferindo as 28 unidades...",false);
   try{
     const source=await file.text();
     const block=source.match(new RegExp("const\\s+senhasUnidades\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*;"));
-    if(!block){legacyImportStatus("Não encontrei o bloco senhasUnidades no arquivo selecionado.",true);return;}
+    if(!block){legacyImportStatus("Este arquivo não contém o bloco senhasUnidades. Selecione Texto colado(2).txt.",true);btn.disabled=false;return;}
     const pairs=[...block[1].matchAll(new RegExp('"([^"]+)"\\s*:\\s*"([^"]+)"',"g"))];
     const imported=new Map(pairs.map(match=>[match[1],match[2]]));
-    if(imported.size!==28||pairs.length!==28){legacyImportStatus("O arquivo precisa conter exatamente 28 senhas de unidade. Foram encontradas "+pairs.length+".",true);return;}
+    if(imported.size!==28||pairs.length!==28){legacyImportStatus("O arquivo precisa conter exatamente 28 senhas. Foram encontradas "+pairs.length+".",true);btn.disabled=false;return;}
     const entries=[];
     const missing=[];
     for(const unit of units){
       const password=imported.get(unit.name);
       if(!password){missing.push(unit.name);continue;}
-      if(password.length<4){legacyImportStatus("A senha importada para "+unit.name+" tem menos de 4 caracteres.",true);return;}
+      if(password.length<4){legacyImportStatus("A senha importada para "+unit.name+" tem menos de 4 caracteres.",true);btn.disabled=false;return;}
       entries.push({unitCode:unit.code,username:unit.name,password});
     }
     const namesFromFile=new Set(pairs.map(match=>match[1]));
     const unmatched=[...namesFromFile].filter(name=>!units.some(unit=>unit.name===name));
     if(entries.length!==28||missing.length||unmatched.length){
-      legacyImportStatus("O arquivo não corresponde às 28 unidades ativas. Confira os nomes das unidades.",true);return;
+      legacyImportStatus("O arquivo não corresponde exatamente às 28 unidades ativas. Confira se selecionou Texto colado(2).txt.",true);
+      btn.disabled=false;return;
     }
-    legacyOperatorEntries=entries;
-    el("provisionLegacyOperators").disabled=false;
-    legacyImportStatus("Arquivo reconhecido: 28 de 28 unidades. Senhas não são exibidas.",false);
+    legacyImportStatus("28 de 28 unidades reconhecidas. Iniciando o cadastro...",false);
+    submitLegacyOperatorAccounts(entries);
   }catch(error){
-    legacyImportStatus("Não foi possível ler o arquivo selecionado.",true);
+    legacyImportStatus("Não foi possível ler o arquivo. Tente selecionar novamente.",true);
+    btn.disabled=false;
   }
-});
-el("provisionLegacyOperators").addEventListener("click",()=>{
-  if(!currentAdmin||currentAdmin.role!=="super_admin"||legacyOperatorEntries.length!==28)return;
-  const proceed=confirm("Serão cadastradas as 28 contas Operador Master com as senhas extraídas do arquivo legado. Todas as contas novas exigirão troca de senha no primeiro acesso. Continuar?");
-  if(!proceed)return;
-  const btn=el("provisionLegacyOperators");
-  btn.disabled=true;btn.textContent="CADASTRANDO...";
-  google.script.run.withSuccessHandler(r=>{
-    btn.textContent="CADASTRAR 28 OPERADORES MASTER";
-    if(r&&r.success){
-      legacyOperatorEntries=[];
-      el("legacyOperatorSource").value="";
-      legacyImportStatus(r.message||"Cadastro coletivo concluído.",false);
-      feedback("listFeedback",r.message||"Cadastro coletivo concluído.","success");
-      loadUsers();
-    }else{
-      btn.disabled=false;
-      feedback("listFeedback",(r&&r.error)||"Não foi possível cadastrar as contas.","error");
-    }
-  }).withFailureHandler(()=>{
-    btn.disabled=false;btn.textContent="CADASTRAR 28 OPERADORES MASTER";
-    feedback("listFeedback","Falha de comunicação ao cadastrar as contas. Nenhuma confirmação foi recebida.","error");
-  }).provisionLegacyOperators(legacyOperatorEntries);
 });
 
 el("password").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
