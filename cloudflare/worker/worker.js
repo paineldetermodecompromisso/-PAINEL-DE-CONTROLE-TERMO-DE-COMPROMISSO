@@ -234,7 +234,7 @@ async function handleLogin(request, env, body) {
   if (front === "admin" && !ROLE_SUPERVISION.has(user.role)) return json({ success:false, error:"Acesso não autorizado ao Controle Geral." }, 403);
   const token = await createLoginSession(env, request, user);
   await audit(env, user, "LOGIN", "session", null, user.unit_code, { front });
-  const userInfo = { id:user.id, username:user.username, displayName:user.display_name, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password };
+  const userInfo = { id:user.id, username:user.username, displayName:user.username, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password };
   return json({ success:true, user:userInfo }, 200, { "set-cookie":sessionCookie(token) });
 }
 async function logout(request, env) {
@@ -321,18 +321,13 @@ async function compat(request, env, user, body) {
     const d = args[0] || {};
     const role = String(d.role || "");
     const username = String(d.username || "").trim();
-    let displayName = String(d.displayName || d.display_name || "").trim();
+    const displayName = username;
     const password = String(d.password || "");
     const unitCode = d.unitCode || d.unit_code || null;
     const allowedRoles = new Set(["unit","operator","sme","cme","supervisor","director","admin","super_admin"]);
     if (!username || password.length < 8 || !allowedRoles.has(role)) return fail("Informe usuário, perfil válido e senha com pelo menos 8 caracteres.");
     if (user.role !== "super_admin" && ["admin","super_admin"].includes(role)) return fail("Somente o superadministrador pode criar administradores.",403);
     if (["unit","operator"].includes(role) && !unitCode) return fail("Conta operacional exige uma unidade vinculada.");
-    if (role === "operator") {
-      displayName = "Operador Master — " + (await unitNameFromCode(env,unitCode) || unitCode);
-    } else if (!displayName) {
-      return fail("Informe o nome completo para este perfil.");
-    }
     if (["unit","operator"].includes(role)) {
       const existingUnitUser = await env.DB.prepare("SELECT id FROM users WHERE role=? AND unit_code=? AND active=1 LIMIT 1").bind(role,unitCode).first();
       if (existingUnitUser) return fail("Esta unidade já possui uma conta ativa deste perfil. Desative a conta existente antes de criar outra.",409);
@@ -364,7 +359,7 @@ async function compat(request, env, user, body) {
   }
   if (method === "listUsers") {
     if (user.role !== "super_admin" && user.role !== "admin") return fail("Sem permissão.",403);
-    const rows = await env.DB.prepare("SELECT u.id,u.username,u.display_name,u.role,u.unit_code,u.active,u.must_change_password,u.last_login_at,CASE WHEN un.default_password_hash IS NOT NULL THEN 1 ELSE 0 END AS has_default_password FROM users u LEFT JOIN units un ON un.code=u.unit_code ORDER BY u.display_name").all();
+    const rows = await env.DB.prepare("SELECT u.id,u.username,u.username AS display_name,u.role,u.unit_code,u.active,u.must_change_password,u.last_login_at,CASE WHEN un.default_password_hash IS NOT NULL THEN 1 ELSE 0 END AS has_default_password FROM users u LEFT JOIN units un ON un.code=u.unit_code ORDER BY u.username").all();
     return success({success:true,users:rows.results || []});
   }
   if (method === "resetUserPassword") {
@@ -425,7 +420,7 @@ async function compat(request, env, user, body) {
     return success({success:true,message:"Senha alterada com sucesso."});
   }
   if (method === "authMe") {
-    return success({ success:true, user:{ id:user.id, username:user.username, displayName:user.display_name, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password } });
+    return success({ success:true, user:{ id:user.id, username:user.username, displayName:user.username, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password } });
   }
   if (method === "logoutSession") return await logout(request,env);
   if (method === "loginAdmin") return json({ success:false, error:"Use a tela de autenticação administrativa para iniciar sessão." }, 400);
@@ -589,9 +584,9 @@ export default {
         const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM users").first();
         if ((count?.total || 0) > 0 || !env.BOOTSTRAP_TOKEN || !(await constantTimeEqual(body.token || "",env.BOOTSTRAP_TOKEN))) return json({success:false,error:"Configuração inicial não autorizada ou já concluída."},403);
         const username=String(body.username || "").trim();
-        const displayName=String(body.displayName || "").trim();
+        const displayName=username;
         const password=String(body.password || "");
-        if (!username || !displayName || password.length < 8) return json({success:false,error:"Informe usuário, nome e senha com pelo menos 8 caracteres."},400);
+        if (!username || password.length < 8) return json({success:false,error:"Informe usuário e senha com pelo menos 8 caracteres."},400);
         const salt=randomHex(16), digest=await passwordHash(password,salt,PBKDF2_ITERATIONS), id=crypto.randomUUID();
         await env.DB.prepare("INSERT INTO users(id,username,display_name,role,password_hash,password_salt,password_iterations,must_change_password,active) VALUES(?,?,?,'super_admin',?,?,?,0,1)")
           .bind(id,username,displayName,digest,salt,PBKDF2_ITERATIONS).run();
@@ -604,7 +599,7 @@ export default {
       if (url.pathname === "/api/auth/me" && request.method === "GET") {
         const user=await getSession(request,env);
         if (!user) return json({success:false,error:"Sessão expirada."},401);
-        return json({success:true,user:{id:user.id,username:user.username,displayName:user.display_name,role:user.role,unitCode:user.unit_code,unitName:await unitNameFromCode(env,user.unit_code),mustChangePassword:!!user.must_change_password}});
+        return json({success:true,user:{id:user.id,username:user.username,displayName:user.username,role:user.role,unitCode:user.unit_code,unitName:await unitNameFromCode(env,user.unit_code),mustChangePassword:!!user.must_change_password}});
       }
       if (url.pathname.startsWith("/api/compat/") && request.method === "POST") {
         const method=url.pathname.slice("/api/compat/".length);
