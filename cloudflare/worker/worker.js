@@ -316,6 +316,57 @@ async function compat(request, env, user, body) {
   const admin = ROLE_ADMIN.has(user.role);
   const unit = user.unit_code;
 
+  if (method === "provisionLegacyOperators") {
+    if (user.role !== "super_admin") return fail("Somente o superadministrador pode executar o cadastro coletivo.",403);
+    let legacyPasswords;
+    try { legacyPasswords = JSON.parse(env.LEGACY_OPERATOR_PASSWORDS || "{}"); }
+    catch { return fail("A configuração segura das senhas legadas está inválida.",500); }
+    const unitsResult = await env.DB.prepare("SELECT code,name FROM units WHERE active=1 ORDER BY name").all();
+    const unitRows = unitsResult.results || [];
+    const codes = Object.keys(legacyPasswords).sort();
+    const unitCodes = unitRows.map(row => row.code).sort();
+    if (unitRows.length !== 28 || codes.length !== 28 || codes.some((code,index) => code !== unitCodes[index])) {
+      return fail("O cadastro foi interrompido: a lista segura de senhas não corresponde exatamente às 28 unidades ativas.",409);
+    }
+    const toCreate = [];
+    const alreadyPresent = [];
+    for (const unitRow of unitRows) {
+      const password = String(legacyPasswords[unitRow.code] || "");
+      if (password.length < 4) return fail("Uma senha legada não atende ao mínimo de 4 caracteres. Nenhuma conta foi criada.",400);
+      const byUsername = await env.DB.prepare("SELECT id,role,unit_code,active FROM users WHERE username=? COLLATE NOCASE").bind(unitRow.name).first();
+      const byUnit = await env.DB.prepare("SELECT id,username,active FROM users WHERE role='operator' AND unit_code=? LIMIT 1").bind(unitRow.code).first();
+      if (byUsername) {
+        if (byUsername.role === "operator" && byUsername.unit_code === unitRow.code) {
+          alreadyPresent.push({unitCode:unitRow.code,username:unitRow.name,active:!!byUsername.active});
+          continue;
+        }
+        return fail("Já existe uma conta com o usuário da unidade " + unitRow.name + ". Nenhuma conta nova foi criada.",409);
+      }
+      if (byUnit) return fail("A unidade " + unitRow.name + " já possui uma conta Operador Master com outro usuário. Nenhuma conta nova foi criada.",409);
+      toCreate.push({unitCode:unitRow.code,username:unitRow.name,password});
+    }
+    if (!toCreate.length) {
+      await audit(env,user,"BULK_PROVISION_CHECK","users",null,null,{created:0,alreadyPresent:alreadyPresent.length,source:"legacy_unit_operators"});
+      return success({success:true,created:0,alreadyPresent:alreadyPresent.length,message:"As 28 contas Operador Master já estavam cadastradas. Nenhuma alteração foi necessária."});
+    }
+    const statements = [];
+    const created = [];
+    for (const entry of toCreate) {
+      const salt = randomHex(16);
+      const digest = await passwordHash(entry.password,salt,PBKDF2_ITERATIONS);
+      const id = crypto.randomUUID();
+      statements.push(env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,password_hash,password_salt,password_iterations,must_change_password,active) VALUES(?,?,?,?,?,?,?,?,1,1)")
+        .bind(id,entry.username,entry.username,"operator",entry.unitCode,digest,salt,PBKDF2_ITERATIONS));
+      statements.push(env.DB.prepare("INSERT INTO user_unit_access(user_id,unit_code) VALUES(?,?)").bind(id,entry.unitCode));
+      statements.push(env.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id,unit_code,metadata_json) VALUES(?,?,?,?,?,?,?)")
+        .bind(crypto.randomUUID(),user.id,"CREATE","user",id,entry.unitCode,JSON.stringify({role:"operator",username:entry.username,unitCodes:[entry.unitCode],source:"legacy_unit_operators"})));
+      created.push({unitCode:entry.unitCode,username:entry.username});
+    }
+    try { await env.DB.batch(statements); }
+    catch (e) { return fail("O banco recusou o cadastro coletivo. Nenhuma conta foi confirmada; verifique conflitos de usuário ou unidade.",409); }
+    await audit(env,user,"BULK_PROVISION_LEGACY_OPERATORS","users",null,null,{created:created.length,alreadyPresent:alreadyPresent.length,source:"legacy_unit_operators"});
+    return success({success:true,created:created.length,alreadyPresent:alreadyPresent.length,message:created.length + " conta(s) Operador Master criada(s); " + alreadyPresent.length + " já existia(m). Todas as novas contas exigirão troca de senha no primeiro acesso."});
+  }
   if (method === "provisionUser") {
     if (user.role !== "super_admin" && user.role !== "admin") return fail("Somente administradores podem cadastrar usuários.",403);
     const d = args[0] || {};
