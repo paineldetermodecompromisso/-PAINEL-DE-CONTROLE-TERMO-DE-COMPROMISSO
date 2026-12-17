@@ -113,11 +113,6 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .quota-token-box h3{font-size:12px;color:#164875;margin:0 0 7px}
 .quota-token-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .quota-token-row input{flex:1;min-width:220px;height:39px;border:1px solid #cbd5e1;border-radius:8px;padding:0 11px;font:12px Inter,sans-serif}
-.quota-dbs{border:1px solid #e4eaf2;border-radius:10px;overflow:hidden;margin-top:12px}
-.quota-db-row{display:grid;grid-template-columns:minmax(160px,1.3fr) repeat(3,minmax(100px,1fr));gap:8px;padding:10px 12px;border-bottom:1px solid #e8edf4;font-size:10px;align-items:center}
-.quota-db-row:last-child{border-bottom:0}
-.quota-db-row.head{background:#f5f8fc;color:#475467;font-weight:800;text-transform:uppercase;font-size:9px}
-.quota-db-row strong{color:#164875;overflow-wrap:anywhere}
 .quota-period-caption{font-size:10px;color:#667085;line-height:1.5}
 .modal-card.wide-modal{width:min(900px,96vw);max-height:90vh;overflow:auto;text-align:left}
 .wide-modal h2{text-align:left;margin-bottom:8px}
@@ -131,7 +126,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .preview-examples th{background:#f5f8fc;color:#475467;position:sticky;top:0}
 .preview-warning{background:#fff7e6;color:#8a4b08;border:1px solid #f7d59a;border-radius:9px;padding:10px;font-size:11px;line-height:1.5;margin-top:12px}
 .modal-overlay#excelPreviewOverlay{z-index:22000}
-@media(max-width:850px){.quota-grid{grid-template-columns:1fr}.quota-breakdown{grid-template-columns:1fr}.preview-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.quota-db-row{grid-template-columns:1fr 1fr}}
+@media(max-width:850px){.quota-grid{grid-template-columns:1fr}.quota-breakdown{grid-template-columns:1fr}.preview-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>window.APP_CONFIG={front:"admin"};</script>
@@ -254,7 +249,6 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
           <button type="button" class="quota-tab" data-quota-period="previous">CICLO ANTERIOR</button>
           <button type="button" class="quota-tab" data-quota-period="sevenDays">7 DIAS</button>
           <button type="button" class="quota-tab" data-quota-period="thirtyDays">30 DIAS</button>
-          <button type="button" class="quota-tab" data-quota-period="other">OUTROS</button>
         </div>
         <div id="quotaPeriodDescription" class="quota-period-caption"></div>
         <div id="quotaMainMetrics" class="quota-grid">
@@ -263,7 +257,6 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
           <div class="quota-metric"><h3>Armazenamento</h3><div class="quota-value" id="quotaStorageValue">—</div><div class="quota-sub" id="quotaStorageSub"></div><div class="quota-track"><div id="quotaStorageBar" class="quota-fill"></div></div></div>
         </div>
         <div class="quota-breakdown" id="quotaBreakdown"></div>
-        <div id="quotaOtherDatabases" style="display:none"></div>
         <div class="quota-note" id="quotaResetNote"></div>
         <div id="quotaExtraSection" style="margin-top:18px">
           <div class="tool-heading" style="margin:18px 0 10px"><h2 style="font-size:14px">COTAS DO KV E WORKERS</h2><span class="tool-tag">USO DA CONTA</span></div>
@@ -648,27 +641,6 @@ function setQuotaMetric(valueId,subId,barId,value,limit,unitLabel){
   bar.classList.toggle("warning",percent>=70&&percent<90);
   bar.classList.toggle("danger",percent>=90);
 }
-function renderQuotaDatabases(data){
-  const box=el("quotaOtherDatabases");box.innerHTML="";
-  const others=(data.databases||[]).filter(db=>db.name!=="painel-termo-compromisso");
-  if(!others.length){
-    box.textContent="Nenhum outro banco D1 apresentou uso no período consultado.";
-    box.className="quota-note";return;
-  }
-  box.className="quota-dbs";
-  const header=document.createElement("div");header.className="quota-db-row head";
-  ["OUTRO BANCO","LEITURAS (30D)","GRAVAÇÕES (30D)","ARMAZENAMENTO"].forEach(text=>{
-    const cell=document.createElement("span");cell.textContent=text;header.appendChild(cell);
-  });
-  box.appendChild(header);
-  others.forEach(db=>{
-    const row=document.createElement("div");row.className="quota-db-row";
-    [db.name,quotaFormatNumber(db.thirtyRowsRead),quotaFormatNumber(db.thirtyRowsWritten),quotaFormatBytes(db.storageBytes)].forEach((value,index)=>{
-      const cell=document.createElement(index===0?"strong":"span");cell.textContent=value;row.appendChild(cell);
-    });
-    box.appendChild(row);
-  });
-}
 function renderQuotaAdditional(data){
   const kv=data.kv||{},workers=data.workers||{},limits=data.limits||{};
   const isRange=quotaActivePeriod==="sevenDays"||quotaActivePeriod==="thirtyDays";
@@ -723,12 +695,8 @@ function renderQuotaPeriod(){
   const data=quotaAnalyticsData,limits=data.limits||{},storage=data.storage&&data.storage.bytes?data.storage.bytes:0;
   el("quotaCycleCaption").textContent="Monitoramento do Cloudflare D1 · atualização sob demanda";
   el("quotaResetNote").textContent="Ciclo diário: "+data.cycle.startLocal+" até "+data.cycle.nextResetLocal+". O consumo é acumulado por banco D1 e compartilhado entre os usuários.";
-  if(quotaActivePeriod==="other"){
-    el("quotaMainMetrics").style.display="none";el("quotaBreakdown").style.display="none";el("quotaOtherDatabases").style.display="block";el("quotaExtraSection").style.display="none";
-    renderQuotaDatabases(data);el("quotaPeriodDescription").textContent="Outros bancos D1 identificados na conta Cloudflare (janela de 30 dias).";return;
-  }
   el("quotaExtraSection").style.display="block";
-  el("quotaMainMetrics").style.display="grid";el("quotaBreakdown").style.display="grid";el("quotaOtherDatabases").style.display="none";
+  el("quotaMainMetrics").style.display="grid";el("quotaBreakdown").style.display="grid";
   const period=data[quotaActivePeriod]||data.current;
   let readValue=period.rowsRead||0,writeValue=period.rowsWritten||0,readSub="",writeSub="",description="";
   if(quotaActivePeriod==="current"){
