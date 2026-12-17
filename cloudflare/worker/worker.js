@@ -1386,7 +1386,8 @@ export default {
         const user=await getSession(request,env);
         if(!user) return json({success:false,error:"Sessão expirada. Faça login novamente."},401);
         return await handleChat(request,env,user,url);
-      }\n      if (url.pathname.startsWith("/api/compat/") && request.method === "POST") {
+      }
+      if (url.pathname.startsWith("/api/compat/") && request.method === "POST") {
         const method=url.pathname.slice("/api/compat/".length);
         const body=await readJson(request);
         if (method === "validarLogin") {
