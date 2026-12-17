@@ -245,7 +245,7 @@
         button.textContent = "ACESSAR PAINEL";
         if (result && result.success && window.APP_CHAT_ADMIN_ONLY && (!result.user || result.user.role !== "super_admin")) {
           google.script.run.logoutSession();
-          setError("Acesso exclusivo ao superadministrador.");
+          document.getElementById("adminAuthPassword").value = "";
         } else if (result && result.success) {
           persistRememberedUser();
           persistRememberedPassword();
