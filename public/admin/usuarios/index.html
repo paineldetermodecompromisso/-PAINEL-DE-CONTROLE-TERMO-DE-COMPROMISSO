@@ -692,7 +692,7 @@ function renderQuotaAdditional(data){
     metrics.forEach(([,valueId,subId,barId])=>{el(valueId).textContent="—";el(subId).textContent="Métrica indisponível.";el(barId).style.width="0";});
   }
   if(kv.available){
-    const storageValue=isRange?Number(kvPeriod.storagePeak&&kvPeriod.storagePeak.bytes||0):Number(kv.storageBytes||0);
+    const storageValue=isRange?Number(kvPeriod.storagePeak&&kvPeriod.storagePeak.bytes||0):Number(quotaActivePeriod==="previous"?kv.storagePreviousBytes||0:kv.storageBytes||0);
     const storageLimit=Number(kvLimits.storageBytes||1073741824),storagePct=storageLimit>0?storageValue/storageLimit*100:0;
     el("quotaKvStorageValue").textContent=quotaFormatBytes(storageValue);
     el("quotaKvStorageSub").textContent=quotaFormatBytes(storageValue)+" de "+quotaFormatBytes(storageLimit)+" ("+storagePct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%)"+(isRange?" · pico diário": " · posição mais recente"+(kv.storageDate?" em "+kv.storageDate:""));
