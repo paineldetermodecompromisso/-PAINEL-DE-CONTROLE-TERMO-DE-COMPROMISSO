@@ -195,7 +195,7 @@
       // O modal fica oculto durante a checagem: só aparece se não houver sessão válida.
       google.script.run
         .withSuccessHandler(result => {
-          if (result && result.success && result.user && ["super_admin", "admin", "director", "supervisor", "sme", "cme"].includes(result.user.role)) {
+          if (result && result.success && result.user && (window.APP_CHAT_ADMIN_ONLY ? result.user.role === "super_admin" : ["super_admin", "admin", "director", "supervisor", "sme", "cme"].includes(result.user.role))) {
             authenticated(result.user);
           } else {
             showOverlay();
