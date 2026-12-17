@@ -586,7 +586,7 @@
       </div>
       <div class="search-section-header">
         <label>🔍 Buscar por Matrícula ou Nome:</label>
-        <input type="text" id="campoBusca" class="search-input-header" placeholder="Digite a matrícula ou nome do interno..." onkeyup="aplicarTodosFiltros()">
+        <input type="text" id="campoBusca" name="filtroRegistroTermos" class="search-input-header" placeholder="Digite a matrícula ou nome do interno..." value="" autocomplete="off" autocapitalize="off" spellcheck="false" onkeyup="aplicarTodosFiltros()">
         <button class="btn-search-header btn-limpar-header" onclick="limparBusca()">🗑 Limpar</button>
         <button class="btn-search-header btn-atualizar-header" onclick="atualizarDashboard()">🔄 Atualizar</button>
         <button class="btn-search-header btn-demonstrativo-header" onclick="gerarDemonstrativo()">📄 Gerar Demonstrativo</button>
@@ -845,7 +845,17 @@
     let timeoutHoverCalendario = null;
     let timeoutListarTodos = null;
 
+    function limparBuscaInicialRegistroTermos() {
+      const campo = document.getElementById('campoBusca');
+      if (campo) {
+        campo.value = '';
+        campo.defaultValue = '';
+      }
+    }
+    window.addEventListener('pageshow', limparBuscaInicialRegistroTermos);
+
     document.addEventListener('DOMContentLoaded', function() {
+      limparBuscaInicialRegistroTermos();
       const iniciarPainel = function() {
         carregarDados();
         iniciarTimerAtualizacao();
