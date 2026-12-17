@@ -449,7 +449,8 @@ async function prepareLegacyExcelSync(env,user,payload) {
       term_type:row.tipoTermo || null,monitored_type:row.tipoMonitorado || null,
       transfer_history:row.historicoTransferencia || null,office_issued:row.oficioEmitido || null,
       archive_bucket:row.archiveBucket,archived_for_unit:row.archiveBucket === "CONCLUIDOS" ? 1 : 0,
-      legacy_source_sheet:row.sourceSheet,legacy_source_row:row.sourceRow,legacy_source_key:sourceKey,
+      legacy_source_sheet:row.sourceSheet,legacy_source_row:row.sourceRow,
+      legacy_source_key:current && current.legacy_source_key ? current.legacy_source_key : sourceKey,
       legacy_values_json:JSON.stringify(row.legacyValues),legacy_status_locked:1
     };
     if (!current) {
