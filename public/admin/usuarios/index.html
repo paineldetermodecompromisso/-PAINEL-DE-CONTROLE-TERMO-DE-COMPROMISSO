@@ -398,6 +398,360 @@ function renderUsers(users){
     tr.append(who,role,unit,status,actions);body.appendChild(tr);
   });
 }
+
+let pendingExcelPayload=null;
+let quotaAnalyticsData=null;
+let quotaActivePeriod="current";
+
+function setToolFeedback(id,message,type){
+  const node=el(id);
+  node.textContent=message||"";
+  node.className="tool-feedback"+(message?" show "+(type||"info"):"");
+}
+function normalizeExcelLabel(value){
+  return String(value==null?"":value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\s+/g," ").trim();
+}
+function safeExcelCell(value){
+  if(value===null||value===undefined||value==="")return "";
+  if(value instanceof Date&&!Number.isNaN(value.getTime()))return value.toISOString();
+  if(typeof value==="number"&&!Number.isFinite(value))return "";
+  return value;
+}
+function excelDateToISO(value,formatted){
+  const candidates=[formatted,value];
+  for(const candidate of candidates){
+    if(candidate===null||candidate===undefined||candidate==="")continue;
+    if(candidate instanceof Date&&!Number.isNaN(candidate.getTime())){
+      return candidate.getFullYear()+"-"+String(candidate.getMonth()+1).padStart(2,"0")+"-"+String(candidate.getDate()).padStart(2,"0");
+    }
+    if(typeof candidate==="number"&&Number.isFinite(candidate)){
+      try{
+        const parts=XLSX.SSF.parse_date_code(candidate);
+        if(parts&&parts.y&&parts.m&&parts.d)return String(parts.y).padStart(4,"0")+"-"+String(parts.m).padStart(2,"0")+"-"+String(parts.d).padStart(2,"0");
+      }catch(error){}
+    }
+    const text=String(candidate).trim();
+    let match=text.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/);
+    if(match)return match[3]+"-"+match[2].padStart(2,"0")+"-"+match[1].padStart(2,"0");
+    match=text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if(match)return match[1]+"-"+match[2]+"-"+match[3];
+  }
+  return "";
+}
+function excelTimeToText(value,formatted){
+  const candidate=(formatted!==undefined&&formatted!==null&&formatted!=="")?formatted:value;
+  if(candidate===null||candidate===undefined||candidate==="")return "";
+  if(typeof candidate==="number"&&Number.isFinite(candidate)){
+    const fraction=((candidate%1)+1)%1;
+    const minutes=Math.round(fraction*1440)%1440;
+    return String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");
+  }
+  const text=String(candidate).trim();
+  let match=text.match(/(?:^| )(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+  if(match){
+    let hour=Number(match[1]);
+    if(match[3]){if(match[3].toUpperCase()==="PM"&&hour<12)hour+=12;if(match[3].toUpperCase()==="AM"&&hour===12)hour=0;}
+    return String(hour).padStart(2,"0")+":"+match[2];
+  }
+  return text;
+}
+function getExcelCellDisplay(sheet,rowIndex,colIndex,raw){
+  const address=XLSX.utils.encode_cell({r:rowIndex,c:colIndex});
+  const cell=sheet[address];
+  if(cell&&cell.w!==undefined&&cell.w!==null&&cell.w!=="")return cell.w;
+  return raw;
+}
+function parseLegacySheet(workbook,actualName,sourceSheet){
+  const sheet=workbook.Sheets[actualName];
+  const matrix=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:"",blankrows:true});
+  if(!matrix||matrix.length<6)throw new Error("A aba "+actualName+" não tem cabeçalho na linha 5 e dados a partir da linha 6.");
+  const header=matrix[4]||[];
+  if(header.length<16)throw new Error("A aba "+actualName+" precisa ter 16 colunas (A até P).");
+  const result=[];
+  for(let index=5;index<matrix.length;index++){
+    const rawRow=matrix[index]||[];
+    const hasContent=rawRow.some(value=>value!==null&&value!==undefined&&String(value).trim()!=="");
+    if(!hasContent)continue;
+    const value=column=>{
+      const raw=rawRow[column]===undefined?"":rawRow[column];
+      return getExcelCellDisplay(sheet,index,column,raw);
+    };
+    const legacyValues=Array.from({length:16},(_,column)=>safeExcelCell(rawRow[column]));
+    const matricula=value(0);
+    const nome=value(1);
+    const situacao=value(2);
+    const dataInicial=excelDateToISO(rawRow[3],value(3));
+    const local=value(8);
+    if(!String(matricula||"").trim()||!String(nome||"").trim()||!dataInicial||!String(local||"").trim()){
+      throw new Error("Dados essenciais ausentes na linha "+(index+1)+" da aba "+sourceSheet+". Nenhum registro foi alterado.");
+    }
+    result.push({
+      sourceSheet:sourceSheet,sourceRow:index+1,
+      matricula:String(matricula).trim(),nome:String(nome).trim(),situacao:String(situacao||"").trim(),
+      dataInicial:dataInicial,horaInicial:excelTimeToText(rawRow[4],value(4)),
+      dataFinal:excelDateToISO(rawRow[5],value(5)),status:String(value(6)||"").trim(),
+      finalizado:String(value(7)||"PENDENTE").trim().toUpperCase(),local:String(local).trim(),
+      servidor:String(value(9)||"").trim(),observacoes:String(value(10)||""),
+      dataPrimeiroTermo:sourceSheet==="GERAL"?excelDateToISO(rawRow[11],value(11)):"",
+      tipoTermo:String(value(12)||"").trim(),tipoMonitorado:String(value(13)||"").trim(),
+      historicoTransferencia:String(value(14)||""),oficioEmitido:String(value(15)||""),legacyValues:legacyValues
+    });
+  }
+  return result;
+}
+async function buildExcelPayload(file){
+  if(!window.XLSX)throw new Error("O leitor Excel não carregou. Atualize a página e tente novamente.");
+  if(!file||!(/\.xlsx?$/i.test(file.name)))throw new Error("Selecione um arquivo .xlsx ou .xls.");
+  if(file.size>6*1024*1024)throw new Error("O arquivo ultrapassa o limite de 6 MB.");
+  const bytes=await file.arrayBuffer();
+  const workbook=XLSX.read(bytes,{type:"array",cellDates:false,cellNF:true});
+  const names=workbook.SheetNames||[];
+  const generalName=names.find(name=>normalizeExcelLabel(name)==="GERAL");
+  const completedName=names.find(name=>normalizeExcelLabel(name)==="CONCLUIDOS");
+  if(!generalName||!completedName)throw new Error("O Excel precisa conter as abas GERAL e CONCLUIDOS.");
+  const general=parseLegacySheet(workbook,generalName,"GERAL");
+  const completed=parseLegacySheet(workbook,completedName,"CONCLUIDOS");
+  const records=general.concat(completed);
+  if(!general.length||!completed.length)throw new Error("As duas abas precisam conter registros para comparação.");
+  const payload={version:2,sourceFileName:file.name,records:records};
+  const jsonSize=new TextEncoder().encode(JSON.stringify(payload)).length;
+  if(jsonSize>4*1024*1024)throw new Error("O conteúdo convertido ultrapassa o limite seguro de envio (4 MB). Exporte as abas sem imagens ou objetos incorporados e tente novamente.");
+  return payload;
+}
+function showExcelPreview(result){
+  const stats=[
+    ["NOVOS",result.novos||0],["ATUALIZADOS",result.atualizados||0],
+    ["MOVIMENTADOS",result.movidos||0],["SEM ALTERAÇÃO",result.inalterados||0],
+    ["CONFLITOS",result.conflitos||0],["FORA DO ARQUIVO",result.foraDoArquivo||0],
+    ["LINHAS GERAL",result.geral||0],["LINHAS CONCLUÍDOS",result.concluidos||0]
+  ];
+  el("excelPreviewStats").innerHTML="";
+  stats.forEach(item=>{
+    const box=document.createElement("div");box.className="preview-stat";
+    const value=document.createElement("strong");value.textContent=Number(item[1]).toLocaleString("pt-BR");
+    const label=document.createElement("span");label.textContent=item[0];
+    box.append(value,label);el("excelPreviewStats").appendChild(box);
+  });
+  el("excelPreviewDescription").textContent="Arquivo: "+(result.sourceFileName||"planilha Excel")+". A comparação terminou sem gravar alterações. Confira o resumo antes de aplicar.";
+  const warning=el("excelPreviewWarning");
+  if((result.conflitos||0)>0||(result.foraDoArquivo||0)>0){
+    warning.style.display="block";
+    warning.textContent=(result.conflitos||0)+" registro(s) em conflito serão preservados sem sobrescrita. "+(result.foraDoArquivo||0)+" registro(s) antigos não aparecem nesta exportação e também serão mantidos no sistema.";
+  }else warning.style.display="none";
+  const table=document.createElement("table");
+  const head=document.createElement("thead");
+  head.innerHTML="<tr><th>AÇÃO</th><th>MATRÍCULA</th><th>NOME</th><th>UNIDADE</th><th>ABA</th></tr>";
+  table.appendChild(head);
+  const body=document.createElement("tbody");
+  (result.exemplos||[]).forEach(item=>{
+    const row=document.createElement("tr");
+    [item.acao,item.matricula,item.nome,item.unidade,item.aba].forEach(value=>{
+      const cell=document.createElement("td");cell.textContent=String(value||"");row.appendChild(cell);
+    });
+    body.appendChild(row);
+  });
+  if(!body.children.length){
+    const row=document.createElement("tr"),cell=document.createElement("td");
+    cell.colSpan=5;cell.textContent="Nenhuma diferença encontrada.";
+    row.appendChild(cell);body.appendChild(row);
+  }
+  table.appendChild(body);
+  el("excelPreviewExamples").innerHTML="";el("excelPreviewExamples").appendChild(table);
+  const changes=Number(result.novos||0)+Number(result.atualizados||0)+Number(result.movidos||0)+Number(result.reamostrados||0);
+  el("applyExcelUpdate").disabled=changes===0;
+  setToolFeedback("excelApplyFeedback","","info");
+  el("excelPreviewOverlay").style.display="flex";
+}
+function closeExcelPreview(){el("excelPreviewOverlay").style.display="none";}
+function analyzeSelectedExcel(){
+  const file=el("excelWorkbookFile").files&&el("excelWorkbookFile").files[0];
+  if(!file){setToolFeedback("excelUploadFeedback","Selecione primeiro um arquivo Excel.","error");return;}
+  const button=el("analyzeExcelButton");
+  button.disabled=true;button.textContent="ANALISANDO...";
+  setToolFeedback("excelUploadFeedback","Lendo as duas abas e preparando a comparação...","info");
+  buildExcelPayload(file).then(payload=>{
+    pendingExcelPayload=payload;
+    setToolFeedback("excelUploadFeedback","Arquivo lido. Comparando com os registros atuais do site...","info");
+    google.script.run
+      .withSuccessHandler(result=>{
+        button.disabled=false;button.textContent="COMPARAR PLANILHA";
+        if(result&&result.success){
+          showExcelPreview({...result,sourceFileName:payload.sourceFileName});
+          setToolFeedback("excelUploadFeedback","Comparação concluída. Nenhuma alteração foi gravada ainda.","success");
+        }else{
+          pendingExcelPayload=null;
+          setToolFeedback("excelUploadFeedback",(result&&result.error)||"Não foi possível comparar o arquivo.","error");
+        }
+      })
+      .withFailureHandler(error=>{
+        button.disabled=false;button.textContent="COMPARAR PLANILHA";
+        pendingExcelPayload=null;
+        setToolFeedback("excelUploadFeedback",(error&&error.message)||"Falha ao comunicar com o servidor.","error");
+      })
+      .analyzeLegacyExcelUpdate(payload);
+  }).catch(error=>{
+    button.disabled=false;button.textContent="COMPARAR PLANILHA";
+    setToolFeedback("excelUploadFeedback",error&&error.message?error.message:"Não foi possível ler o Excel.","error");
+  });
+}
+function applySelectedExcel(){
+  if(!pendingExcelPayload)return;
+  const button=el("applyExcelUpdate");
+  button.disabled=true;button.textContent="ATUALIZANDO...";
+  setToolFeedback("excelApplyFeedback","Gravando somente as diferenças identificadas...","info");
+  google.script.run
+    .withSuccessHandler(result=>{
+      button.disabled=false;button.textContent="APLICAR ATUALIZAÇÃO";
+      if(result&&result.success){
+        setToolFeedback("excelApplyFeedback",result.message||"Atualização concluída.","success");
+        setToolFeedback("excelUploadFeedback",result.message||"Atualização concluída.","success");
+        el("excelFileName").textContent="Atualização finalizada: "+pendingExcelPayload.sourceFileName;
+        pendingExcelPayload=null;el("excelWorkbookFile").value="";el("analyzeExcelButton").disabled=true;button.disabled=true;
+      }else{
+        setToolFeedback("excelApplyFeedback",(result&&result.error)||"A atualização não foi concluída.","error");
+        button.disabled=false;
+      }
+    })
+    .withFailureHandler(error=>{
+      button.disabled=false;button.textContent="APLICAR ATUALIZAÇÃO";
+      setToolFeedback("excelApplyFeedback",(error&&error.message)||"Falha de comunicação. Verifique o estado da base antes de repetir.","error");
+    })
+    .applyLegacyExcelUpdate(pendingExcelPayload);
+}
+function quotaFormatNumber(value){return Number(value||0).toLocaleString("pt-BR");}
+function quotaFormatBytes(value){
+  const bytes=Number(value||0);
+  if(bytes<=0)return "Indisponível";
+  if(bytes>=1024*1024*1024)return (bytes/(1024*1024*1024)).toLocaleString("pt-BR",{maximumFractionDigits:2})+" GB";
+  return (bytes/(1024*1024)).toLocaleString("pt-BR",{maximumFractionDigits:1})+" MB";
+}
+function setQuotaMetric(valueId,subId,barId,value,limit,unitLabel){
+  const amount=Number(value||0),maximum=Number(limit||0);
+  el(valueId).textContent=quotaFormatNumber(amount);
+  const percent=maximum>0?amount/maximum*100:0;
+  el(subId).textContent=maximum>0?quotaFormatNumber(amount)+" de "+quotaFormatNumber(maximum)+" "+unitLabel+" ("+percent.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%)":"";
+  const bar=el(barId);
+  bar.style.width=Math.min(100,percent)+"%";
+  bar.classList.toggle("warning",percent>=70&&percent<90);
+  bar.classList.toggle("danger",percent>=90);
+}
+function renderQuotaDatabases(data){
+  const box=el("quotaOtherDatabases");box.innerHTML="";
+  const others=(data.databases||[]).filter(db=>db.name!=="painel-termo-compromisso");
+  if(!others.length){
+    box.textContent="Nenhum outro banco D1 apresentou uso no período consultado.";
+    box.className="quota-note";return;
+  }
+  box.className="quota-dbs";
+  const header=document.createElement("div");header.className="quota-db-row head";
+  ["OUTRO BANCO","LEITURAS (30D)","GRAVAÇÕES (30D)","ARMAZENAMENTO"].forEach(text=>{
+    const cell=document.createElement("span");cell.textContent=text;header.appendChild(cell);
+  });
+  box.appendChild(header);
+  others.forEach(db=>{
+    const row=document.createElement("div");row.className="quota-db-row";
+    [db.name,quotaFormatNumber(db.thirtyRowsRead),quotaFormatNumber(db.thirtyRowsWritten),quotaFormatBytes(db.storageBytes)].forEach((value,index)=>{
+      const cell=document.createElement(index===0?"strong":"span");cell.textContent=value;row.appendChild(cell);
+    });
+    box.appendChild(row);
+  });
+}
+function renderQuotaPeriod(){
+  if(!quotaAnalyticsData)return;
+  document.querySelectorAll("[data-quota-period]").forEach(button=>button.classList.toggle("active",button.dataset.quotaPeriod===quotaActivePeriod));
+  const data=quotaAnalyticsData,limits=data.limits||{},storage=data.storage&&data.storage.bytes?data.storage.bytes:0;
+  el("quotaCycleCaption").textContent="Monitoramento do Cloudflare D1 · atualização sob demanda";
+  el("quotaResetNote").textContent="Ciclo diário: "+data.cycle.startLocal+" até "+data.cycle.nextResetLocal+". O consumo é acumulado por banco D1 e compartilhado entre os usuários.";
+  if(quotaActivePeriod==="other"){
+    el("quotaMainMetrics").style.display="none";el("quotaBreakdown").style.display="none";el("quotaOtherDatabases").style.display="block";
+    renderQuotaDatabases(data);el("quotaPeriodDescription").textContent="Outros bancos D1 identificados na conta Cloudflare (janela de 30 dias).";return;
+  }
+  el("quotaMainMetrics").style.display="grid";el("quotaBreakdown").style.display="grid";el("quotaOtherDatabases").style.display="none";
+  const period=data[quotaActivePeriod]||data.current;
+  let readValue=period.rowsRead||0,writeValue=period.rowsWritten||0,readSub="",writeSub="",description="";
+  if(quotaActivePeriod==="current"){
+    description="Ciclo atual · desde "+data.cycle.startLocal+" · reinício "+data.cycle.nextResetLocal;
+    readSub="limite diário: "+quotaFormatNumber(limits.rowsRead)+" linhas";
+    writeSub="limite diário: "+quotaFormatNumber(limits.rowsWritten)+" linhas";
+  }else if(quotaActivePeriod==="previous"){
+    description="Ciclo anterior · período diário encerrado às 21h de ontem.";
+    readSub="comparado ao limite diário de "+quotaFormatNumber(limits.rowsRead);
+    writeSub="comparado ao limite diário de "+quotaFormatNumber(limits.rowsWritten);
+  }else{
+    const days=quotaActivePeriod==="sevenDays"?7:30;
+    const peakRead=period.peakRead||{rowsRead:0,date:""},peakWrite=period.peakWrite||{rowsWritten:0,date:""};
+    readValue=peakRead.rowsRead;writeValue=peakWrite.rowsWritten;
+    readSub="média/dia: "+quotaFormatNumber(period.averageReadPerDay)+" · pico: "+quotaFormatNumber(peakRead.rowsRead)+" ("+peakRead.date+")";
+    writeSub="média/dia: "+quotaFormatNumber(period.averageWritePerDay)+" · pico: "+quotaFormatNumber(peakWrite.rowsWritten)+" ("+peakWrite.date+")";
+    description="Janela de "+days+" dias · total lido: "+quotaFormatNumber(period.rowsRead)+" · total gravado: "+quotaFormatNumber(period.rowsWritten)+". Barras mostram o pico diário comparado ao limite.";
+  }
+  el("quotaPeriodDescription").textContent=description;
+  setQuotaMetric("quotaReadValue","quotaReadSub","quotaReadBar",readValue,limits.rowsRead,"linhas/dia");
+  setQuotaMetric("quotaWriteValue","quotaWriteSub","quotaWriteBar",writeValue,limits.rowsWritten,"linhas/dia");
+  if(quotaActivePeriod==="sevenDays"||quotaActivePeriod==="thirtyDays"){
+    el("quotaReadSub").textContent=readSub;el("quotaWriteSub").textContent=writeSub;
+  }
+  if(storage>0){
+    el("quotaStorageValue").textContent=quotaFormatBytes(storage);
+    const limit=Number(limits.storageBytes||0),pct=limit>0?storage/limit*100:0;
+    el("quotaStorageSub").textContent=quotaFormatBytes(storage)+" de "+quotaFormatBytes(limit)+" ("+pct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%)";
+    el("quotaStorageBar").style.width=Math.min(100,pct)+"%";
+    el("quotaStorageBar").classList.toggle("warning",pct>=70&&pct<90);
+    el("quotaStorageBar").classList.toggle("danger",pct>=90);
+  }else{
+    el("quotaStorageValue").textContent="—";
+    el("quotaStorageSub").textContent="Métrica de armazenamento ainda não retornada pelo Cloudflare.";
+    el("quotaStorageBar").style.width="0";
+  }
+  const mainDb=(data.databases||[]).find(db=>db.name==="painel-termo-compromisso");
+  const breakdown=el("quotaBreakdown");breakdown.innerHTML="";
+  const queryCard=document.createElement("div");queryCard.className="quota-note";
+  queryCard.textContent="Leituras e gravações contam linhas processadas pelo D1; uma consulta pode contabilizar várias linhas.";
+  const databaseCard=document.createElement("div");databaseCard.className="quota-note";
+  databaseCard.textContent=mainDb?"Banco principal: "+mainDb.name+" · "+quotaFormatNumber(mainDb.currentRowsRead)+" leituras e "+quotaFormatNumber(mainDb.currentRowsWritten)+" gravações no ciclo atual.":"Banco principal: sem uso retornado na janela.";
+  breakdown.append(queryCard,databaseCard);
+}
+function loadQuotaAnalytics(){
+  if(!currentAdmin||currentAdmin.role!=="super_admin")return;
+  const button=el("refreshQuotaButton");button.disabled=true;button.textContent="CONSULTANDO...";
+  google.script.run
+    .withSuccessHandler(result=>{
+      button.disabled=false;button.textContent="ATUALIZAR COTAS";
+      if(!result||!result.success){setToolFeedback("quotaFeedback",(result&&result.error)||"Não foi possível consultar as cotas.","error");return;}
+      if(!result.configured){
+        el("quotaTokenBox").style.display="block";el("quotaDashboard").style.display="none";
+        setToolFeedback("quotaFeedback","Configure o token de leitura uma única vez para ativar o monitoramento.","info");return;
+      }
+      quotaAnalyticsData=result;el("quotaTokenBox").style.display="none";el("quotaDashboard").style.display="block";
+      setToolFeedback("quotaFeedback","Métricas atualizadas em "+new Date(result.generatedAt).toLocaleString("pt-BR")+".","success");
+      renderQuotaPeriod();
+    })
+    .withFailureHandler(error=>{
+      button.disabled=false;button.textContent="ATUALIZAR COTAS";
+      setToolFeedback("quotaFeedback",(error&&error.message)||"Falha ao consultar métricas do Cloudflare.","error");
+    })
+    .getD1QuotaAnalytics();
+}
+function saveQuotaAnalyticsToken(){
+  const token=el("quotaAnalyticsToken").value.trim();
+  if(!token){setToolFeedback("quotaTokenFeedback","Cole o token antes de salvar.","error");return;}
+  const button=el("saveQuotaTokenButton");button.disabled=true;button.textContent="VALIDANDO...";
+  google.script.run
+    .withSuccessHandler(result=>{
+      button.disabled=false;button.textContent="VALIDAR E SALVAR";
+      if(result&&result.success){
+        el("quotaAnalyticsToken").value="";
+        setToolFeedback("quotaTokenFeedback",result.message||"Token validado e salvo.","success");
+        loadQuotaAnalytics();
+      }else setToolFeedback("quotaTokenFeedback",(result&&result.error)||"Não foi possível validar o token.","error");
+    })
+    .withFailureHandler(error=>{
+      button.disabled=false;button.textContent="VALIDAR E SALVAR";
+      setToolFeedback("quotaTokenFeedback",(error&&error.message)||"Falha ao validar o token.","error");
+    })
+    .saveD1AnalyticsToken(token);
+}
+
 function loadUsers(){
   el("usersBody").innerHTML='<tr><td colspan="5" class="empty">Carregando...</td></tr>';
   google.script.run.withSuccessHandler(r=>{
@@ -413,6 +767,11 @@ function startPage(user){
   }
   currentAdmin=user;
   el("userPage").style.display="block";
+  if(user.role==="super_admin"){
+    el("excelSyncCard").style.display="block";
+    el("quotaCard").style.display="block";
+    loadQuotaAnalytics();
+  }
   google.script.run.withSuccessHandler(r=>{
     if(!r||!r.success){feedback("formFeedback",(r&&r.error)||"Falha ao carregar unidades.","error");return;}
     units=r.data||[];renderUnitOptions();roleChanged();
@@ -504,6 +863,23 @@ function toggleActive(user){
 
 el("role").addEventListener("change",roleChanged);
 el("refreshUsers").addEventListener("click",loadUsers);
+el("chooseExcelFile").addEventListener("click",()=>el("excelWorkbookFile").click());
+el("excelWorkbookFile").addEventListener("change",event=>{
+  const file=event.target.files&&event.target.files[0];
+  pendingExcelPayload=null;el("analyzeExcelButton").disabled=!file;
+  el("excelFileName").textContent=file?file.name:"Selecione o arquivo Excel de exportação";
+  setToolFeedback("excelUploadFeedback",file?"Arquivo selecionado. Clique em COMPARAR PLANILHA para conferir antes de gravar.":"", "info");
+});
+el("analyzeExcelButton").addEventListener("click",analyzeSelectedExcel);
+el("applyExcelUpdate").addEventListener("click",applySelectedExcel);
+el("cancelExcelPreview").addEventListener("click",closeExcelPreview);
+el("excelPreviewOverlay").addEventListener("click",event=>{if(event.target===el("excelPreviewOverlay"))closeExcelPreview();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&el("excelPreviewOverlay").style.display==="flex")closeExcelPreview();});
+el("refreshQuotaButton").addEventListener("click",loadQuotaAnalytics);
+el("saveQuotaTokenButton").addEventListener("click",saveQuotaAnalyticsToken);
+document.querySelectorAll("[data-quota-period]").forEach(button=>button.addEventListener("click",()=>{
+  quotaActivePeriod=button.dataset.quotaPeriod;renderQuotaPeriod();
+}));
 el("statusConfirmCancel").addEventListener("click",closeStatusConfirm);
 el("statusConfirmButton").addEventListener("click",submitStatusConfirm);
 el("accountStatusOverlay").addEventListener("click",event=>{if(event.target===el("accountStatusOverlay"))closeStatusConfirm();});
