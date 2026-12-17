@@ -1259,7 +1259,7 @@ async function chatListMessages(env,conversationId,afterId) {
   return messages;
 }
 async function handleChat(request,env,user,url) {
-  const path=url.pathname;
+  const path=url.pathname.replace(/\/+$/,"")||"/";
   if (!env.CHAT_MEDIA) return json({success:false,error:"Armazenamento de mídia não configurado."},503);
   if (user.must_change_password) return json({success:false,error:"Atualize sua senha para usar o chat."},428);
   if (path==="/api/chat/conversation" && request.method==="GET") {
