@@ -1,54 +1,376 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
 <title>Administração de usuários — Termo de Compromisso</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px;background:linear-gradient(160deg,#d3e4f6,#e9f1fa 50%,#d9e9f7);font-family:Inter,'Segoe UI',sans-serif;color:#1b2f4a}.page{width:min(1100px,100%);margin:0 auto}.header{background:#fff;border-radius:15px;padding:22px 26px;margin-bottom:18px;box-shadow:0 10px 30px rgba(11,58,110,.14);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.header h1{margin:0;font-size:22px;color:#12304f}.header p{margin:5px 0 0;color:#667085;font-size:12px}.btn{border:0;border-radius:9px;padding:11px 16px;font-size:12px;font-weight:800;cursor:pointer}.primary{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white}.secondary{background:#e7eef8;color:#164875}.grid{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(420px,1.1fr);gap:18px}.card{background:#fff;border-radius:15px;padding:22px;box-shadow:0 5px 20px rgba(11,58,110,.1)}h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}.field{margin-bottom:13px}.field label{display:block;font-size:11px;font-weight:800;text-transform:uppercase;color:#475467;margin-bottom:6px}.field input,.field select{width:100%;height:41px;border:1px solid #d0d5dd;border-radius:8px;padding:0 11px;background:#fff;font:14px Inter,sans-serif}.units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:240px;overflow:auto;padding:10px;border:1px solid #e4e7ec;border-radius:9px}.units label{display:flex;gap:7px;font-size:11px;font-weight:600;text-transform:none;margin:0}.units input{width:auto;height:auto}.hint{font-size:10px;color:#667085;margin-top:5px;line-height:1.5}.table-wrap{overflow:auto}.table{width:100%;border-collapse:collapse;font-size:11px}.table th{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white;text-align:left;padding:10px}.table td{padding:9px;border-bottom:1px solid #e4e7ec;vertical-align:top}.status{display:inline-block;border-radius:15px;padding:4px 8px;background:#fff4d6;color:#8b5c00;font-size:10px;font-weight:800}.feedback{display:none;margin:12px 0;padding:10px;border-radius:8px;font-size:12px;line-height:1.5}.feedback.error{display:block;background:#fff0f0;color:#a61b1b}.feedback.success{display:block;background:#e8f5e9;color:#1b6630}.empty{padding:20px;text-align:center;color:#98a2b3;font-size:12px}@media(max-width:800px){body{padding:12px}.grid{grid-template-columns:1fr}.units{grid-template-columns:1fr}.header h1{font-size:18px}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:24px;background:linear-gradient(160deg,#d3e4f6,#e9f1fa 50%,#d9e9f7);font-family:Inter,'Segoe UI',sans-serif;color:#1b2f4a}
+.page{width:min(1200px,100%);margin:0 auto}
+.header{background:#fff;border-radius:15px;padding:18px 22px;margin-bottom:18px;box-shadow:0 10px 30px rgba(11,58,110,.14);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.header h1{margin:0;font-size:22px;color:#12304f}
+.header p{margin:5px 0 0;color:#667085;font-size:12px}
+.header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.btn{border:0;border-radius:9px;padding:10px 14px;font-size:11px;font-weight:800;cursor:pointer;transition:all .18s ease;font-family:inherit;white-space:nowrap}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.primary{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white}
+.primary:hover{filter:brightness(1.08)}
+.secondary{background:#e7eef8;color:#164875}
+.secondary:hover{background:#d7e5f6}
+.danger{background:#fff0f0;color:#b42318;border:1px solid #fecaca}
+.danger:hover{background:#fee2e2}
+.success-btn{background:#e8f5e9;color:#166534;border:1px solid #bbf7d0}
+.grid{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(500px,1.15fr);gap:18px;align-items:start}
+.card{background:#fff;border-radius:15px;padding:22px;box-shadow:0 5px 20px rgba(11,58,110,.1);min-width:0}
+h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
+.field{margin-bottom:13px}
+.field label{display:block;font-size:11px;font-weight:800;text-transform:uppercase;color:#475467;margin-bottom:6px}
+.field input,.field select{width:100%;height:41px;border:1px solid #d0d5dd;border-radius:8px;padding:0 11px;background:#fff;font:13px Inter,sans-serif;color:#1b2f4a}
+.field input:focus,.field select:focus{outline:3px solid rgba(37,99,235,.13);border-color:#4d8be8}
+.hint{font-size:10px;color:#667085;margin-top:5px;line-height:1.5}
+.password-control{display:flex;align-items:stretch;gap:0}
+.password-control input{border-top-right-radius:0;border-bottom-right-radius:0;min-width:0;flex:1}
+.eye-btn{min-width:44px;border:1px solid #d0d5dd;border-left:0;border-radius:0 8px 8px 0;background:#f8fafc;color:#164875;cursor:pointer;font-size:16px}
+.eye-btn:hover{background:#e7eef8}
+.match-message{display:none;margin-top:6px;font-size:11px;font-weight:700;color:#b42318}
+.match-message.ok{color:#15803d}
+.units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:240px;overflow:auto;padding:10px;border:1px solid #e4e7ec;border-radius:9px}
+.units label{display:flex;gap:7px;font-size:11px;font-weight:600;text-transform:none;margin:0}
+.units input{width:auto;height:auto}
+.table-wrap{overflow:auto}
+.table{width:100%;border-collapse:collapse;font-size:11px;min-width:700px}
+.table th{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white;text-align:left;padding:10px}
+.table td{padding:9px;border-bottom:1px solid #e4e7ec;vertical-align:middle}
+.table tr:hover td{background:#f8fbff}
+.status{display:inline-block;border-radius:15px;padding:4px 8px;background:#fff4d6;color:#8b5c00;font-size:9px;font-weight:800;white-space:nowrap}
+.status.active{background:#e8f5e9;color:#166534}
+.status.protected{background:#e7eef8;color:#164875}
+.feedback{display:none;margin:12px 0;padding:10px;border-radius:8px;font-size:12px;line-height:1.5}
+.feedback.error{display:block;background:#fff0f0;color:#a61b1b}
+.feedback.success{display:block;background:#e8f5e9;color:#1b6630}
+.empty{padding:20px;text-align:center;color:#98a2b3;font-size:12px}
+.row-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.btn-xs{padding:6px 8px;font-size:9px;border-radius:7px}
+.account-name{font-weight:800;color:#1b2f4a}
+.account-login{color:#667085;font-size:10px;margin-top:3px}
+.modal-overlay{display:none;position:fixed;inset:0;z-index:21000;align-items:center;justify-content:center;padding:18px;background:rgba(8,32,60,.65);backdrop-filter:blur(4px)}
+.modal-card{width:min(440px,96vw);background:#fff;border-radius:18px;padding:25px;box-shadow:0 25px 60px rgba(0,0,0,.28)}
+.modal-card h2{margin:0 0 8px;color:#12304f;text-align:center}
+.modal-card p{font-size:12px;line-height:1.5;color:#667085;text-align:center;margin:0 0 18px}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.modal-actions .btn{min-width:100px}
+#resetError{display:none;color:#b42318;background:#fff0f0;border-radius:8px;padding:9px;font-size:11px;margin-top:10px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+@media(max-width:800px){body{padding:12px}.grid{grid-template-columns:1fr}.units{grid-template-columns:1fr}.header h1{font-size:18px}.header-actions{margin-left:0}}
 </style>
 <script>window.APP_CONFIG={front:"admin"};</script>
 <script src="/shared/gs-bridge.js"></script>
-
 </head>
 <body>
 <script src="/shared/password-change.js"></script>
+
 <main class="page" id="userPage" style="display:none">
-<header class="header"><div><h1>ADMINISTRAÇÃO DE USUÁRIOS</h1><p>Controle de contas, perfis e escopo de acesso por unidade.</p></div><button class="btn secondary" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button></header>
-<div class="grid">
-<section class="card">
-<h2>CADASTRAR USUÁRIO</h2>
-<form id="createUserForm">
-<div class="field"><label for="displayName">Nome completo</label><input id="displayName" autocomplete="name" required></div>
-<div class="field"><label for="username">Usuário de acesso</label><input id="username" autocomplete="off" required></div>
-<div class="field"><label for="role">Perfil</label><select id="role" required><option value="unit">Conta operacional da unidade</option><option value="operator">Operador Master individual (unidade)</option><option value="sme">Supervisão de Monitoramento (SME)</option><option value="cme">Central de Monitoramento (CME)</option><option value="supervisor">Supervisor</option><option value="director">Diretor / Responsável</option><option value="admin">Administrador</option><option value="super_admin">Superadministrador</option></select></div>
-<div id="singleUnitWrap" class="field"><label for="singleUnit">Unidade vinculada</label><select id="singleUnit"></select></div>
-<div id="multiUnitWrap" class="field" style="display:none"><label>Unidades autorizadas</label><div id="unitList" class="units"><div class="empty">Carregando unidades...</div></div><div class="hint">Usuários de supervisão/direção só visualizarão as unidades marcadas.</div></div>
-<div class="field"><label for="password">Senha inicial</label><input id="password" type="password" minlength="8" autocomplete="new-password" required><div class="hint">Mínimo de 8 caracteres. A troca será obrigatória no primeiro acesso.</div></div>
-<div id="formFeedback" class="feedback" role="status"></div>
-<button class="btn primary" id="createButton" type="submit" style="width:100%">CRIAR CONTA</button>
-</form>
-</section>
-<section class="card">
-<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap"><h2 style="margin:0">CONTAS CADASTRADAS</h2><button class="btn secondary" id="refreshUsers" type="button">ATUALIZAR</button></div>
-<div id="listFeedback" class="feedback" role="status"></div>
-<div class="table-wrap"><table class="table"><thead><tr><th>USUÁRIO</th><th>PERFIL</th><th>UNIDADE</th><th>STATUS</th></tr></thead><tbody id="usersBody"><tr><td colspan="4" class="empty">Carregando usuários...</td></tr></tbody></table></div>
-</section>
-</div>
+  <header class="header">
+    <div>
+      <h1>ADMINISTRAÇÃO DE USUÁRIOS</h1>
+      <p>Controle de contas, perfis, senhas e escopo de acesso por unidade.</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn secondary" type="button" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button>
+      <button class="btn danger" type="button" id="headerLogout">🚪 SAIR</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>CADASTRAR USUÁRIO</h2>
+      <form id="createUserForm" autocomplete="off">
+        <div class="field" id="displayNameWrap">
+          <label for="displayName">Nome completo</label>
+          <input id="displayName" autocomplete="name">
+        </div>
+        <div class="field">
+          <label for="username">Usuário de acesso</label>
+          <input id="username" autocomplete="off" required>
+        </div>
+        <div class="field">
+          <label for="role">Perfil</label>
+          <select id="role" required>
+            <option value="unit">Conta operacional da unidade</option>
+            <option value="operator">Operador Master individual (unidade)</option>
+            <option value="sme">Supervisão de Monitoramento (SME)</option>
+            <option value="cme">Central de Monitoramento (CME)</option>
+            <option value="supervisor">Supervisor</option>
+            <option value="director">Diretor / Responsável</option>
+            <option value="admin">Administrador</option>
+            <option value="super_admin">Superadministrador</option>
+          </select>
+        </div>
+        <div id="singleUnitWrap" class="field">
+          <label for="singleUnit">Unidade vinculada</label>
+          <select id="singleUnit" required></select>
+        </div>
+        <div id="multiUnitWrap" class="field" style="display:none">
+          <label>Unidades autorizadas</label>
+          <div id="unitList" class="units"><div class="empty">Carregando unidades...</div></div>
+          <div class="hint">Usuários de supervisão/direção só visualizarão as unidades marcadas.</div>
+        </div>
+
+        <div class="field">
+          <label for="password">Senha inicial</label>
+          <div class="password-control">
+            <input id="password" type="password" minlength="8" autocomplete="new-password" required>
+            <button class="eye-btn" type="button" data-toggle-password="password" aria-label="Mostrar senha">👁</button>
+          </div>
+          <div class="hint">Mínimo de 8 caracteres. A troca será obrigatória no primeiro acesso.</div>
+        </div>
+        <div class="field">
+          <label for="passwordConfirm">Repetir senha</label>
+          <div class="password-control">
+            <input id="passwordConfirm" type="password" minlength="8" autocomplete="new-password" required>
+            <button class="eye-btn" type="button" data-toggle-password="passwordConfirm" aria-label="Mostrar confirmação de senha">👁</button>
+          </div>
+          <div id="createPasswordMatch" class="match-message" aria-live="polite"></div>
+        </div>
+        <div id="formFeedback" class="feedback" role="status"></div>
+        <button class="btn primary" id="createButton" type="submit" style="width:100%">CRIAR CONTA</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+        <h2 style="margin:0">CONTAS CADASTRADAS</h2>
+        <button class="btn secondary" id="refreshUsers" type="button">ATUALIZAR</button>
+      </div>
+      <div id="listFeedback" class="feedback" role="status"></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>USUÁRIO</th><th>PERFIL</th><th>UNIDADE</th><th>STATUS</th><th>AÇÕES</th></tr></thead>
+          <tbody id="usersBody"><tr><td colspan="5" class="empty">Carregando usuários...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="hint" style="margin-top:10px">Contas desativadas perdem o acesso imediatamente, mas seus registros e histórico de auditoria permanecem preservados.</div>
+    </section>
+  </div>
 </main>
+
+<div class="modal-overlay" id="resetOverlay" role="dialog" aria-modal="true" aria-labelledby="resetTitle">
+  <form class="modal-card" id="resetForm" autocomplete="off">
+    <div style="text-align:center;font-size:30px;margin-bottom:8px">🔐</div>
+    <h2 id="resetTitle">REDEFINIR SENHA</h2>
+    <p id="resetDescription">Defina uma nova senha para esta conta. No próximo acesso, o usuário precisará alterá-la.</p>
+    <div class="field">
+      <label for="resetPassword">Nova senha</label>
+      <div class="password-control">
+        <input id="resetPassword" type="password" minlength="8" autocomplete="new-password" required>
+        <button class="eye-btn" type="button" data-toggle-password="resetPassword" aria-label="Mostrar nova senha">👁</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="resetPasswordConfirm">Repetir nova senha</label>
+      <div class="password-control">
+        <input id="resetPasswordConfirm" type="password" minlength="8" autocomplete="new-password" required>
+        <button class="eye-btn" type="button" data-toggle-password="resetPasswordConfirm" aria-label="Mostrar confirmação de senha">👁</button>
+      </div>
+      <div id="resetPasswordMatch" class="match-message" aria-live="polite"></div>
+    </div>
+    <div id="resetError" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" type="button" id="cancelReset">CANCELAR</button>
+      <button class="btn primary" type="submit" id="resetSubmit">SALVAR SENHA</button>
+    </div>
+  </form>
+</div>
+
 <script src="/shared/admin-auth.js"></script>
 <script>
 let units=[];
+let currentAdmin=null;
+let resetTarget=null;
 const el=id=>document.getElementById(id);
-function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+const roleNames={unit:"Conta operacional",operator:"Operador Master individual",sme:"Supervisão SME",cme:"Central CME",supervisor:"Supervisor",director:"Diretor / Responsável",admin:"Administrador",super_admin:"Superadministrador"};
+
+function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","'":"&#39;"}[c]));}
 function feedback(id,message,type){const box=el(id);box.textContent=message;box.className="feedback "+type;}
-function roleChanged(){const role=el("role").value;const unit=["unit","operator"].includes(role);const scoped=["sme","cme","supervisor","director"].includes(role);el("singleUnitWrap").style.display=unit?"block":"none";el("multiUnitWrap").style.display=scoped?"block":"none";}
-function renderUnitOptions(){el("singleUnit").innerHTML='<option value="">Selecione...</option>'+units.map(u=>'<option value="'+esc(u.code)+'">'+esc(u.name)+'</option>').join("");el("unitList").innerHTML=units.map(u=>'<label><input type="checkbox" value="'+esc(u.code)+'"><span>'+esc(u.name)+'</span></label>').join("");}
+function showPassword(id,button){const input=el(id);const visible=input.type==="password";input.type=visible?"text":"password";button.textContent=visible?"🙈":"👁";button.setAttribute("aria-label",visible?"Ocultar senha":"Mostrar senha");}
+document.querySelectorAll("[data-toggle-password]").forEach(button=>button.addEventListener("click",()=>showPassword(button.dataset.togglePassword,button)));
+
+function updateMatch(firstId,secondId,messageId){
+  const a=el(firstId).value,b=el(secondId).value,box=el(messageId);
+  if(!a&&!b){box.style.display="none";box.textContent="";box.classList.remove("ok");return false;}
+  box.style.display="block";
+  if(a===b){box.textContent="✓ As senhas coincidem.";box.classList.add("ok");return true;}
+  box.textContent="As senhas não coincidem.";box.classList.remove("ok");return false;
+}
+function renderUnitOptions(){
+  el("singleUnit").innerHTML='<option value="">Selecione...</option>'+units.map(u=>'<option value="'+esc(u.code)+'">'+esc(u.name)+'</option>').join("");
+  el("unitList").innerHTML=units.map(u=>'<label><input type="checkbox" value="'+esc(u.code)+'"><span>'+esc(u.name)+'</span></label>').join("");
+}
+function roleChanged(){
+  const role=el("role").value;
+  const singleUnit=["unit","operator"].includes(role);
+  const scoped=["sme","cme","supervisor","director"].includes(role);
+  const operator=role==="operator";
+  el("singleUnitWrap").style.display=singleUnit?"block":"none";
+  el("singleUnit").required=singleUnit;
+  el("multiUnitWrap").style.display=scoped?"block":"none";
+  el("displayNameWrap").style.display=operator?"none":"block";
+  el("displayName").required=!operator;
+  if(operator) el("displayName").value="";
+}
 function selectedUnits(){return Array.from(el("unitList").querySelectorAll("input:checked")).map(x=>x.value);}
-function loadUsers(){el("usersBody").innerHTML='<tr><td colspan="4" class="empty">Carregando...</td></tr>';google.script.run.withSuccessHandler(r=>{if(!r||!r.success){feedback("listFeedback",(r&&r.error)||"Falha ao carregar usuários.","error");return;}const map=Object.fromEntries(units.map(u=>[u.code,u.name]));el("usersBody").innerHTML=(r.users||[]).map(u=>'<tr><td><strong>'+esc(u.display_name)+'</strong><br>'+esc(u.username)+'</td><td>'+esc(u.role)+'</td><td>'+esc(map[u.unit_code]||"Escopo por unidades")+'</td><td>'+(u.active?'<span class="status">ATIVO</span>':"INATIVO")+(u.must_change_password?'<br><span class="status">TROCA DE SENHA PENDENTE</span>':"")+'</td></tr>').join("")||'<tr><td colspan="4" class="empty">Nenhum usuário cadastrado.</td></tr>';}).withFailureHandler(()=>feedback("listFeedback","Falha de comunicação.","error")).listUsers();}
-function startPage(user){if(!["super_admin","admin"].includes(user.role)){el("userPage").innerHTML='<section class="card"><h2>ACESSO NÃO AUTORIZADO</h2><p>Seu perfil não administra contas de usuários.</p><button class="btn primary" onclick="location.href=\'/admin/\'">VOLTAR</button></section>';el("userPage").style.display="block";return;}el("userPage").style.display="block";google.script.run.withSuccessHandler(r=>{if(!r||!r.success){feedback("formFeedback",(r&&r.error)||"Falha ao carregar unidades.","error");return;}units=r.data||[];renderUnitOptions();roleChanged();loadUsers();}).withFailureHandler(()=>feedback("formFeedback","Falha ao carregar unidades.","error")).listarUnidades();}
-el("role").addEventListener("change",roleChanged);el("refreshUsers").addEventListener("click",loadUsers);
-el("createUserForm").addEventListener("submit",event=>{event.preventDefault();const role=el("role").value;const unitCode=["unit","operator"].includes(role)?el("singleUnit").value:null;const unitCodes=["sme","cme","supervisor","director"].includes(role)?selectedUnits():[];const payload={username:el("username").value.trim(),displayName:el("displayName").value.trim(),password:el("password").value,role,unitCode,unitCodes};if(["unit","operator"].includes(role)&&!unitCode){feedback("formFeedback","Selecione a unidade da conta.","error");return;}if(["sme","cme","supervisor","director"].includes(role)&&!unitCodes.length){feedback("formFeedback","Selecione pelo menos uma unidade autorizada.","error");return;}const btn=el("createButton");btn.disabled=true;btn.textContent="CRIANDO...";google.script.run.withSuccessHandler(r=>{btn.disabled=false;btn.textContent="CRIAR CONTA";if(r&&r.success){feedback("formFeedback",r.message||"Conta criada.","success");el("createUserForm").reset();roleChanged();loadUsers();}else feedback("formFeedback",(r&&r.error)||"Não foi possível criar a conta.","error");}).withFailureHandler(()=>{btn.disabled=false;btn.textContent="CRIAR CONTA";feedback("formFeedback","Falha de comunicação.","error");}).provisionUser(payload);});
+
+function appendActionButton(container,label,className,handler,title){
+  const button=document.createElement("button");
+  button.type="button";button.className="btn btn-xs "+className;button.textContent=label;
+  if(title)button.title=title;
+  button.addEventListener("click",handler);
+  container.appendChild(button);
+}
+function renderUsers(users){
+  const body=el("usersBody");body.innerHTML="";
+  if(!users.length){body.innerHTML='<tr><td colspan="5" class="empty">Nenhuma conta cadastrada.</td></tr>';return;}
+  const unitMap=Object.fromEntries(units.map(u=>[u.code,u.name]));
+  users.forEach(u=>{
+    const tr=document.createElement("tr");
+    const who=document.createElement("td");
+    const name=document.createElement("div");name.className="account-name";name.textContent=u.display_name||u.username;who.appendChild(name);
+    const username=document.createElement("div");username.className="account-login";username.textContent=u.username;who.appendChild(username);
+    const role=document.createElement("td");role.textContent=roleNames[u.role]||u.role;
+    const unit=document.createElement("td");unit.textContent=unitMap[u.unit_code]||"Escopo por unidades";
+    const status=document.createElement("td");
+    const badge=document.createElement("span");badge.className="status "+(u.active?"active":"");badge.textContent=u.active?"ATIVO":"INATIVO";status.appendChild(badge);
+    if(u.must_change_password){const pending=document.createElement("div");pending.style.marginTop="5px";const tag=document.createElement("span");tag.className="status";tag.textContent="TROCA DE SENHA PENDENTE";pending.appendChild(tag);status.appendChild(pending);}
+    const actions=document.createElement("td");const group=document.createElement("div");group.className="row-actions";
+    if(u.role==="super_admin"){
+      const protectedTag=document.createElement("span");protectedTag.className="status protected";protectedTag.textContent="PROTEGIDA";actions.appendChild(protectedTag);
+    } else if(currentAdmin&&u.id===currentAdmin.id){
+      const ownTag=document.createElement("span");ownTag.className="status protected";ownTag.textContent="SUA CONTA";actions.appendChild(ownTag);
+    } else {
+      appendActionButton(group,"REDEFINIR","secondary",()=>openReset(u),"Definir uma nova senha");
+      if(u.has_default_password){
+        appendActionButton(group,"PADRÃO DA UNIDADE","secondary",()=>restoreUnitDefault(u),"Restaurar a senha inicial cadastrada para a unidade");
+      }
+      appendActionButton(group,u.active?"DESATIVAR":"ATIVAR",u.active?"danger":"success-btn",()=>toggleActive(u),u.active?"Bloquear o acesso sem apagar o histórico":"Reativar esta conta");
+      actions.appendChild(group);
+    }
+    tr.append(who,role,unit,status,actions);body.appendChild(tr);
+  });
+}
+function loadUsers(){
+  el("usersBody").innerHTML='<tr><td colspan="5" class="empty">Carregando...</td></tr>';
+  google.script.run.withSuccessHandler(r=>{
+    if(!r||!r.success){feedback("listFeedback",(r&&r.error)||"Falha ao carregar usuários.","error");return;}
+    el("listFeedback").style.display="none";
+    renderUsers(r.users||[]);
+  }).withFailureHandler(()=>feedback("listFeedback","Falha de comunicação ao carregar usuários.","error")).listUsers();
+}
+function startPage(user){
+  if(!["super_admin","admin"].includes(user.role)){
+    el("userPage").innerHTML='<section class="card"><h2>ACESSO NÃO AUTORIZADO</h2><p>Seu perfil não administra contas de usuários.</p><button class="btn primary" onclick="location.href=\'/admin/\'">VOLTAR</button></section>';
+    el("userPage").style.display="block";return;
+  }
+  currentAdmin=user;
+  el("userPage").style.display="block";
+  google.script.run.withSuccessHandler(r=>{
+    if(!r||!r.success){feedback("formFeedback",(r&&r.error)||"Falha ao carregar unidades.","error");return;}
+    units=r.data||[];renderUnitOptions();roleChanged();loadUsers();
+  }).withFailureHandler(()=>feedback("formFeedback","Falha ao carregar unidades.","error")).listarUnidades();
+}
+function openReset(user){
+  resetTarget=user;
+  el("resetTitle").textContent="REDEFINIR SENHA";
+  el("resetDescription").textContent="Nova senha para "+(user.display_name||user.username)+". A sessão atual desta conta será encerrada e a troca será obrigatória no próximo acesso.";
+  el("resetPassword").value="";el("resetPasswordConfirm").value="";el("resetError").style.display="none";el("resetPasswordMatch").style.display="none";
+  el("resetOverlay").style.display="flex";el("resetPassword").focus();
+}
+function closeReset(){el("resetOverlay").style.display="none";resetTarget=null;}
+function restoreUnitDefault(user){
+  if(!user.has_default_password)return;
+  const label=user.display_name||user.username;
+  if(!confirm("Restaurar a senha padrão da unidade para a conta "+label+"? A sessão atual será encerrada e o usuário precisará trocar a senha no próximo acesso."))return;
+  google.script.run.withSuccessHandler(r=>{
+    if(r&&r.success){feedback("listFeedback",r.message||"Senha padrão restaurada.","success");loadUsers();}
+    else feedback("listFeedback",(r&&r.error)||"Não foi possível restaurar a senha.","error");
+  }).withFailureHandler(()=>feedback("listFeedback","Falha de comunicação ao restaurar a senha.","error")).resetUserPassword(user.id,"unit_default");
+}
+function toggleActive(user){
+  const next=!user.active;
+  const label=user.display_name||user.username;
+  const action=next?"reativar":"desativar";
+  const message=next
+    ?"Reativar a conta "+label+"?"
+    :"Desativar a conta "+label+"? O acesso será bloqueado imediatamente, mas os registros e a auditoria serão preservados.";
+  if(!confirm(message))return;
+  google.script.run.withSuccessHandler(r=>{
+    if(r&&r.success){feedback("listFeedback",r.message||"Status da conta atualizado.","success");loadUsers();}
+    else feedback("listFeedback",(r&&r.error)||"Não foi possível alterar a conta.","error");
+  }).withFailureHandler(()=>feedback("listFeedback","Falha de comunicação ao alterar a conta.","error")).setUserActive(user.id,next);
+}
+
+el("role").addEventListener("change",roleChanged);
+el("refreshUsers").addEventListener("click",loadUsers);
+el("password").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
+el("passwordConfirm").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
+el("resetPassword").addEventListener("input",()=>updateMatch("resetPassword","resetPasswordConfirm","resetPasswordMatch"));
+el("resetPasswordConfirm").addEventListener("input",()=>updateMatch("resetPassword","resetPasswordConfirm","resetPasswordMatch"));
+el("cancelReset").addEventListener("click",closeReset);
+el("resetOverlay").addEventListener("click",event=>{if(event.target===el("resetOverlay"))closeReset();});
+el("resetForm").addEventListener("submit",event=>{
+  event.preventDefault();if(!resetTarget)return;
+  const first=el("resetPassword").value,second=el("resetPasswordConfirm").value;
+  if(first.length<8){el("resetError").textContent="A nova senha precisa ter pelo menos 8 caracteres.";el("resetError").style.display="block";return;}
+  if(first!==second){el("resetError").textContent="As senhas não coincidem. Confira os dois campos.";el("resetError").style.display="block";return;}
+  const btn=el("resetSubmit");btn.disabled=true;btn.textContent="SALVANDO...";
+  google.script.run.withSuccessHandler(r=>{
+    btn.disabled=false;btn.textContent="SALVAR SENHA";
+    if(r&&r.success){closeReset();feedback("listFeedback",r.message||"Senha redefinida.","success");loadUsers();}
+    else{el("resetError").textContent=(r&&r.error)||"Não foi possível redefinir a senha.";el("resetError").style.display="block";}
+  }).withFailureHandler(()=>{
+    btn.disabled=false;btn.textContent="SALVAR SENHA";
+    el("resetError").textContent="Falha de comunicação ao redefinir a senha.";el("resetError").style.display="block";
+  }).resetUserPassword(resetTarget.id,"custom",first);
+});
+
+el("createUserForm").addEventListener("submit",event=>{
+  event.preventDefault();
+  const role=el("role").value;
+  const password=el("password").value;
+  const confirmPassword=el("passwordConfirm").value;
+  if(password.length<8){feedback("formFeedback","A senha inicial precisa ter pelo menos 8 caracteres.","error");return;}
+  if(password!==confirmPassword){feedback("formFeedback","As senhas não coincidem. Confira os dois campos.","error");return;}
+  const unitCode=["unit","operator"].includes(role)?el("singleUnit").value:null;
+  const unitCodes=["sme","cme","supervisor","director"].includes(role)?selectedUnits():[];
+  if(["unit","operator"].includes(role)&&!unitCode){feedback("formFeedback","Selecione a unidade vinculada.","error");return;}
+  if(["sme","cme","supervisor","director"].includes(role)&&!unitCodes.length){feedback("formFeedback","Selecione pelo menos uma unidade autorizada.","error");return;}
+  if(role!=="operator"&&!el("displayName").value.trim()){feedback("formFeedback","Informe o nome completo para este perfil.","error");return;}
+  const payload={username:el("username").value.trim(),displayName:role==="operator"?"":el("displayName").value.trim(),password,role,unitCode,unitCodes};
+  const btn=el("createButton");btn.disabled=true;btn.textContent="CRIANDO...";
+  google.script.run.withSuccessHandler(r=>{
+    btn.disabled=false;btn.textContent="CRIAR CONTA";
+    if(r&&r.success){
+      feedback("formFeedback",r.message||"Conta criada.","success");
+      el("createUserForm").reset();roleChanged();el("createPasswordMatch").style.display="none";loadUsers();
+    }else feedback("formFeedback",(r&&r.error)||"Não foi possível criar a conta.","error");
+  }).withFailureHandler(()=>{
+    btn.disabled=false;btn.textContent="CRIAR CONTA";
+    feedback("formFeedback","Falha de comunicação ao criar a conta.","error");
+  }).provisionUser(payload);
+});
+
+el("headerLogout").addEventListener("click",()=>{
+  el("headerLogout").disabled=true;el("headerLogout").textContent="SAINDO...";
+  google.script.run.withSuccessHandler(()=>location.href="/admin/").withFailureHandler(()=>{
+    el("headerLogout").disabled=false;el("headerLogout").textContent="🚪 SAIR";alert("Não foi possível encerrar a sessão.");
+  }).logoutSession();
+});
+
 window.APP_AUTH.guard(startPage);
 </script>
-</body></html>
+</body>
+</html>
