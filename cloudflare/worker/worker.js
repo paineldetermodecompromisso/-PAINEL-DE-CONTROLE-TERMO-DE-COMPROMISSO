@@ -325,12 +325,17 @@ async function ensureLegacyImportSchema(env) {
 
 async function recalcAll(env, unitCode = null) {
   await ensureLegacyImportSchema(env);
-  const rows = await env.DB.prepare(`SELECT row_id,finalization_status,final_date FROM terms WHERE active=1 AND legacy_status_locked=0 ${unitCode ? "AND unit_code=?" : ""}`).bind(...(unitCode ? [unitCode] : [])).all();
-  const statements = (rows.results || []).map((r) => env.DB.prepare("UPDATE terms SET status=?,archive_bucket=?,archived_for_unit=?,updated_at=? WHERE row_id=?")
-    .bind(computeStatus(r.finalization_status,r.final_date),
-      computeStatus(r.finalization_status,r.final_date) === "CONCLUÍDO" ? "CONCLUIDOS" : "GERAL",
-      computeStatus(r.finalization_status,r.final_date) === "CONCLUÍDO" ? 1 : 0,
-      nowIso(), r.row_id));
+  const rows = await env.DB.prepare(`SELECT row_id,status,finalization_status,final_date FROM terms WHERE active=1 AND legacy_status_locked=0 ${unitCode ? "AND unit_code=?" : ""}`).bind(...(unitCode ? [unitCode] : [])).all();
+  const statements = [];
+  for (const r of (rows.results || [])) {
+    const nextStatus = computeStatus(r.finalization_status,r.final_date);
+    const nextArchive = nextStatus === "CONCLUÍDO" ? "CONCLUIDOS" : "GERAL";
+    const nextArchived = nextArchive === "CONCLUIDOS" ? 1 : 0;
+    if (String(r.status || "") !== nextStatus) {
+      statements.push(env.DB.prepare("UPDATE terms SET status=?,archive_bucket=?,archived_for_unit=?,updated_at=? WHERE row_id=?")
+        .bind(nextStatus,nextArchive,nextArchived,nowIso(),r.row_id));
+    }
+  }
   if (statements.length) await env.DB.batch(statements);
 }
 async function sensitiveEncrypt(env, object) {
@@ -646,7 +651,8 @@ async function compat(request, env, user, body) {
     for(const group of (accountData.storage || [])){
       const id=String(group.dimensions && group.dimensions.databaseId || "unknown");
       const size=Number(group.max && group.max.databaseSizeBytes || 0);
-      if(!storageByDb[id] || size>storageByDb[id].bytes) storageByDb[id]={databaseId:id,bytes:size};
+      const measuredAt=String(group.dimensions && group.dimensions.datetime || "");
+      if(!storageByDb[id] || measuredAt>storageByDb[id].measuredAt) storageByDb[id]={databaseId:id,bytes:size,measuredAt};
     }
     const storageDatabases=Object.values(storageByDb);
     const storageBytes=storageDatabases.reduce((sum,item)=>sum+item.bytes,0);
@@ -662,8 +668,8 @@ async function compat(request, env, user, body) {
       storageBytes:Number(storageByDb[id] && storageByDb[id].bytes || 0)
     })).sort((a,b)=>b.thirtyRowsRead-a.thirtyRowsRead);
     const localWindow = (date, time) => new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Fortaleza",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(date);
-    const localStart = new Date(dayStart.getTime()-3*3600000);
-    const localEnd = new Date(dayStart.getTime()+21*3600000);
+    const localStart = dayStart;
+    const localEnd = new Date(dayStart.getTime()+86400000);
     return success({
       success:true,configured:true,generatedAt:nowIso(),todayUtc,
       cycle:{startUtc:dayStart.toISOString(),endUtc:new Date(dayStart.getTime()+86400000).toISOString(),startLocal:localWindow(localStart),nextResetLocal:localWindow(localEnd)},
