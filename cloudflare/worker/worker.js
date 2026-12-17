@@ -299,10 +299,14 @@ async function getTermsRevision(env) {
 
 async function bumpTermsRevision(env) {
   const revision = crypto.randomUUID();
-  await env.DB.prepare(`INSERT INTO app_settings(setting_key,setting_value,updated_at)
-    VALUES('terms_revision',?,?)
-    ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at`)
-    .bind(revision,nowIso()).run();
+  try {
+    await env.DB.prepare(`INSERT INTO app_settings(setting_key,setting_value,updated_at)
+      VALUES('terms_revision',?,?)
+      ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at`)
+      .bind(revision,nowIso()).run();
+  } catch (error) {
+    console.error(JSON.stringify({message:"D1 terms cache revision update failed",error:error instanceof Error ? error.message : String(error)}));
+  }
 }
 
 async function cachedRead(cacheKey, loader) {
