@@ -83,6 +83,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     </div>
     <div class="header-actions">
       <button class="btn secondary" type="button" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button>
+      <button class="btn primary" type="button" id="provisionLegacyOperators" style="display:none">CADASTRAR 28 OPERADORES MASTER</button>
 
     </div>
   </header>
@@ -270,6 +271,7 @@ function startPage(user){
     el("userPage").style.display="block";return;
   }
   currentAdmin=user;
+  if(user.role==="super_admin") el("provisionLegacyOperators").style.display="inline-flex";
   el("userPage").style.display="block";
   google.script.run.withSuccessHandler(r=>{
     if(!r||!r.success){feedback("formFeedback",(r&&r.error)||"Falha ao carregar unidades.","error");return;}
@@ -309,6 +311,21 @@ function toggleActive(user){
 
 el("role").addEventListener("change",roleChanged);
 el("refreshUsers").addEventListener("click",loadUsers);
+el("provisionLegacyOperators").addEventListener("click",()=>{
+  if(!currentAdmin||currentAdmin.role!=="super_admin")return;
+  const proceed=confirm("Serão cadastradas as 28 contas Operador Master, cada uma vinculada à sua unidade e com a senha inicial legada correspondente. Todas as contas novas exigirão troca de senha no primeiro acesso. Deseja continuar?");
+  if(!proceed)return;
+  const btn=el("provisionLegacyOperators");
+  btn.disabled=true;btn.textContent="CADASTRANDO...";
+  google.script.run.withSuccessHandler(r=>{
+    btn.disabled=false;btn.textContent="CADASTRAR 28 OPERADORES MASTER";
+    if(r&&r.success){feedback("listFeedback",r.message||"Cadastro coletivo concluído.", "success");loadUsers();}
+    else feedback("listFeedback",(r&&r.error)||"Não foi possível cadastrar as contas.", "error");
+  }).withFailureHandler(()=>{
+    btn.disabled=false;btn.textContent="CADASTRAR 28 OPERADORES MASTER";
+    feedback("listFeedback","Falha de comunicação ao cadastrar as contas. Atualize a lista antes de tentar novamente.","error");
+  }).provisionLegacyOperators();
+});
 el("password").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
 el("passwordConfirm").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
 el("resetPassword").addEventListener("input",()=>updateMatch("resetPassword","resetPasswordConfirm","resetPasswordMatch"));
