@@ -1348,14 +1348,19 @@ async function handleChat(request,env,user,url) {
     return json({success:true,file:{key,filename:String(file.name||"arquivo").slice(0,180),size:file.size,type:file.type}});
   }
   const mediaMatch=path.match(/^\/api\/chat\/media\/([a-f0-9-]+)$/i);
-  if(mediaMatch && request.method==="GET") {
+  if(mediaMatch && ["GET","HEAD"].includes(request.method)) {
     const a=await env.DB.prepare("SELECT * FROM chat_attachments WHERE id=?").bind(mediaMatch[1]).first();
     if(!a) return json({success:false,error:"Arquivo não encontrado."},404);
     const c=await chatRequireConversation(env,user,a.conversation_id);
     if(!c) return json({success:false,error:"Acesso negado."},403);
+    const headers={"content-type":a.mime_type,"content-length":String(a.size_bytes),"cache-control":"private, no-store","content-disposition":"inline; filename*=UTF-8''"+encodeURIComponent(a.filename),"x-content-type-options":"nosniff"};
+    if(request.method==="HEAD") {
+      const meta=await env.CHAT_MEDIA.head(a.object_key);
+      return meta?new Response(null,{headers}):json({success:false,error:"Arquivo expirado."},404);
+    }
     const obj=await env.CHAT_MEDIA.get(a.object_key);
     if(!obj) return json({success:false,error:"Arquivo expirado."},404);
-    return new Response(obj.body,{headers:{"content-type":a.mime_type,"content-length":String(a.size_bytes),"cache-control":"private, no-store","content-disposition":`inline; filename*=UTF-8''${encodeURIComponent(a.filename)}`,"x-content-type-options":"nosniff"}});
+    return new Response(obj.body,{headers});
   }
   return json({success:false,error:"Rota de chat não encontrada."},404);
 }
