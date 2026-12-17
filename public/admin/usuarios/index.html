@@ -698,9 +698,9 @@ function renderQuotaAdditional(data){
     el("quotaWorkerValue").textContent="—";el("quotaWorkerSub").textContent="Métrica indisponível.";el("quotaWorkerBar").style.width="0";
   }
   const notes=[];
-  if(kv.available)notes.push("Namespace acompanhado: "+(kv.namespaceName||"KV")+"; dados dos últimos 30 dias.");
+  if(kv.available)notes.push("KV: operações somadas de todos os namespaces da conta; dados dos últimos 30 dias.");
   else notes.push("KV: "+(kv.error||"o Cloudflare não retornou os dados."));
-  if(workers.available)notes.push("Worker acompanhado: "+(workers.scriptName||"Worker")+"; erros no período consultado: "+quotaFormatNumber(workers.errors||0)+".");
+  if(workers.available)notes.push("Workers: requisições somadas de todos os scripts da conta; erros no período consultado: "+quotaFormatNumber(workers.errors||0)+".");
   else notes.push("Workers: "+(workers.error||"o Cloudflare não retornou os dados."));
   notes.push("Nas janelas de 7 e 30 dias, a barra compara o pico diário com a cota diária. As métricas do Workers representam invocações do script, não subrequisições.");
   el("quotaExtraNote").textContent=notes.join(" ");
