@@ -1,4 +1,6 @@
 (function () {
+  // Evita mostrar o dashboard antes de confirmar a sessão administrativa.
+  document.documentElement.classList.add("admin-auth-pending");
   const EYE_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
   const EYE_OFF = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg>';
   const style = document.createElement("style");
@@ -27,6 +29,7 @@
     "#adminAuthCard .admin-password-eye svg{width:20px;height:20px;display:block}" +
     "@media(max-width:700px){.top-bar-info-bloco .auth-nav-button{padding:7px 10px;font-size:10px}.top-bar-info-bloco{justify-content:center}.auth-page-actions{width:100%;margin-left:0;justify-content:flex-start}}";
   style.textContent += "#adminAuthCard{width:min(470px,94vw);max-height:calc(100dvh - 32px);overflow:auto;padding:clamp(24px,5vw,38px);border:1px solid rgba(255,255,255,.65);box-shadow:0 28px 80px rgba(3,22,43,.38)}#adminAuthOverlay{padding:16px;overflow-y:auto}#adminAuthCard .admin-auth-brand{width:96px;height:96px;margin:0 auto 16px;border-radius:22px;display:block;object-fit:contain;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;pointer-events:none;filter:drop-shadow(0 4px 8px rgba(3,22,43,.16))}#adminAuthCard .admin-auth-remember{display:flex;gap:10px;margin:7px 0 12px;text-align:left}#adminAuthCard .admin-auth-remember label{display:flex;align-items:center;gap:9px;margin:0;text-transform:none;font-size:12px;letter-spacing:0;cursor:pointer}#adminAuthCard .admin-auth-remember input{width:16px;height:16px;accent-color:#1f6fd0;margin:0;padding:0}#adminAuthCard #adminAuthSubmit{transition:transform .2s,box-shadow .2s}#adminAuthCard #adminAuthSubmit:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(11,58,110,.24)}@media(max-width:520px){#adminAuthOverlay{align-items:flex-start;padding:12px}#adminAuthCard{width:100%;margin:auto 0;border-radius:16px;padding:24px 20px}#adminAuthCard h1{font-size:19px}#adminAuthCard p{font-size:12px;margin-bottom:18px}}";
+  style.textContent += "html.admin-auth-pending body>*:not(#adminAuthOverlay){visibility:hidden!important}";
   document.head.appendChild(style);
 
   const overlay = document.createElement("div");
@@ -119,6 +122,7 @@
   }
 
   function showOverlay() {
+    document.documentElement.classList.remove("admin-auth-pending");
     overlay.style.display = "flex";
     usersLink.style.display = "none";
     logout.style.display = "none";
@@ -173,6 +177,7 @@
 
   function authenticated(user) {
     const finish = () => {
+      document.documentElement.classList.remove("admin-auth-pending");
       overlay.style.display = "none";
       placeHeaderActions(user);
       if (typeof readyCallback === "function") readyCallback(user);
@@ -254,7 +259,7 @@
     logout.disabled = true;
     logout.textContent = "SAINDO...";
     google.script.run
-      .withSuccessHandler(() => window.location.reload())
+      .withSuccessHandler(() => window.location.replace("/"))
       .withFailureHandler(() => {
         logout.disabled = false;
         logout.textContent = "🚪 SAIR";
