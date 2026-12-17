@@ -1,6 +1,7 @@
 const SESSION_COOKIE = "__Host-termo_session";
 const SESSION_HOURS = 8;
-const PBKDF2_ITERATIONS = 310000;
+// Cloudflare Workers Web Crypto currently rejects PBKDF2 iteration counts above 100,000.
+const PBKDF2_ITERATIONS = 100000;
 const ROLE_ADMIN = new Set(["super_admin", "admin"]);
 const ROLE_SUPERVISION = new Set(["super_admin", "admin", "director", "supervisor", "sme", "cme"]);
 
