@@ -196,13 +196,20 @@
     guard(callback) {
       readyCallback = callback;
       // O modal fica oculto durante a checagem: só aparece se não houver sessão válida.
+      if (window.APP_CHAT_ADMIN_ONLY) {
+        fetch("/api/chat/auth", { credentials: "same-origin", cache: "no-store" })
+          .then(response => response.json())
+          .then(result => {
+            if (result && result.success && result.user && result.user.role === "super_admin") authenticated(result.user);
+            else showOverlay();
+          })
+          .catch(showOverlay);
+        return;
+      }
       google.script.run
         .withSuccessHandler(result => {
-          if (result && result.success && result.user && (window.APP_CHAT_ADMIN_ONLY ? result.user.role === "super_admin" : ["super_admin", "admin", "director", "supervisor", "sme", "cme"].includes(result.user.role))) {
-            authenticated(result.user);
-          } else {
-            showOverlay();
-          }
+          if (result && result.success && result.user && ["super_admin", "admin", "director", "supervisor", "sme", "cme"].includes(result.user.role)) authenticated(result.user);
+          else showOverlay();
         })
         .withFailureHandler(showOverlay)
         .authMe();
@@ -265,7 +272,7 @@
     logout.disabled = true;
     logout.textContent = "SAINDO...";
     google.script.run
-      .withSuccessHandler(() => window.location.replace("/"))
+      .withSuccessHandler(() => window.location.replace(window.APP_CHAT_ADMIN_ONLY ? "/chat/" : "/"))
       .withFailureHandler(() => {
         logout.disabled = false;
         logout.textContent = "🚪 SAIR";
