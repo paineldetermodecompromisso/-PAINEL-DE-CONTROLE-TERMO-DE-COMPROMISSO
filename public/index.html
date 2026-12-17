@@ -651,7 +651,29 @@
     /* ===== LOGIN - VIDRO COM CANTOS CORTADOS + ANIMACAO ===== */
     #loginContainer .login-box { --corte: 46px; animation: lbBlocoEntra 0.9s cubic-bezier(0.2,0.8,0.2,1) both; }
     #loginContainer .lb-borda, #loginContainer .lb-vidro { position: absolute; border-radius: 22px; clip-path: polygon(var(--corte) 0, 100% 0, 100% calc(100% - var(--corte)), calc(100% - var(--corte)) 100%, 0 100%, 0 var(--corte)); pointer-events: none; z-index: 0; }
-    #loginContainer .lb-borda { inset: 0; box-sizing: border-box; padding: 1.5px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); background: linear-gradient(120deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.20) 24%, rgba(255,255,255,0.38) 46%, rgba(255,255,255,0.48) 52%, rgba(255,255,255,0.28) 66%, rgba(255,255,255,0.12) 100%); background-size: 220% 100%; animation: lbBrilhoSuave 14s ease-in-out infinite alternate; filter: blur(0.45px) drop-shadow(0 0 3px rgba(225,250,255,0.48)) drop-shadow(0 0 8px rgba(120,225,245,0.22)); opacity: 0.88; pointer-events: none; }
+    #loginContainer .lb-borda {
+      inset: 0;
+      box-sizing: border-box;
+      padding: 1.5px;
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+      /* Faixa de luz suave que percorre o contorno completo do cartão. */
+      background: linear-gradient(110deg,
+        rgba(255,255,255,0.035) 0%,
+        rgba(255,255,255,0.055) 35%,
+        rgba(255,255,255,0.18) 50%,
+        rgba(255,255,255,0.055) 65%,
+        rgba(255,255,255,0.035) 100%);
+      background-size: 260% 100%;
+      background-position: 170% 0;
+      animation: lbBordaReflexoHistorico 9.5s ease-in-out infinite;
+      filter: blur(0.5px)
+        drop-shadow(0 0 3px rgba(225,250,255,0.34))
+        drop-shadow(0 0 7px rgba(120,225,245,0.14));
+      opacity: 0.80;
+      pointer-events: none;
+    }
     #loginContainer .lb-vidro { inset: 1.5px; background: linear-gradient(150deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.05) 55%, rgba(255,255,255,0.10) 100%); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 
 /* Reflexo independente que atravessa a superfície inteira do cartão.
@@ -2347,6 +2369,12 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
       .watermark { position: absolute; top: 32%; left: 50%; margin-left: -170px; width: 340px; opacity: 0.13; pointer-events: none; }
       @media print { body { background: none; padding: 0; } .page { box-shadow: none; margin: 0; width: 210mm; min-height: 297mm; } .footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; margin: 0; } }
     
+
+    /* Movimento independente do brilho da borda; não afeta os elementos internos. */
+    @keyframes lbBordaReflexoHistorico {
+      0%, 9% { background-position: 170% 0; }
+      82%, 100% { background-position: -170% 0; }
+    }
 </style>
   </head>
   <body>
