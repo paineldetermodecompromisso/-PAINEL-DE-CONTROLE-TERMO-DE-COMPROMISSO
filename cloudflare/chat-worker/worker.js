@@ -199,6 +199,7 @@ async function getChatSession(request, env) {
     WHERE cs.token_hash=? AND cs.front=? AND cs.expires_at>? AND u.active=1
   `).bind(hash, front, nowIso()).first();
   if (!user || user.role !== user.session_role || (user.unit_code || "") !== (user.session_unit || "") ||
+      user.must_change_password ||
       (front === "chat_admin" && user.role !== "super_admin") ||
       (front === "units" && (!UNIT_ROLES.has(user.role) || !user.unit_code))) {
     diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: false, profile: user?.role, step: "chat_session_lookup", status: 401, code: "CHAT_SESSION_NOT_FOUND" });
@@ -702,6 +703,14 @@ export default {
 
     try {
       if (url.pathname === "/api/chat/session" && request.method === "POST") return await bootstrapChatSession(request, env);
+      if (url.pathname === "/api/chat/logout" && request.method === "POST") {
+        const front = request.headers.get("x-chat-front") || "";
+        if (!CHAT_FRONTS.has(front)) throw new ChatError(400, "CHAT_FRONT_REQUIRED", "Informe a área do chat.", "front");
+        const cookieName = expectedChatCookie(front);
+        const token = parseCookies(request)[cookieName] || "";
+        if (token) await env.DB.prepare("DELETE FROM chat_sessions WHERE token_hash=? AND front=?").bind(await sha256(token), front).run();
+        return json({ success: true }, 200, { "set-cookie": cookieHeader(cookieName, "", 0) });
+      }
       const user = await getChatSession(request, env);
       return await handleChat(request, env, user, url);
     } catch (error) {
