@@ -654,24 +654,24 @@
     #loginContainer .lb-borda {
       inset: 0;
       box-sizing: border-box;
-      padding: 1.5px;
+      padding: 2.5px;
       -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
       -webkit-mask-composite: xor;
       mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-      /* Mesmo deslocamento de gradiente do HTML original de Unidades, com brilho suavizado. */
+      /* Contorno mais encorpado e luminoso, preservando a passagem original do gradiente. */
       background: linear-gradient(120deg,
-        rgba(255,255,255,0.13) 0%,
-        rgba(255,255,255,0.55) 18%,
-        rgba(255,255,255,0.13) 36%,
-        rgba(255,255,255,0.13) 64%,
-        rgba(255,255,255,0.48) 82%,
-        rgba(255,255,255,0.13) 100%);
+        rgba(255,255,255,0.24) 0%,
+        rgba(255,255,255,0.82) 18%,
+        rgba(255,255,255,0.24) 36%,
+        rgba(255,255,255,0.24) 64%,
+        rgba(255,255,255,0.76) 82%,
+        rgba(255,255,255,0.24) 100%);
       background-size: 300% 100%;
       animation: lbBrilho 8s linear infinite;
-      filter: blur(0.45px)
-        drop-shadow(0 0 3px rgba(225,250,255,0.34))
-        drop-shadow(0 0 7px rgba(120,225,245,0.14));
-      opacity: 0.84;
+      filter: blur(0.65px)
+        drop-shadow(0 0 4px rgba(225,250,255,0.48))
+        drop-shadow(0 0 9px rgba(120,225,245,0.22));
+      opacity: 0.96;
       pointer-events: none;
     }
     #loginContainer .lb-vidro { inset: 1.5px; background: linear-gradient(150deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.05) 55%, rgba(255,255,255,0.10) 100%); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
