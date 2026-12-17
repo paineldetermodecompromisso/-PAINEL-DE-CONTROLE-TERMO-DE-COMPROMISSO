@@ -744,6 +744,12 @@
     #modalInfoGeral .modal-info-geral-header:not(.error) { background: linear-gradient(135deg, #d3e5f8 0%, #e4effb 100%); border-bottom: 1px solid #c3d9f1; }
     #modalInfoGeral .modal-info-geral-header:not(.error) h3 { color: #12304f; }
     #modalInfoGeral .modal-info-geral-footer-barra:not(.error) { background: linear-gradient(135deg, #cfe2f6 0%, #dcebfa 100%); }
+
+#loginContainer .login-remember-options{display:grid;gap:9px;margin:14px 0 4px;text-align:left}
+#loginContainer .login-remember-options label{display:flex;align-items:center;gap:9px;color:#083653;font-size:12px;font-weight:700;letter-spacing:.1px;text-transform:none;cursor:pointer}
+#loginContainer .login-remember-options input[type=checkbox]{width:16px;height:16px;min-width:16px;margin:0;padding:0;accent-color:#082a5c;cursor:pointer}
+#loginContainer .login-remember-options span{line-height:1.35}
+#loginContainer .login-image img{user-select:none;-webkit-user-select:none;-webkit-user-drag:none;pointer-events:none}
 </style>
   <script>window.APP_CONFIG = { front: "units" };</script>
   <script src="/shared/gs-bridge.js"></script>
@@ -758,7 +764,7 @@
       <div class="login-coluna">
       <div class="login-box" id="loginBox"><span class="lb-borda"></span><span class="lb-vidro"></span><span class="lb-aba lb-aba-tl"></span><span class="lb-aba lb-aba-br"></span><div class="lb-conteudo" id="loginConteudo"><h2>ACESSO RESTRITO</h2><div class="subtitle">Selecione sua unidade e informe a senha</div>
         <div class="form-group"><label>SELECIONE A UNIDADE</label><select id="loginUnidade"><option value="">Selecione...</option><option>CME - IMPERATRIZ</option><option>SME</option><option>UPR DE AÇAILÂNDIA</option><option>UPR DE BACABAL</option><option>UPR DE BALSAS</option><option>UPR DE BARRA DO CORDA</option><option>UPR DE BREJO</option><option>UPR DE CAROLINA</option><option>UPR DE CAXIAS</option><option>UPR DE CHAPADINHA</option><option>UPR DE CODÓ</option><option>UPR DE COLINAS</option><option>UPR DE COROATÁ</option><option>UPR DE GODOFREDO VIANA</option><option>UPR DE GOV. NUNES FREIRE</option><option>UPR DE GRAJAÚ</option><option>UPR DE ITAPECURU MIRIM</option><option>UPR DE PEDREIRAS</option><option>UPR DE PINHEIRO</option><option>UPR DE PORTO FRANCO</option><option>UPR DE PRESIDENTE DUTRA</option><option>UPR DE ROSÁRIO</option><option>UPR DE SANTA INÊS</option><option>UPR DE SÃO JOÃO DOS PATOS</option><option>UPR DE TIMON</option><option>UPR FEMININA DE TIMON</option><option>UPR DE VIANA</option><option>UPR DE ZÉ DOCA</option></select></div>
-        <div class="form-group"><label>SENHA</label><input type="password" id="loginSenha" placeholder="Digite a senha" onkeypress="if(event.key === 'Enter') fazerLogin()"><div class="show-password-container"><button type="button" id="toggleLoginPassword" class="show-password-link" onclick="toggleSenha()" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button></div></div>
+        <div class="form-group"><label>SENHA</label><input type="password" id="loginSenha" placeholder="Digite a senha" onkeypress="if(event.key === 'Enter') fazerLogin()"><div class="show-password-container"><button type="button" id="toggleLoginPassword" class="show-password-link" onclick="toggleSenha()" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button></div></div><div class="login-remember-options"><label><input type="checkbox" id="lembrarUnidade"> <span>Salvar unidade selecionada</span></label><label><input type="checkbox" id="lembrarSenhaUnidade"> <span>Salvar senha neste dispositivo</span></label></div>
         <button id="btnLogin" onclick="fazerLogin()"><span class="lb-cadeado" id="loginCadeado"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="lb-shackle" d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="#dbe3ec" stroke-width="2.4" stroke-linecap="round"/><rect x="5" y="11" width="14" height="10" rx="2.5" fill="#f2b13a" stroke="#c7861a" stroke-width="1"/><circle cx="12" cy="16" r="1.6" fill="#7a4e08"/></svg></span> ACESSAR SISTEMA</button><a class="admin-access-link" href="/admin/" aria-label="Acessar o Controle Geral Admin">CONTROLE GERAL — ADMIN</a><div id="loginError" class="login-error"></div><div class="login-footer">Digite a senha da unidade selecionada</div>
         </div>
         <div class="lb-carregando" id="loginCarregando"><div class="lb-icone"></div><div class="lb-anel"></div><div class="lb-orbe"></div><div class="lb-terminal" id="loginTerminal"></div></div>
@@ -1517,6 +1523,7 @@ function fazerLogin(){
     });
   };
   const sucesso=function(result){
+    if(window.salvarPreferenciasLoginUnidade) window.salvarPreferenciasLoginUnidade(u,s);
     loginAnimSucesso(function(){
       unidadeLogada=u;
       e.style.display='none';
@@ -2270,7 +2277,33 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
         <div class="footer-tipo-termo">${tipoTermoRodape}</div>
       </div>
     </div>
-  </body>
+  
+<script>
+(function(){
+ const KU='painel_tc_login_unidade_v1', KS='painel_tc_login_senha_unidade_v1';
+ const get=k=>{try{return localStorage.getItem(k)||'';}catch(e){return '';}};
+ const set=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
+ const del=k=>{try{localStorage.removeItem(k);}catch(e){}};
+ function init(){
+  const un=document.getElementById('loginUnidade'), pw=document.getElementById('loginSenha');
+  const cu=document.getElementById('lembrarUnidade'), cs=document.getElementById('lembrarSenhaUnidade');
+  if(!un||!pw||!cu||!cs)return;
+  const savedUnit=get(KU), savedPassword=get(KS);
+  if(savedUnit){un.value=savedUnit;cu.checked=true;}
+  if(savedPassword){pw.value=savedPassword;cs.checked=true;}
+  cu.addEventListener('change',()=>{if(!cu.checked)del(KU);else if(un.value)set(KU,un.value);});
+  cs.addEventListener('change',()=>{if(!cs.checked)del(KS);else if(pw.value)set(KS,pw.value);});
+  un.addEventListener('change',()=>{if(cu.checked&&un.value)set(KU,un.value);});
+ }
+ window.salvarPreferenciasLoginUnidade=(unidade,senha)=>{
+  const cu=document.getElementById('lembrarUnidade'), cs=document.getElementById('lembrarSenhaUnidade');
+  if(cu&&cu.checked)set(KU,unidade);else del(KU);
+  if(cs&&cs.checked)set(KS,senha);else del(KS);
+ };
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+</body>
   </html>`;
   
   document.getElementById('modalGerarTermo').style.display = 'none';
