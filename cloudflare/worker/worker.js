@@ -1135,12 +1135,17 @@ async function compat(request, env, user, body) {
     return success({success:true,message:`Registro ${current.matricula} atualizado com sucesso!`});
   }
   if (method === "excluirRegistro" || method === "limparRegistro") {
+    if (front === "admin" && user.role !== "super_admin") {
+      return fail("Somente o superadministrador pode excluir ou limpar registros pelo painel administrativo.",403);
+    }
     const rowId=Number(args[0]);
     const current=await env.DB.prepare("SELECT * FROM terms WHERE row_id=? AND active=1").bind(rowId).first();
     if (!current || !(await canAccessUnit(env,user,current.unit_code))) return fail("Registro não encontrado ou sem permissão.",403);
     if (method === "excluirRegistro" && front === "admin") {
       if (!args[1] || !await verifyCurrentPassword(env,user.id,String(args[1]))) return fail("Confirme sua senha atual para excluir este registro.",401);
       if (!args[2] || String(args[2]).trim()!==String(current.matricula).trim()) return fail("Os dados mudaram. Atualize a tela e tente novamente.",409);
+    } else if (method === "limparRegistro" && front === "admin") {
+      if (!args[1] || String(args[1]).trim()!==String(current.matricula).trim()) return fail("Os dados mudaram. Atualize a tela e tente novamente.",409);
     } else if (method === "excluirRegistro" && args[1]) {
       if (!await verifyCurrentPassword(env,user.id,String(args[1]))) return fail("Senha incorreta.",401);
     }
@@ -1148,7 +1153,7 @@ async function compat(request, env, user, body) {
     await bumpTermsRevision(env);
     await env.DB.prepare("DELETE FROM cadastro_sensitive WHERE unit_code=? AND matricula=?").bind(current.unit_code,current.matricula).run();
     await audit(env,user,method === "excluirRegistro" ? "DELETE" : "CLEAR","term",current.record_uuid,current.unit_code,{matricula:current.matricula});
-    return success({success:true,message:method === "excluirRegistro" ? `Registro ${current.matricula} excluído com sucesso!` : "Registro limpo com sucesso!"});
+    return success({success:true,message:method === "excluirRegistro" ? "Registro " + current.matricula + " excluído com sucesso!" : "Registro limpo com sucesso!"});
   }
   if (method === "transferirRegistro") {
     const [id,originName,destName,server,history]=args;
