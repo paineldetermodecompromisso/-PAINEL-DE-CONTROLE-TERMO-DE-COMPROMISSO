@@ -121,15 +121,15 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
         <div class="field">
           <label for="password">Senha inicial</label>
           <div class="password-control">
-            <input id="password" type="password" minlength="8" autocomplete="new-password" required>
+            <input id="password" type="password" minlength="4" autocomplete="new-password" required>
             <button class="eye-btn" type="button" data-toggle-password="password" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
           </div>
-          <div class="hint">Mínimo de 8 caracteres. A troca será obrigatória no primeiro acesso.</div>
+          <div class="hint">Mínimo de 4 caracteres. A troca será obrigatória no primeiro acesso.</div>
         </div>
         <div class="field">
           <label for="passwordConfirm">Repetir senha</label>
           <div class="password-control">
-            <input id="passwordConfirm" type="password" minlength="8" autocomplete="new-password" required>
+            <input id="passwordConfirm" type="password" minlength="4" autocomplete="new-password" required>
             <button class="eye-btn" type="button" data-toggle-password="passwordConfirm" aria-label="Mostrar confirmação de senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
           </div>
           <div id="createPasswordMatch" class="match-message" aria-live="polite"></div>
@@ -164,14 +164,14 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     <div class="field">
       <label for="resetPassword">Nova senha</label>
       <div class="password-control">
-        <input id="resetPassword" type="password" minlength="8" autocomplete="new-password" required>
+        <input id="resetPassword" type="password" minlength="4" autocomplete="new-password" required>
         <button class="eye-btn" type="button" data-toggle-password="resetPassword" aria-label="Mostrar nova senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
       </div>
     </div>
     <div class="field">
       <label for="resetPasswordConfirm">Repetir nova senha</label>
       <div class="password-control">
-        <input id="resetPasswordConfirm" type="password" minlength="8" autocomplete="new-password" required>
+        <input id="resetPasswordConfirm" type="password" minlength="4" autocomplete="new-password" required>
         <button class="eye-btn" type="button" data-toggle-password="resetPasswordConfirm" aria-label="Mostrar confirmação de senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
       </div>
       <div id="resetPasswordMatch" class="match-message" aria-live="polite"></div>
@@ -318,7 +318,7 @@ el("resetOverlay").addEventListener("click",event=>{if(event.target===el("resetO
 el("resetForm").addEventListener("submit",event=>{
   event.preventDefault();if(!resetTarget)return;
   const first=el("resetPassword").value,second=el("resetPasswordConfirm").value;
-  if(first.length<8){el("resetError").textContent="A nova senha precisa ter pelo menos 8 caracteres.";el("resetError").style.display="block";return;}
+  if(first.length<4){el("resetError").textContent="A nova senha precisa ter pelo menos 4 caracteres.";el("resetError").style.display="block";return;}
   if(first!==second){el("resetError").textContent="As senhas não coincidem. Confira os dois campos.";el("resetError").style.display="block";return;}
   const btn=el("resetSubmit");btn.disabled=true;btn.textContent="SALVANDO...";
   google.script.run.withSuccessHandler(r=>{
@@ -336,7 +336,7 @@ el("createUserForm").addEventListener("submit",event=>{
   const role=el("role").value;
   const password=el("password").value;
   const confirmPassword=el("passwordConfirm").value;
-  if(password.length<8){feedback("formFeedback","A senha inicial precisa ter pelo menos 8 caracteres.","error");return;}
+  if(password.length<4){feedback("formFeedback","A senha inicial precisa ter pelo menos 4 caracteres.","error");return;}
   if(password!==confirmPassword){feedback("formFeedback","As senhas não coincidem. Confira os dois campos.","error");return;}
   const unitCode=["unit","operator"].includes(role)?el("singleUnit").value:null;
   const unitCodes=["sme","cme","supervisor","director"].includes(role)?selectedUnits():[];
