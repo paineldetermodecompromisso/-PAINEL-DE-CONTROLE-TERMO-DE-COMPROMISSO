@@ -4,6 +4,8 @@ const SESSION_HOURS = 8;
 const PBKDF2_ITERATIONS = 100000;
 const ROLE_ADMIN = new Set(["super_admin", "admin"]);
 const ROLE_SUPERVISION = new Set(["super_admin", "admin", "director", "supervisor", "sme", "cme"]);
+const READ_CACHE_TTL_SECONDS = 330;
+const readCacheInflight = new Map();
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -63,13 +65,16 @@ async function getSession(request, env) {
   if (!token) return null;
   const tokenHash = await sha256(token);
   const row = await env.DB.prepare(`
-    SELECT s.id AS session_id, s.expires_at, u.id, u.username, u.display_name, u.role,
+    SELECT s.id AS session_id, s.expires_at, s.last_seen_at, u.id, u.username, u.display_name, u.role,
            u.unit_code, u.active, u.must_change_password
     FROM web_sessions s JOIN users u ON u.id=s.user_id
     WHERE s.token_hash=? AND s.expires_at>? AND u.active=1
   `).bind(tokenHash, nowIso()).first();
   if (!row) return null;
-  await env.DB.prepare("UPDATE web_sessions SET last_seen_at=? WHERE id=?").bind(nowIso(), row.session_id).run();
+  const lastSeenAt = Date.parse(row.last_seen_at || "");
+  if (!Number.isFinite(lastSeenAt) || Date.now() - lastSeenAt >= 15 * 60 * 1000) {
+    await env.DB.prepare("UPDATE web_sessions SET last_seen_at=? WHERE id=?").bind(nowIso(), row.session_id).run();
+  }
   return row;
 }
 async function canAccessUnit(env, user, unitCode) {
@@ -268,7 +273,7 @@ async function getUnits(env) {
   const r = await env.DB.prepare("SELECT code,name FROM units WHERE active=1 ORDER BY name").all();
   return r.results || [];
 }
-async function fetchRecords(env, user, front) {
+async function fetchRecords(env, user, front, accessibleUnitsOverride = null) {
   let sql = `SELECT t.*,u.name AS unit_name FROM terms t JOIN units u ON u.code=t.unit_code WHERE t.active=1`;
   const params = [];
   if (front === "units") {
@@ -277,7 +282,7 @@ async function fetchRecords(env, user, front) {
     params.push(user.unit_code);
   } else {
     if (!ROLE_SUPERVISION.has(user.role)) return [];
-    const accessible = await getAccessibleUnits(env, user);
+    const accessible = Array.isArray(accessibleUnitsOverride) ? accessibleUnitsOverride : await getAccessibleUnits(env, user);
     if (!accessible.length) return [];
     sql += ` AND t.unit_code IN (${accessible.map(() => "?").join(",")})`;
     params.push(...accessible);
@@ -286,6 +291,62 @@ async function fetchRecords(env, user, front) {
   const r = await env.DB.prepare(sql).bind(...params).all();
   return (r.results || []).map(formatRecord);
 }
+
+async function getTermsRevision(env) {
+  const row = await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='terms_revision'").first();
+  return String(row?.setting_value || "0");
+}
+
+async function bumpTermsRevision(env) {
+  const revision = crypto.randomUUID();
+  await env.DB.prepare(`INSERT INTO app_settings(setting_key,setting_value,updated_at)
+    VALUES('terms_revision',?,?)
+    ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at`)
+    .bind(revision,nowIso()).run();
+}
+
+async function cachedRead(cacheKey, loader) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  if (!cache) return loader();
+  try {
+    const cached = await cache.match(cacheKey);
+    if (cached) return await cached.json();
+  } catch {}
+  const key = cacheKey.url;
+  const pendingExisting = readCacheInflight.get(key);
+  if (pendingExisting) return pendingExisting;
+  const pending = (async () => {
+    const value = await loader();
+    try {
+      await cache.put(cacheKey, new Response(JSON.stringify(value), {
+        status:200,
+        headers:{
+          "content-type":"application/json; charset=utf-8",
+          "cache-control":`public, max-age=${READ_CACHE_TTL_SECONDS}`
+        }
+      }));
+    } catch {}
+    return value;
+  })();
+  readCacheInflight.set(key,pending);
+  try {
+    return await pending;
+  } finally {
+    if (readCacheInflight.get(key) === pending) readCacheInflight.delete(key);
+  }
+}
+
+async function fetchRecordsCached(env, user, front, requestUrl) {
+  const accessibleUnits = front === "units" ? [user.unit_code].filter(Boolean) : await getAccessibleUnits(env,user);
+  const scope = [...new Set(accessibleUnits.map(String))].sort();
+  const revision = await getTermsRevision(env);
+  const cacheIdentity = JSON.stringify({version:2,front,scope,revision});
+  const digest = await sha256(cacheIdentity);
+  const origin = new URL(requestUrl).origin;
+  const cacheKey = new Request(`${origin}/__d1_terms_read_cache__/${digest}`,{method:"GET"});
+  return cachedRead(cacheKey,() => fetchRecords(env,user,front,accessibleUnits));
+}
+
 function calculateStats(records) {
   const stats = { total:records.length, concluido:0, concluidos:0, requerAtencao:0, aguardando:0, pendentes:0, faltaContato:0, ausenciaSinal:0, faltaEquipamento:0, mariaDaPenha:0, mariaPenha:0, agendadosHoje:0, unidades:{} };
   const today = localDateString();
@@ -324,7 +385,6 @@ async function ensureLegacyImportSchema(env) {
 }
 
 async function recalcAll(env, unitCode = null) {
-  await ensureLegacyImportSchema(env);
   const rows = await env.DB.prepare(`SELECT row_id,status,finalization_status,final_date FROM terms WHERE active=1 AND legacy_status_locked=0 ${unitCode ? "AND unit_code=?" : ""}`).bind(...(unitCode ? [unitCode] : [])).all();
   const statements = [];
   for (const r of (rows.results || [])) {
@@ -336,7 +396,10 @@ async function recalcAll(env, unitCode = null) {
         .bind(nextStatus,nextArchive,nextArchived,nowIso(),r.row_id));
     }
   }
-  if (statements.length) await env.DB.batch(statements);
+  if (statements.length) {
+    await env.DB.batch(statements);
+    await bumpTermsRevision(env);
+  }
 }
 async function sensitiveEncrypt(env, object) {
   if (!env.APP_ENCRYPTION_KEY) throw new Error("A chave de criptografia de cadastro ainda não foi configurada.");
@@ -544,6 +607,7 @@ async function applyLegacyExcelSync(env,user,plan) {
     }
   }
   for (let i=0;i<statements.length;i+=50) await env.DB.batch(statements.slice(i,i+50));
+  if (statements.length) await bumpTermsRevision(env);
   await audit(env,user,"LEGACY_EXCEL_SYNC","terms",null,null,{
     sourceFileName:plan.sourceFileName,total:plan.summary.total,new:plan.summary.novos,updated:plan.summary.atualizados,
     moved:plan.summary.movidos,unchanged:plan.summary.inalterados,preservedMissing:plan.summary.foraDoArquivo
@@ -552,7 +616,6 @@ async function applyLegacyExcelSync(env,user,plan) {
 }
 
 async function compat(request, env, user, body) {
-  await ensureLegacyImportSchema(env);
   const method = request.url.split("/api/compat/")[1]?.split("?")[0] || "";
   const args = Array.isArray(body.args) ? body.args : [];
   const front = body.front === "admin" ? "admin" : "units";
@@ -564,6 +627,7 @@ async function compat(request, env, user, body) {
 
   if (method === "analyzeLegacyExcelUpdate" || method === "applyLegacyExcelUpdate") {
     if (user.role !== "super_admin") return fail("Somente o superadministrador pode importar ou atualizar as planilhas.",403);
+    await ensureLegacyImportSchema(env);
     let plan;
     try { plan = await prepareLegacyExcelSync(env,user,args[0] || {}); }
     catch (error) { return fail(error instanceof Error ? error.message : "Planilha inválida.",400); }
@@ -695,6 +759,7 @@ async function compat(request, env, user, body) {
 
   if (method === "importLegacyTerms") {
     if (user.role !== "super_admin") return fail("Somente o superadministrador pode importar o histórico.",403);
+    await ensureLegacyImportSchema(env);
     const payload = args[0] || {};
     const rows = Array.isArray(payload.records) ? payload.records : [];
     if (payload.version !== 1 || rows.length !== 1178) return fail("Arquivo de migração inválido. Esperados 1.178 registros.",400);
@@ -739,6 +804,7 @@ async function compat(request, env, user, body) {
       const result = await env.DB.batch(statements.slice(i,i+50));
       inserted += (result || []).reduce((sum,item) => sum + Number(item?.meta?.changes || 0),0);
     }
+    if (inserted > 0) await bumpTermsRevision(env);
     const totalRows = await env.DB.prepare("SELECT legacy_source_sheet,COUNT(*) AS total FROM terms WHERE legacy_source_sheet IS NOT NULL GROUP BY legacy_source_sheet").all();
     const totals = Object.fromEntries((totalRows.results || []).map(row => [row.legacy_source_sheet,Number(row.total)]));
     await audit(env,user,"LEGACY_IMPORT","terms",null,null,{inserted,skipped:rows.length-inserted,counts:totals});
@@ -924,7 +990,7 @@ async function compat(request, env, user, body) {
   if (method === "listarUnidades") return success({ success:true, data:await getUnits(env) });
 
   if (method === "buscarTodosRegistros") {
-    const records = await fetchRecords(env,user,front);
+    const records = await fetchRecordsCached(env,user,front,request.url);
     if (front === "units") return success(JSON.stringify({ success:true, data:records, stats:calculateStats(records) }));
     const units = [...new Set(records.map(r=>r.colI_local).filter(Boolean))];
     const situations = [...new Set(records.map(r=>r.colG_status).filter(Boolean))];
@@ -934,12 +1000,15 @@ async function compat(request, env, user, body) {
   }
   if (method === "buscarRegistroPorID") {
     const id = String(args[0] ?? "");
-    const recs = await fetchRecords(env,user,"units");
-    const record = recs.find(r=>String(r.colA_id)===id);
+    if (!["unit","operator"].includes(user.role) || !user.unit_code) return fail("Perfil não autorizado.",403);
+    const row = await env.DB.prepare(`SELECT t.*,u.name AS unit_name FROM terms t JOIN units u ON u.code=t.unit_code
+      WHERE t.active=1 AND t.archived_for_unit=0 AND t.unit_code=? AND t.matricula=? ORDER BY t.row_id DESC LIMIT 1`)
+      .bind(user.unit_code,id).first();
+    const record = row ? formatRecord(row) : null;
     return success(JSON.stringify(record ? { success:true, registro:record } : { success:false, error:"ID não encontrado" }));
   }
   if (method === "obterEstatisticas") {
-    const records = await fetchRecords(env,user,front);
+    const records = await fetchRecordsCached(env,user,front,request.url);
     const stats = calculateStats(records);
     return success({ success:true, stats });
   }
@@ -970,6 +1039,7 @@ async function compat(request, env, user, body) {
     const archiveBucket = status === "CONCLUÍDO" ? "CONCLUIDOS" : "GERAL";
     const result = await env.DB.prepare(`INSERT INTO terms(record_uuid,matricula,person_name,situation,initial_date,initial_time,final_date,status,finalization_status,unit_code,server_name,observations,first_term_date,term_type,monitored_type,transfer_history,office_issued,created_by,updated_by,archive_bucket,archived_for_unit)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid,matricula,personName,situation,initial,localTimeString(),finalDate,status,d.finalizado || "PENDENTE",unitCode,d.servidor || "",d.observacoes || "",parseDate(d.dataPrimeiroTermo),d.tipoTermo || "",d.tipoMonitorado || "",d.historicoTransferencia || "",d.oficioEmitido || "",user.id,user.id,archiveBucket,status === "CONCLUÍDO" ? 1 : 0).run();
+    await bumpTermsRevision(env);
     await audit(env,user,"CREATE","term",uuid,unitCode,{matricula});
     return success({success:true,message:`Registro ${matricula} inserido com sucesso!`,row:result.meta?.last_row_id});
   }
@@ -988,6 +1058,7 @@ async function compat(request, env, user, body) {
     const archivedForUnit = status === "CONCLUÍDO" ? 1 : (d.finalizado !== undefined ? 0 : Number(current.archived_for_unit || 0));
     await env.DB.prepare(`UPDATE terms SET person_name=?,situation=?,initial_date=?,final_date=?,status=?,finalization_status=?,server_name=?,observations=?,first_term_date=?,term_type=?,monitored_type=?,office_issued=?,archive_bucket=?,archived_for_unit=?,legacy_status_locked=0,updated_by=?,updated_at=?,version=version+1 WHERE row_id=?`)
       .bind(d.nome ?? current.person_name,situation,initial,finalDate,status,finalization,d.servidor ?? current.server_name,d.observacoes ?? current.observations,parseDate(d.dataPrimeiroTermo) || current.first_term_date,d.tipoTermo ?? current.term_type,d.tipoMonitorado ?? current.monitored_type,d.oficioEmitido ?? current.office_issued,archiveBucket,archivedForUnit,user.id,nowIso(),rowId).run();
+    await bumpTermsRevision(env);
     await audit(env,user,"UPDATE","term",current.record_uuid,current.unit_code,{fields:Object.keys(d).filter(k=>k!=="rowNumber")});
     if (finalization === "FINALIZADO") await env.DB.prepare("DELETE FROM cadastro_sensitive WHERE unit_code=? AND matricula=?").bind(current.unit_code,current.matricula).run();
     return success({success:true,message:`Registro ${current.matricula} atualizado com sucesso!`});
@@ -1003,6 +1074,7 @@ async function compat(request, env, user, body) {
       if (!await verifyCurrentPassword(env,user.id,String(args[1]))) return fail("Senha incorreta.",401);
     }
     await env.DB.prepare("UPDATE terms SET active=0,deleted_at=?,deleted_by=?,updated_at=?,version=version+1 WHERE row_id=?").bind(nowIso(),user.id,nowIso(),rowId).run();
+    await bumpTermsRevision(env);
     await env.DB.prepare("DELETE FROM cadastro_sensitive WHERE unit_code=? AND matricula=?").bind(current.unit_code,current.matricula).run();
     await audit(env,user,method === "excluirRegistro" ? "DELETE" : "CLEAR","term",current.record_uuid,current.unit_code,{matricula:current.matricula});
     return success({success:true,message:method === "excluirRegistro" ? `Registro ${current.matricula} excluído com sucesso!` : "Registro limpo com sucesso!"});
@@ -1024,6 +1096,7 @@ async function compat(request, env, user, body) {
       env.DB.prepare("INSERT INTO term_transfers(id,record_uuid,from_unit_code,to_unit_code,transfer_server,history_text,transferred_by) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),record.record_uuid,origin,destination,String(server).toUpperCase(),historyText,user.id),
       env.DB.prepare("UPDATE cadastro_sensitive SET unit_code=?,updated_at=? WHERE unit_code=? AND matricula=?").bind(destination,nowIso(),origin,record.matricula)
     ]);
+    await bumpTermsRevision(env);
     await audit(env,user,"TRANSFER","term",record.record_uuid,origin,{to:destination,matricula:String(id)});
     return success({success:true,message:`Registro ${id} transferido com sucesso de ${originName} para ${destName} por ${server}!`});
   }
@@ -1060,7 +1133,8 @@ async function compat(request, env, user, body) {
       if (!admin || !await verifyCurrentPassword(env,user.id,String(args[0] || ""))) return fail("Senha incorreta ou perfil não autorizado.",403);
     } else if (!(manager || ["unit","operator"].includes(user.role))) return fail("Perfil não autorizado para processamento.",403);
     await recalcAll(env,admin ? null : unit);
-    await env.DB.prepare(`UPDATE terms SET archived_for_unit=1,archive_bucket='CONCLUIDOS',updated_at=? WHERE active=1 AND status='CONCLUÍDO' AND legacy_status_locked=0 ${admin ? "" : "AND unit_code=?"}`).bind(...(admin ? [nowIso()] : [nowIso(),unit])).run();
+    const archiveResult = await env.DB.prepare(`UPDATE terms SET archived_for_unit=1,archive_bucket='CONCLUIDOS',updated_at=? WHERE active=1 AND status='CONCLUÍDO' AND legacy_status_locked=0 ${admin ? "" : "AND unit_code=?"}`).bind(...(admin ? [nowIso()] : [nowIso(),unit])).run();
+    if (Number(archiveResult.meta?.changes || 0) > 0) await bumpTermsRevision(env);
     await audit(env,user,"PROCESS","terms",null,unit,{});
     return success({success:true,message:"Processamento executado com sucesso!",mensagem:"Processamento executado com sucesso!"});
   }
@@ -1073,7 +1147,8 @@ export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil((async () => {
       await recalcAll(env);
-      await env.DB.prepare(`UPDATE terms SET archived_for_unit=1,archive_bucket='CONCLUIDOS',updated_at=? WHERE active=1 AND status='CONCLUÍDO' AND legacy_status_locked=0 AND (archived_for_unit=0 OR archive_bucket<>'CONCLUIDOS')`).bind(nowIso()).run();
+      const archiveResult = await env.DB.prepare(`UPDATE terms SET archived_for_unit=1,archive_bucket='CONCLUIDOS',updated_at=? WHERE active=1 AND status='CONCLUÍDO' AND legacy_status_locked=0 AND (archived_for_unit=0 OR archive_bucket<>'CONCLUIDOS')`).bind(nowIso()).run();
+      if (Number(archiveResult.meta?.changes || 0) > 0) await bumpTermsRevision(env);
     })());
   },
   async fetch(request, env) {
