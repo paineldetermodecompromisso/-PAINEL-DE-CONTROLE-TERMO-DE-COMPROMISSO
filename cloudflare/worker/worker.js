@@ -1298,7 +1298,8 @@ async function handleChat(request,env,user,url) {
       await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role='super_admin'").bind(now,c.id).run();
       if(markRead) await env.DB.prepare("UPDATE chat_messages SET read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role='super_admin'").bind(now,c.id).run();
     }
-    return json({success:true,conversation:c,messages});
+    const updatedMessages=await chatListMessages(env,c.id,url.searchParams.get("after")||"");
+    return json({success:true,conversation:c,messages:updatedMessages});
   }
   if (path==="/api/chat/messages" && request.method==="POST") {
     const body=await readJson(request);
