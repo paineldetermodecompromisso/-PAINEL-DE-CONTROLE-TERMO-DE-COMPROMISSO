@@ -1234,6 +1234,8 @@ function chatUserName(user, unitName) {
   return user.display_name || user.username;
 }
 async function chatConversation(env,user) {
+  // The superadministrator is the recipient of unit support, never a participant in a self-chat.
+  if (user.role === "super_admin") return null;
   let row=await env.DB.prepare("SELECT * FROM chat_conversations WHERE user_id=?").bind(user.id).first();
   if (row) return row;
   const unitName=await unitNameFromCode(env,user.unit_code);
@@ -1268,12 +1270,18 @@ async function handleChat(request,env,user,url) {
     if (user.role==="super_admin") {
       row=await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_messages WHERE sender_role<>'super_admin' AND read_at IS NULL").first();
     } else {
-      row=await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id WHERE c.user_id=? AND m.sender_role='super_admin' AND m.read_at IS NULL").bind(user.id).first();
+      const now=nowIso();
+      // A live unit session confirms delivery even while the chat panel is closed.
+      // Read is recorded only when the conversation itself is opened.
+      await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id IN (SELECT id FROM chat_conversations WHERE user_id=?) AND sender_role='super_admin'").bind(now,user.id).run();
+      row=await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id WHERE c.user_id=? AND c.user_role<>'super_admin' AND m.sender_role='super_admin' AND m.read_at IS NULL").bind(user.id).first();
     }
     return json({success:true,unreadCount:Number(row?.total||0)});
   }
   if (path==="/api/chat/conversation" && request.method==="GET") {
+    if (user.role === "super_admin") return json({success:false,error:"A conta administradora não possui conversa de atendimento própria."},403);
     const c=await chatConversation(env,user);
+    if (!c) return json({success:false,error:"Não foi possível localizar a conversa desta unidade."},404);
     return json({success:true,conversation:c});
   }
   if (path==="/api/chat/admin/conversations" && request.method==="GET") {
@@ -1281,6 +1289,7 @@ async function handleChat(request,env,user,url) {
     const rows=await env.DB.prepare(`SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,
       CASE WHEN m.sender_role='super_admin' THEN 'respondido' ELSE 'pendente' END AS status
       FROM chat_conversations c LEFT JOIN chat_messages m ON m.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1)
+      WHERE c.user_role<>'super_admin' AND c.unit_code IS NOT NULL
       ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500`).all();
     return json({success:true,conversations:rows.results||[]});
   }

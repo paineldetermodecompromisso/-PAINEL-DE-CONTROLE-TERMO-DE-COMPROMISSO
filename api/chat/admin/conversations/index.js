@@ -13,7 +13,19 @@ module.exports = async function handler(req, res) {
   try {
     // A autorização é feita uma única vez no Worker, que é a fonte de verdade
     // para sessão e papel. Evita divergência entre a pré-checagem do proxy e a rota.
-    const upstream = await fetch(base + "/api/chat/admin/conversations", { method: "GET", headers });
+    // GET é idempotente: repetir uma falha transitória de conexão evita 502 por ECONNRESET.
+    let upstream;
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        upstream = await fetch(base + "/api/chat/admin/conversations", { method: "GET", headers });
+        break;
+      } catch (error) {
+        lastError = error;
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 250));
+      }
+    }
+    if (!upstream) throw lastError;
     const raw = await upstream.text();
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
