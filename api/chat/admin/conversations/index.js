@@ -31,7 +31,7 @@ module.exports = async function handler(req, res) {
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
     return res.status(upstream.status).send(raw);
   } catch (error) {
-    console.error("Chat admin conversations proxy error:", error);
+    console.error("Chat admin conversations proxy failure:", JSON.stringify({ code:"CHAT_ADMIN_CONVERSATIONS_PROXY_FAILED", method:"GET", path:"/api/chat/admin/conversations" }));
     return res.status(502).json({ success: false, error: "Não foi possível comunicar com o servidor do chat." });
   }
 };
