@@ -14,6 +14,7 @@ export default async function handler(req, res) {
     if (req.headers.cookie) headers.cookie = req.headers.cookie;
     if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
     if (req.headers["x-forwarded-for"]) headers["x-forwarded-for"] = req.headers["x-forwarded-for"];
+    if (req.headers["x-app-front"]) headers["x-app-front"] = req.headers["x-app-front"];
     const payload = req.body || {};
     const upstream = await fetch(upstreamUrl, { method:"POST", headers, body:JSON.stringify(payload) });
     const raw = await upstream.text();
