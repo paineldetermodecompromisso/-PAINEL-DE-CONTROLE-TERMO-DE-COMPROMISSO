@@ -5,6 +5,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>📊 PAINEL DE CONTROLE - TERMO DE COMPROMISSO</title>
+  <link rel="icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
+  <link rel="shortcut icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
+  <script>
+    (function(){
+      try {
+        const logged = localStorage.getItem("sistemaLogado") === "true";
+        const unit = localStorage.getItem("unidadeLogada");
+        const stamp = Number(localStorage.getItem("timestampLogin") || 0);
+        if (logged && unit && stamp && (Date.now() - stamp) < 8 * 60 * 60 * 1000) {
+          document.documentElement.classList.add("session-restoring");
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -51,6 +65,8 @@
     .login-container, .login-container * { font-family: 'Montserrat', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     .container > .header, .header { box-shadow: 0 10px 30px rgba(11,58,110,0.18); }
     .stat-card { box-shadow: 0 6px 18px rgba(11,58,110,0.12); }
+    html.session-restoring::before { content: "Restaurando sessão..."; position: fixed; inset: 0; z-index: 20000; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, #d3e4f6 0%, #e9f1fa 50%, #d9e9f7 100%); color: #1b2f4a; font: 700 14px Inter, sans-serif; letter-spacing: .3px; }
+    html.session-restoring #loginContainer { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
     .main-content { display: none; width: 100%; flex-direction: column; align-items: center; }
     .container { max-width: 1400px; width: 100%; margin: 0 auto; flex: 1; }
     .header { background: white; border-radius: 15px; padding: 0 25px; margin-bottom: 25px; box-shadow: 0 10px 40px rgba(0,0,0,0.1); display: flex; align-items: center; gap: 25px; min-height: 250px; box-sizing: border-box; flex-wrap: wrap; padding-bottom: 10px; width: 100%; }
@@ -72,7 +88,7 @@
     .unidade-info { background: #1f6fd015; padding: 0 15px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #1f6fd0; }
     .timer, .inactivity-timer { background: #17a2b8; color: white; padding: 0 15px; border-radius: 8px; font-size: 12px; gap: 8px; }
     .timer span, .inactivity-timer span { font-weight: bold; color: white; }
-    .btn-group { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-left: 10px; }
+    .btn-group { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-left: 0; }
     .btn { padding: 0 20px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.3s; gap: 8px; position: relative; overflow: hidden; }
     .btn.loading { cursor: wait; opacity: 0.8; }
     .btn.loading::before { content: ''; position: absolute; top: 0; left: 0; width: 0%; height: 100%; background: rgba(255,255,255,0.3); animation: progressBar 0.8s ease-in-out infinite; pointer-events: none; }
@@ -1075,8 +1091,8 @@
         <div class="header-content">
           <div class="header-titles"><h1>PAINEL DE CONTROLE - TERMO DE COMPROMISSO</h1><p class="header-subtitle">SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</p><p class="header-subtitle2">SECRETARIA DE ESTADO DE ADMINISTRAÇÃO PENITENCIÁRIA</p></div>
           <div class="header-controls">
-            <div class="header-info"><div class="unidade-info" id="unidadeLogadaDisplay"></div><div class="inactivity-timer" id="inactivityTimer">⏱️ Inatividade: <span id="inactivitySeconds">05:00</span></div><div class="timer" id="timer">🔄 Atualizando em: <span id="timerSeconds">60</span>s</div></div>
-            <div class="btn-group"><button class="btn btn-info" id="btnForcarEnvio" onclick="solicitarSenhaForcarEnvio()">🔄 Forçar Envio</button><button class="btn btn-secondary" id="btnLimparCache" onclick="limparCache()">🧹 Limpar Cache</button><button class="btn btn-secondary" id="btnSair" onclick="fazerLogout()">🚪 Sair</button></div>
+            <div class="header-info"><div class="unidade-info" id="unidadeLogadaDisplay"></div><div class="inactivity-timer" id="inactivityTimer">⏱️ Inatividade: <span id="inactivitySeconds">05:00</span></div></div>
+            <div class="btn-group"><button class="btn btn-secondary" id="btnSair" onclick="fazerLogout()">🚪 Sair</button></div>
           </div>
           <div class="header-totals">
             <span class="falta-contato">📞 Falta de contato: <span id="faltaContatoTotal" class="valor">0</span></span>
@@ -1818,6 +1834,7 @@ function iniciarTimerLimpezaBusca(){if(searchCleanupTimer)clearTimeout(searchCle
 function iniciarTimerLimpezaModalBusca(){if(modalSearchCleanupTimer)clearTimeout(modalSearchCleanupTimer);if(modalCloseTimer)clearTimeout(modalCloseTimer);modalSearchCleanupTimer=setTimeout(()=>{const modalSearchInput=document.getElementById('modalSearchInput');if(modalSearchInput&&modalSearchInput.value.trim()!==''){modalSearchInput.value='';filtrarTabelaModal();modalCloseTimer=setTimeout(()=>{fecharModalListagem();},5000);}},60000);}
 
 function inicializarSistema(){
+  document.documentElement.classList.remove("session-restoring");
   fecharTodosModais();
   document.getElementById('loginContainer').style.display='none';document.getElementById('mainContent').style.display='flex';document.getElementById('unidadeLogadaDisplay').innerHTML=unidadeLogada;document.getElementById('local').value=unidadeLogada;document.getElementById('local').disabled=true;['nome','situacao','dataInicial','dataPrimeiroTermo','finalizado','servidor','observacoes'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=true;});document.getElementsByName('tipoTermo').forEach(r=>{r.disabled=true;r.checked=false;});document.getElementsByName('tipoMonitorado').forEach(r=>{r.disabled=true;r.checked=false;});const ss=document.getElementById('finalizado');if(ss){ss.disabled=true;ss.value='PENDENTE';}carregarDados();iniciarTimer();setupEnterNavigation();iniciarMonitoramentoInatividade();const ci=document.getElementById('id');if(ci){ci.addEventListener('blur',verificarDuplicidadeAoSair);ci.addEventListener('keypress',function(e){if(e.key==='Enter'){e.preventDefault();verificarDuplicidadeAoSair();}});}document.getElementById('btnSimDuplicidade').onclick=function(){if(registroDuplicadoEncontrado){document.getElementById('modalDuplicidade').style.display='none';editarRegistro(registroDuplicadoEncontrado.rowNumber);registroDuplicadoEncontrado=null;}aguardandoConfirmacaoDuplicidade=false;};document.getElementById('btnNaoDuplicidade').onclick=function(){document.getElementById('modalDuplicidade').style.display='none';registroDuplicadoEncontrado=null;aguardandoConfirmacaoDuplicidade=false;document.getElementById('id').value='';verificarHabilitarNome();document.getElementById('id').focus();};if(!sessaoRestaurada){setTimeout(function(){mostrarModalInfo('LOGIN REALIZADO COM SUCESSO!',`<div class="info-text"><span class="atencao-vermelho">⚠️ ATENÇÃO ⚠️</span><p>Antes de prosseguir, verifique cuidadosamente as informações inseridas no sistema.</p><p>• Confira se todos os dados foram preenchidos corretamente.</p><p>• Certifique-se de que as datas informadas estão corretas.</p><p>• Revise todas as informações antes de salvar.</p><p>• Utilize as funcionalidades do sistema de forma responsável.</p></div><div class="info-highlight"><strong>SUPORTE:</strong><br>Em caso de dúvidas ou necessidade de suporte, entrar em contato através do funcional<br><div class="telefone-destaque" style="color:#dc3545;font-weight:bold;margin:15px 0;">(98) 9 9101-4442</div><strong>SOLICITE QUE O ATENDIMENTO SEJA DIRECIONADO AO ANALISTA YURI CRUZ.</strong></div>`,'success',true);},500);}sessaoRestaurada=false;}
 
@@ -1902,22 +1919,26 @@ function restaurarSessao(){
   sessaoRestaurada=true;
   google.script.run.withSuccessHandler(function(r){
     if(r && r.success && r.user && r.user.unitName === unidadeLogada){
+      document.getElementById('loginContainer').style.display='none';
+      document.documentElement.classList.remove("session-restoring");
       const iniciar = function(){ inicializarSistema(); };
       if(r.user.mustChangePassword && window.APP_PASSWORD) window.APP_PASSWORD.requireChange(r.user, iniciar);
       else iniciar();
     } else {
       limparSessao(); unidadeLogada="";
       document.getElementById('mainContent').style.display='none';
+      document.documentElement.classList.remove("session-restoring");
       document.getElementById('loginContainer').style.display='flex';
     }
   }).withFailureHandler(function(){
     limparSessao(); unidadeLogada="";
     document.getElementById('mainContent').style.display='none';
+    document.documentElement.classList.remove("session-restoring");
     document.getElementById('loginContainer').style.display='flex';
   }).authMe();
   return true;
 }
-function fazerLogout(){google.script.run.logoutSession();fecharTodosModais();pararMonitoramentoInatividade();if(timerInterval)clearInterval(timerInterval);limparSessao();unidadeLogada="";document.getElementById('mainContent').style.display='none';document.getElementById('loginContainer').style.display='flex';document.getElementById('loginUnidade').value='';document.getElementById('loginSenha').value='';document.getElementById('loginError').style.display='none';document.getElementById('local').disabled=false;document.getElementById('local').value='';const si=document.getElementById('loginSenha');if(si)si.type='password';}
+function fazerLogout(){document.documentElement.classList.remove("session-restoring");google.script.run.logoutSession();fecharTodosModais();pararMonitoramentoInatividade();if(timerInterval)clearInterval(timerInterval);limparSessao();unidadeLogada="";document.getElementById('mainContent').style.display='none';document.getElementById('loginContainer').style.display='flex';document.getElementById('loginUnidade').value='';document.getElementById('loginSenha').value='';document.getElementById('loginError').style.display='none';document.getElementById('local').disabled=false;document.getElementById('local').value='';const si=document.getElementById('loginSenha');if(si)si.type='password';}
 
 function formatarDataBrasil(d){if(!d)return'-';if(d.match(/^\d{2}\/\d{2}\/\d{4}$/))return d;if(d.match(/^\d{4}-\d{2}-\d{2}$/)){const p=d.split('-');return`${p[2]}/${p[1]}/${p[0]}`;}return d;}
 function setButtonLoading(id,l){const b=document.getElementById(id);if(!b)return;if(l){if(!b.originalText)b.originalText=b.innerHTML;b.classList.add('loading');b.disabled=true;}else{b.classList.remove('loading');b.disabled=false;if(b.originalText)b.innerHTML=b.originalText;}}
