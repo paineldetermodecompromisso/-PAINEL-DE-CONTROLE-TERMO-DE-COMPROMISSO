@@ -10,7 +10,7 @@
   overlay.innerHTML='<section id="tcChatPanel" role="dialog" aria-modal="true" aria-label="Chat com administrador"><header id="tcChatHead"><div><strong>CHAT COM O ADMINISTRADOR</strong><small>Atendimento centralizado · Yuri Cruz</small></div><button id="tcChatClose" aria-label="Fechar chat" type="button">×</button></header><div id="tcChatMessages"></div><footer id="tcChatComposer"><div id="tcChatStickerTray"></div><textarea id="tcChatDraft" maxlength="5000" placeholder="Digite sua mensagem..."></textarea><div class="tc-chat-tools"><button id="tcChatStickers" type="button">☺ Figurinhas</button><button id="tcChatImages" type="button">▧ Imagens</button><button id="tcChatAudio" type="button">● Gravar áudio</button><button id="tcChatSend" class="primary" type="button">Enviar</button><input id="tcChatFile" type="file" accept="image/*" multiple hidden></div><div id="tcChatNotice"></div></footer></section>';
   document.body.appendChild(overlay);
   const $=id=>document.getElementById(id), api=async(path,opts={})=>{const r=await fetch(path,{credentials:"same-origin",...opts});const d=await r.json().catch(()=>({}));if(!r.ok||d.success===false)throw new Error(d.error||"Falha no chat.");return d;};
-  let conversation=null,poll=null,recorder=null,chunks=[],busy=false,known=new Set();
+  let conversation=null,poll=null,backgroundPoll=null,recorder=null,chunks=[],busy=false,known=new Set();
   const stickers=["🙂","👏","🙏","👍","❤️","📌","📄","✅","⚠️","👋","🤝","💬"];
   stickers.forEach(s=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.addEventListener("click",()=>sendSticker(s));$("tcChatStickerTray").appendChild(b);});
   function notice(t){$("tcChatNotice").textContent=t||"";}
@@ -29,8 +29,8 @@
     }
     area.scrollTop=area.scrollHeight;
   }
-  async function refresh(){if(!conversation)return;try{const d=await api("/api/chat/messages?conversationId="+encodeURIComponent(conversation.id));draw(d.messages||[]);}catch(e){notice(e.message);}}
-  async function open(){overlay.style.display="flex";notice("Carregando conversa...");try{const d=await api("/api/chat/conversation");conversation=d.conversation;known.clear();$("tcChatMessages").innerHTML="";await refresh();notice("");if(poll)clearInterval(poll);poll=setInterval(refresh,4000);$("tcChatDraft").focus();}catch(e){notice(e.message);}}
+  async function refresh(markRead){if(!conversation)return;try{const d=await api("/api/chat/messages?conversationId="+encodeURIComponent(conversation.id)+"&read="+(markRead?"1":"0"));draw(d.messages||[]);}catch(e){notice(e.message);}}
+  async function open(){overlay.style.display="flex";notice("Carregando conversa...");try{if(!conversation){const d=await api("/api/chat/conversation");conversation=d.conversation;}known.clear();$("tcChatMessages").innerHTML="";await refresh(true);notice("");if(poll)clearInterval(poll);poll=setInterval(()=>refresh(true),4000);$("tcChatDraft").focus();}catch(e){notice(e.message);}}
   function close(){overlay.style.display="none";if(poll)clearInterval(poll);poll=null;}
   async function send(type,body,attachments,stickerId){if(busy)return;busy=true;notice("Enviando...");try{await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type,body,attachments,stickerId})});$("tcChatDraft").value="";await refresh();notice("");}catch(e){notice(e.message);}finally{busy=false;}}
   async function sendSticker(s){await send("sticker","",[],String(stickers.indexOf(s)));}
@@ -46,4 +46,5 @@
   $("tcChatAudio").addEventListener("click",async()=>{if(recorder&&recorder.state==="recording"){recorder.stop();$("tcChatAudio").textContent="● Gravar áudio";return;}try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});recorder=new MediaRecorder(stream);chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());try{const blob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});const file=new File([blob],"mensagem.webm",{type:blob.type});const item=await upload(file);await send("audio","",[item]);}catch(err){notice(err.message);}};recorder.start();$("tcChatAudio").textContent="■ Parar gravação";notice("Gravando áudio...");}catch(e){notice("Permita o acesso ao microfone para gravar áudio.");}});
   $("tcChatClose").addEventListener("click",close);
   launch.addEventListener("click",()=>{if(window.APP_AUTH_USER&&window.APP_AUTH_USER.role==="super_admin"){location.href="/chat/";return;}open();});
+  if(!(window.APP_AUTH_USER&&window.APP_AUTH_USER.role==="super_admin")){api("/api/chat/conversation").then(d=>{conversation=d.conversation;refresh(false);if(backgroundPoll)clearInterval(backgroundPoll);backgroundPoll=setInterval(()=>refresh(false),12000);}).catch(e=>notice(e.message));}
 })();
