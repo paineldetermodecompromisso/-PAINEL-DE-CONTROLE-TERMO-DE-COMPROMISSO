@@ -586,7 +586,7 @@
       </div>
       <div class="search-section-header">
         <label>🔍 Buscar por Matrícula ou Nome:</label>
-        <input type="text" id="campoBusca" name="filtroRegistroTermos" class="search-input-header" placeholder="Digite a matrícula ou nome do interno..." value="" autocomplete="off" autocapitalize="off" spellcheck="false" onkeyup="aplicarTodosFiltros()">
+        <input type="search" id="campoBusca" name="adminTermLookupField" class="search-input-header" placeholder="Digite a matrícula ou nome do interno..." value="" autocomplete="new-password" autocapitalize="off" spellcheck="false" readonly onfocus="if(this.readOnly){this.value='';this.readOnly=false;}" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" onkeyup="aplicarTodosFiltros()">
         <button class="btn-search-header btn-limpar-header" onclick="limparBusca()">🗑 Limpar</button>
         <button class="btn-search-header btn-atualizar-header" onclick="atualizarDashboard()">🔄 Atualizar</button>
         <button class="btn-search-header btn-demonstrativo-header" onclick="gerarDemonstrativo()">📄 Gerar Demonstrativo</button>
