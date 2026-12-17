@@ -68,11 +68,14 @@ function safeFilename(value) {
 }
 function diagnostic(request, details = {}) {
   const url = new URL(request.url);
+  const safePath = url.pathname
+    .replace(new RegExp("^/api/chat/upload/[a-f0-9]{64}$", "i"), "/api/chat/upload/[ticket]")
+    .replace(new RegExp("^/api/chat/media/[a-f0-9]{64}$", "i"), "/api/chat/media/[ticket]");
   const appFront = request.headers.get("x-app-front") || null;
   const chatFront = request.headers.get("x-chat-front") || url.searchParams.get("front") || null;
   console.warn(JSON.stringify({
     event: "chat_diagnostic",
-    endpoint: url.pathname,
+    endpoint: safePath,
     method: request.method,
     appFront,
     chatFront,
@@ -151,12 +154,12 @@ async function bootstrapChatSession(request, env) {
   if (existingToken) {
     const existingHash = await sha256(existingToken);
     const existing = await env.DB.prepare(`
-      SELECT cs.user_id,cs.front,cs.expires_at,u.id,u.username,u.display_name,u.role,u.unit_code,units.name AS unit_name
+      SELECT cs.user_id,cs.front,cs.user_role AS session_role,cs.unit_code AS session_unit,cs.expires_at,u.id,u.username,u.display_name,u.role,u.unit_code,units.name AS unit_name
       FROM chat_sessions cs JOIN users u ON u.id=cs.user_id
       LEFT JOIN units ON units.code=u.unit_code
       WHERE cs.token_hash=? AND cs.expires_at>? AND u.active=1
     `).bind(existingHash, nowIso()).first();
-    if (existing && existing.user_id === appUser.id && existing.front === front && existing.role === appUser.role && (existing.unit_code || "") === (appUser.unit_code || "")) {
+    if (existing && existing.user_id === appUser.id && existing.front === front && existing.role === appUser.role && existing.session_role === appUser.role && (existing.unit_code || "") === (appUser.unit_code || "") && (existing.session_unit || "") === (appUser.unit_code || "")) {
       return json({ success: true, user: userPayload(existing), session: "reused" });
     }
   }
@@ -171,7 +174,7 @@ async function bootstrapChatSession(request, env) {
     appUser.unit_code || null, isoAfter(CHAT_SESSION_HOURS * 3600), createdAt, createdAt
   ).run();
 
-  diagnostic(request, { expectedCookie: serviceCookie, cookiePresent: true, sessionFound: true, profile: appUser.role, step: "chat_session_created", status: 200 });
+  diagnostic(request, { expectedCookie: serviceCookie, cookiePresent: false, sessionFound: true, profile: appUser.role, step: "chat_session_created", status: 200 });
   return json(
     { success: true, user: userPayload(appUser), session: "created" },
     200,
@@ -198,8 +201,10 @@ async function getChatSession(request, env) {
     LEFT JOIN units ON units.code=u.unit_code
     WHERE cs.token_hash=? AND cs.front=? AND cs.expires_at>? AND u.active=1
   `).bind(hash, front, nowIso()).first();
+  if (user && user.must_change_password) {
+    throw new ChatError(428, "PASSWORD_CHANGE_REQUIRED", "Atualize sua senha principal para continuar usando o chat.", "chat_session");
+  }
   if (!user || user.role !== user.session_role || (user.unit_code || "") !== (user.session_unit || "") ||
-      user.must_change_password ||
       (front === "chat_admin" && user.role !== "super_admin") ||
       (front === "units" && (!UNIT_ROLES.has(user.role) || !user.unit_code))) {
     diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: false, profile: user?.role, step: "chat_session_lookup", status: 401, code: "CHAT_SESSION_NOT_FOUND" });
@@ -701,6 +706,7 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") return json({ success: true, service: "chat-api", database: !!env.DB, media: !!env.CHAT_MEDIA });
     if (!(await proxyAuthorized(request, env))) return fail(403, "CHAT_PROXY_UNAUTHORIZED", "Proxy do chat não autorizado.", "proxy_auth", request);
 
+    let authenticatedUser = null;
     try {
       if (url.pathname === "/api/chat/session" && request.method === "POST") return await bootstrapChatSession(request, env);
       if (url.pathname === "/api/chat/logout" && request.method === "POST") {
@@ -712,17 +718,18 @@ export default {
         return json({ success: true }, 200, { "set-cookie": cookieHeader(cookieName, "", 0) });
       }
       const user = await getChatSession(request, env);
+      authenticatedUser = user;
       return await handleChat(request, env, user, url);
     } catch (error) {
       if (error instanceof ChatError) {
         return fail(error.status, error.code, error.message, error.phase, request, {
-          profile: null,
-          expectedCookie: expectedChatCookie(request.headers.get("x-chat-front") || ""),
-          cookiePresent: !!parseCookies(request)[expectedChatCookie(request.headers.get("x-chat-front") || "")],
-          sessionFound: false,
+          profile: authenticatedUser?.role || null,
+          expectedCookie: authenticatedUser ? expectedChatCookie(authenticatedUser.chat_front) : expectedChatCookie(request.headers.get("x-chat-front") || ""),
+          cookiePresent: !!parseCookies(request)[authenticatedUser ? expectedChatCookie(authenticatedUser.chat_front) : expectedChatCookie(request.headers.get("x-chat-front") || "")],
+          sessionFound: !!authenticatedUser,
         });
       }
-      diagnostic(request, { step: "unhandled_exception", status: 500, code: "CHAT_INTERNAL_ERROR" });
+      diagnostic(request, { profile: authenticatedUser?.role || null, expectedCookie: authenticatedUser ? expectedChatCookie(authenticatedUser.chat_front) : null, cookiePresent: !!parseCookies(request)[authenticatedUser ? expectedChatCookie(authenticatedUser.chat_front) : ""], sessionFound: !!authenticatedUser, step: "unhandled_exception", status: 500, code: "CHAT_INTERNAL_ERROR" });
       return json({ success: false, error: "Falha interna ao processar a operação do chat.", code: "CHAT_INTERNAL_ERROR", phase: "internal" }, 500);
     }
   },
