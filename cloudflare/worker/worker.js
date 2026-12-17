@@ -1260,7 +1260,6 @@ async function chatListMessages(env,conversationId,afterId) {
 }
 async function handleChat(request,env,user,url) {
   const path=url.pathname.replace(/\/+$/,"")||"/";
-  if (path.startsWith("/api/chat/admin/") && user.role!=="super_admin") return json({success:false,error:"Sessão administrativa necessária."},403);
   if (!env.CHAT_MEDIA) return json({success:false,error:"Armazenamento de mídia não configurado."},503);
   if (user.must_change_password) return json({success:false,error:"Atualize sua senha para usar o chat."},428);
   if (path==="/api/chat/unread" && request.method==="GET") {
@@ -1284,7 +1283,7 @@ async function handleChat(request,env,user,url) {
       ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500`).all();
     return json({success:true,conversations:rows.results||[]});
   }
-  if ((path==="/api/chat/messages" || path==="/api/chat/admin/messages") && request.method==="GET") {
+  if (path==="/api/chat/messages" && request.method==="GET") {
     const id=url.searchParams.get("conversationId")||"";
     const c=id?await chatRequireConversation(env,user,id):user.role==="super_admin"?null:await chatConversation(env,user);
     if(!c) return json({success:false,error:"Conversa não encontrada."},404);
@@ -1301,11 +1300,16 @@ async function handleChat(request,env,user,url) {
     const updatedMessages=await chatListMessages(env,c.id,url.searchParams.get("after")||"");
     return json({success:true,conversation:c,messages:updatedMessages});
   }
-  if ((path==="/api/chat/messages" || path==="/api/chat/admin/messages") && request.method==="POST") {
+  if (path==="/api/chat/messages" && request.method==="POST") {
     const body=await readJson(request);
     let c;
-    if(user.role==="super_admin") c=await chatRequireConversation(env,user,String(body.conversationId||""));
-    else c=await chatConversation(env,user);
+    const requestedConversationId=String(body.conversationId||"");
+    if(user.role==="super_admin") c=await chatRequireConversation(env,user,requestedConversationId);
+    else {
+      // Unit accounts must never silently fall back to their own conversation when the central admin sends.
+      if(requestedConversationId) return json({success:false,error:"Esta conversa exige uma sessão de administrador."},403);
+      c=await chatConversation(env,user);
+    }
     if(!c) return json({success:false,error:"Conversa não encontrada."},404);
     const type=String(body.type||"text");
     if(!["text","sticker","image","audio"].includes(type)) return json({success:false,error:"Tipo de mensagem inválido."},400);
@@ -1330,7 +1334,7 @@ async function handleChat(request,env,user,url) {
     await env.DB.prepare("UPDATE chat_conversations SET updated_at=?,last_message_at=?,last_message_sender_role=? WHERE id=?").bind(now,now,user.role,c.id).run();
     return json({success:true,messageId:id});
   }
-  if((path==="/api/chat/upload" || path==="/api/chat/admin/upload") && request.method==="POST") {
+  if(path==="/api/chat/upload" && request.method==="POST") {
     const cId=url.searchParams.get("conversationId")||"";
     const c=await chatRequireConversation(env,user,cId);
     if(!c) return json({success:false,error:"Conversa não encontrada."},404);
