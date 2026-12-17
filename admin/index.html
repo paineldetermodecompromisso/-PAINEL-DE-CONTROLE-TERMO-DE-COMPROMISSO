@@ -456,6 +456,36 @@
     .btn-excluir-card { background: var(--red); color: #fff; border: none; border-radius: 9px; padding: 8px 14px; font-size: 11px; font-weight: 700; cursor: pointer; font-family: 'Inter', sans-serif; text-transform: uppercase; }
     .btn-excluir-card:hover { background: #b91c1c; }
     @media print { .grupo-botoes-linha, .btn-cache { display: none !important; } }
+  
+    /* Ajuste do cabeçalho: controles no alto, à direita do título. */
+    .app-header { align-items: flex-start; }
+    .header-left { flex: 1 1 540px; }
+    .top-bar-info-bloco {
+      margin-left: auto;
+      align-self: flex-start;
+      justify-content: flex-end;
+      max-width: 100%;
+    }
+    @media (max-width: 1120px) {
+      .header-left { flex-basis: 100%; }
+      .top-bar-info-bloco {
+        width: fit-content;
+        max-width: 100%;
+        margin-left: auto;
+        align-self: flex-end;
+        justify-content: flex-end;
+      }
+    }
+    @media (max-width: 650px) {
+      .header-left { align-items: flex-start; }
+      .header-logo { width: 64px; height: 64px; min-width: 64px; }
+      .header-text h1 { font-size: 18px; }
+      .top-bar-info-bloco {
+        width: 100%;
+        justify-content: flex-start;
+      }
+    }
+
   </style>
   <script>window.APP_CONFIG = { front: "admin" };</script>
   <script src="/shared/gs-bridge.js"></script>
@@ -477,8 +507,8 @@
       </div>
       <div class="top-bar-info-bloco">
         <span class="timer-display" id="topBarInfo">CARREGANDO...</span>
-        <button class="btn-cache" onclick="limparCache()">🗄 LIMPAR CACHE</button>
-        <button class="btn-cache" onclick="abrirModalSenha('processar')">⚡ PROCESSAR</button>
+        <button id="btnLimparCache" class="btn-cache" style="display:none" onclick="limparCache()">🗄 LIMPAR CACHE</button>
+        <button id="btnProcessar" class="btn-cache" style="display:none" onclick="abrirModalSenha('processar')">⚡ PROCESSAR</button>
       </div>
     </div>
 
