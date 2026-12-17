@@ -936,7 +936,7 @@
         if (response.success) {
           dadosCompletos = response.data;
           atualizarContadoresAbas();
-          totalRegistrosMaria = dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado)).length;
+          totalRegistrosMaria = obterRegistrosGerais().filter(i => isMariaDaPenha(i.colN_tipoMonitorado)).length;
           preencherFiltros(response.filtros);
           restaurarSelecaoFiltros(filtrosAtuais);
           aplicarTodosFiltros();
@@ -1016,7 +1016,7 @@
       const bloco = document.getElementById('resumoGrupoUnidadeHeader');
       const lateral = document.getElementById('listaLateralUnidades');
       if (!filtroGrupoUnidadeAtivo) { bloco.classList.remove('visivel'); lateral.classList.remove('visivel'); return; }
-      let base = dadosCompletos.filter(i => {
+      let base = obterRegistrosGerais().filter(i => {
         const u = i.colI_local;
         if (filtroGrupoUnidadeAtivo === 'cme') return isUnidadeCME(u);
         return u && u.toString().trim() && !isUnidadeCME(u);
@@ -1101,6 +1101,16 @@
       document.getElementById('btnAbaGeral').classList.toggle('active', aba === 'GERAL');
       document.getElementById('btnAbaConcluidos').classList.toggle('active', aba === 'CONCLUIDOS');
       aplicarTodosFiltros();
+    }
+
+    function selecionarAbaGeral() {
+      abaRegistrosAtual = 'GERAL';
+      document.getElementById('btnAbaGeral').classList.add('active');
+      document.getElementById('btnAbaConcluidos').classList.remove('active');
+    }
+
+    function obterRegistrosGerais() {
+      return dadosCompletos.filter(i => obterGrupoArquivo(i) === 'GERAL');
     }
 
     function arquivoImportacaoSelecionado(input) {
@@ -1191,7 +1201,7 @@
     }
     function obterPendenciasAntigas() {
       const lista = [];
-      dadosCompletos.forEach(item => {
+      obterRegistrosGerais().forEach(item => {
         if (!((item.colB || '').toString().trim() || (item.colA_id || '').toString().trim())) return;
         const sit = normalizarTexto(item.colG_status || '');
         if (sit === 'CONCLUIDO') return;
@@ -1313,6 +1323,7 @@
       document.getElementById('filtroTipoTermo').value = 'TODOS TIPOS';
       document.getElementById('filtroTipoMonitorado').value = 'TODOS MONITORADOS';
       document.getElementById('campoBusca').value = matricula || '';
+      selecionarAbaGeral();
       aplicarTodosFiltros();
       const tabela = document.querySelector('.table-container');
       if (tabela) tabela.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1348,7 +1359,7 @@
       (function() {
         const h = new Date();
         const iso = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
-        const maria = dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado));
+        const maria = obterRegistrosGerais().filter(i => isMariaDaPenha(i.colN_tipoMonitorado));
         document.getElementById('mariaBoxTotal').textContent = maria.length;
         document.getElementById('mariaBoxHoje').textContent = maria.filter(i => i.colF_dataFinal === iso).length;
         document.getElementById('mariaBoxAtraso').textContent = maria.filter(i => i.colF_dataFinal && i.colF_dataFinal < iso && normalizarTexto(i.colG_status) !== 'CONCLUIDO').length;
@@ -1362,7 +1373,7 @@
     }
 
     function obterRegistrosMariaDaData(dia) {
-      return dadosCompletos.filter(item => {
+      return obterRegistrosGerais().filter(item => {
         if (!isMariaDaPenha(item.colN_tipoMonitorado)) return false;
         const dr = item.colF_dataFinal;
         if (!dr) return false;
@@ -1373,7 +1384,7 @@
     }
 
     function obterTodosRegistrosMaria() {
-      return dadosCompletos.filter(item => isMariaDaPenha(item.colN_tipoMonitorado));
+      return obterRegistrosGerais().filter(item => isMariaDaPenha(item.colN_tipoMonitorado));
     }
 
     function renderizarListagem(registros) {
@@ -1430,7 +1441,7 @@
     function gerarCalendarioMariaPenha() {
       const container = document.getElementById('calendarioContainer');
       if (!container) return;
-      const registros = dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado));
+      const registros = obterRegistrosGerais().filter(i => isMariaDaPenha(i.colN_tipoMonitorado));
       const nomes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
       const diasSem = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
       const primeiro = new Date(calendarioAnoAtual, calendarioMesAtual, 1);
@@ -1517,7 +1528,7 @@
     // ============ MODAL UNIDADES ============
     function obterDadosPorUnidade() {
       const unidades = {};
-      dadosCompletos.forEach(i => {
+      obterRegistrosGerais().forEach(i => {
         const u = (i.colI_local || '').toString().trim();
         if (!u) return;
         if (!unidades[u]) unidades[u] = { total: 0, reuSolto: 0, manutencao: 0 };
@@ -1536,10 +1547,10 @@
     function atualizarCardMaria() {
       const h = new Date();
       const iso = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
-      const n = dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado) && i.colF_dataFinal === iso).length;
+      const n = obterRegistrosGerais().filter(i => isMariaDaPenha(i.colN_tipoMonitorado) && i.colF_dataFinal === iso).length;
       document.getElementById('mariaFloatHoje').textContent = n;
       document.getElementById('mariaFloat').style.display = 'flex';
-      aplicarNivelCard('mariaFloat', diasPendenteMaisAntigo(dadosCompletos.filter(i => isMariaDaPenha(i.colN_tipoMonitorado))));
+      aplicarNivelCard('mariaFloat', diasPendenteMaisAntigo(obterRegistrosGerais().filter(i => isMariaDaPenha(i.colN_tipoMonitorado))));
     }
 
     function atualizarPainelUnidades() {
@@ -1550,7 +1561,7 @@
       document.getElementById('unidFloatCme').textContent = cme;
       document.getElementById('unidFloatSme').textContent = sme;
       document.getElementById('unidadesFloat').style.display = 'flex';
-      aplicarNivelCard('unidadesFloat', diasPendenteMaisAntigo(dadosCompletos.filter(i => (i.colI_local || '').toString().trim())));
+      aplicarNivelCard('unidadesFloat', diasPendenteMaisAntigo(obterRegistrosGerais().filter(i => (i.colI_local || '').toString().trim())));
     }
 
     function abrirModalUnidades() {
@@ -1653,7 +1664,7 @@
     }
 
     // ============ MODAL OBSERVAÇÃO ============
-    function abrirModalObservacao(obs, id, nome, sit, serv, reg1, dataS) {
+    function abrirModalObservacao(obs, id, nome, sit, serv, reg1, dataS, dataEnvio) {
       if (modalTimerInterval) clearInterval(modalTimerInterval);
       document.getElementById('modalInfoDados').innerHTML = `<p><span class="info-icon">🔢</span> <strong>Matrícula:</strong> ${id || 'N/I'}</p><p><span class="info-icon">👤</span> <strong>Nome:</strong> ${nome || 'N/I'}</p><p><span class="info-icon">📌</span> <strong>Situação:</strong> ${sit || 'N/I'}</p><p><span class="info-icon">📅</span> <strong>Data Saída:</strong> ${formatarDataExibicao(dataS) || 'N/I'}</p><p><span class="info-icon">🖥</span> <strong>Servidor:</strong> ${serv || 'N/I'}</p>`;
       const mpt = document.getElementById('modalPrimeiroTermo');
@@ -1661,12 +1672,19 @@
         document.getElementById('modalDataPrimeiroTermo').textContent = `📅 Data do 1º Termo: ${formatarDataExibicao(reg1)}`;
         const dias = calcularDiasDesdePrimeiroTermo(reg1);
         const md = document.getElementById('modalDiasPrimeiroTermo');
+        md.style.display = 'block';
         if (dias !== null) {
           md.textContent = `📆 ${dias} dias desde o 1º termo`;
           md.style.color = dias > 30 ? '#ff0000' : dias > 15 ? '#ff9800' : '#1a73e8';
           md.style.background = 'rgba(26,115,232,0.1)';
         } else { md.textContent = 'Data inválida'; md.style.color = '#999'; }
-      } else { mpt.style.display = 'none'; }
+      } else if (dataEnvio) {
+        mpt.style.display = 'block';
+        document.getElementById('modalDataPrimeiroTermo').textContent = '📨 Data/horário do envio: ' + dataEnvio;
+        document.getElementById('modalDiasPrimeiroTermo').style.display = 'none';
+      } else {
+        mpt.style.display = 'none';
+      }
       document.getElementById('modalTextoObservacao').textContent = obs || 'Nenhuma observação.';
       modalTimerSeconds = 30;
       document.getElementById('modalTimer').textContent = `Fechando em ${modalTimerSeconds} segundos...`;
@@ -1816,7 +1834,7 @@
         const tdAcoes = document.createElement('td'); tdAcoes.style.textAlign = 'center';
         const divAcoes = document.createElement('div'); divAcoes.className = 'col-obs-content';
         const btnVisualizar = document.createElement('button'); btnVisualizar.textContent = 'VISUALIZAR'; btnVisualizar.className = 'btn-visualizar';
-        btnVisualizar.setAttribute('onclick', `abrirModalObservacao('${escaparTexto(item.colK_observacoes || '')}', '${escaparTexto(item.colA_id || '')}', '${escaparTexto(item.colB || '')}', '${escaparTexto(item.colG_status || '')}', '${escaparTexto(item.colJ_servidor || '')}', '${escaparTexto(item.colL_registro1Termo || '')}', '${escaparTexto(item.colD_dataInicial || '')}')`);
+        btnVisualizar.setAttribute('onclick', `abrirModalObservacao('${escaparTexto(item.colK_observacoes || '')}', '${escaparTexto(item.colA_id || '')}', '${escaparTexto(item.colB || '')}', '${escaparTexto(item.colG_status || '')}', '${escaparTexto(item.colL_registroPrimeiroTermo || '')}', '${escaparTexto(item.colD_dataInicial || '')}', '${escaparTexto(item.colL_dataEnvio || '')}')`);
         divAcoes.appendChild(btnVisualizar); tdAcoes.appendChild(divAcoes); tr.appendChild(tdAcoes);
         tbody.appendChild(tr);
       });
@@ -1833,7 +1851,7 @@
     function atualizarResumoTiposTermo() {
       const cont = {};
       let req = 0;
-      dadosCompletos.forEach(i => {
+      obterRegistrosGerais().forEach(i => {
         const t = (i.colM_tipoTermo || '').toString().trim();
         if (t) cont[t] = (cont[t] || 0) + 1;
         const sn = normalizarTexto(i.colG_status || '');
@@ -1849,6 +1867,7 @@
     function normalizarTexto(t) { if (!t) return ''; return t.toString().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim(); }
 
     function filtrarPorStatus(status) {
+      selecionarAbaGeral();
       definirMotivoAtivo(null);
       document.getElementById('filtroUnidade').value = 'TODAS UNIDADES';
       document.getElementById('filtroTipoTermo').value = 'TODOS TIPOS';
@@ -1859,6 +1878,7 @@
     }
 
     function filtrarPorMotivo(motivo) {
+      selecionarAbaGeral();
       // Clicar de novo no mesmo card remove o filtro
       const jaAtivo = filtroMotivoAtivo === normalizarTexto(motivo);
       definirMotivoAtivo(jaAtivo ? null : motivo);
