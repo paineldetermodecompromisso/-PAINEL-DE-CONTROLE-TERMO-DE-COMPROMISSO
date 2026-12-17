@@ -176,23 +176,48 @@
     logout.style.display = "inline-flex";
   }
 
-  function authenticated(user) {
-    const finish = () => {
-      window.APP_AUTH_USER = user;
+  function authenticated(user, chatSessionReady) {
+    const finish = finalUser => {
+      window.APP_AUTH_USER = finalUser;
       document.documentElement.classList.remove("admin-auth-pending");
       overlay.style.display = "none";
-      placeHeaderActions(user);
-      if (!window.APP_CHAT_ADMIN_ONLY && !document.getElementById("tcChatLaunch")) { const s=document.createElement("script"); s.src="/shared/chat-widget.js"; s.async=true; document.body.appendChild(s); }
-      if (typeof readyCallback === "function") readyCallback(user);
+      placeHeaderActions(finalUser);
+      if (!window.APP_CHAT_ADMIN_ONLY && finalUser && ["unit", "operator"].includes(finalUser.role) && finalUser.unitCode && !document.getElementById("tcChatLaunch")) {
+        const widget = document.createElement("script");
+        widget.src = "/shared/chat-widget.js";
+        widget.async = true;
+        document.body.appendChild(widget);
+      }
+      if (typeof readyCallback === "function") readyCallback(finalUser);
     };
-    if (user && user.mustChangePassword && window.APP_PASSWORD) {
-      window.APP_PASSWORD.requireChange(user, finish);
-    } else {
-      finish();
+    const finishAfterPassword = finalUser => {
+      if (finalUser && finalUser.mustChangePassword && window.APP_PASSWORD) {
+        window.APP_PASSWORD.requireChange(finalUser, () => finish(finalUser));
+      } else {
+        finish(finalUser);
+      }
+    };
+    if (window.APP_CHAT_ADMIN_ONLY && !chatSessionReady) {
+      fetch("/api/chat/auth", { credentials: "same-origin", cache: "no-store", headers: { "x-app-front": "chat_admin" } })
+        .then(async response => {
+          const session = await response.json().catch(() => ({}));
+          if (!response.ok || !session.success || !session.user || session.user.role !== "super_admin" ||
+              (user && String(session.user.id) !== String(user.id))) {
+            throw new Error(session.error || "Não foi possível iniciar a sessão independente da central.");
+          }
+          finishAfterPassword(session.user);
+        })
+        .catch(error => {
+          setError(error && error.message ? error.message : "Não foi possível iniciar a sessão independente da central.");
+          showOverlay();
+        });
+      return;
     }
+    finishAfterPassword(user);
   }
 
   window.APP_AUTH = {
+    showLogin() { showOverlay(); },
     guard(callback) {
       readyCallback = callback;
       // O modal fica oculto durante a checagem: só aparece se não houver sessão válida.
@@ -200,7 +225,7 @@
         fetch("/api/chat/auth", { credentials: "same-origin", cache: "no-store", headers: { "x-app-front": "chat_admin" } })
           .then(response => response.json())
           .then(result => {
-            if (result && result.success && result.user && result.user.role === "super_admin") authenticated(result.user);
+            if (result && result.success && result.user && result.user.role === "super_admin") authenticated(result.user, true);
             else showOverlay();
           })
           .catch(showOverlay);
@@ -273,8 +298,11 @@
   logout.addEventListener("click", () => {
     logout.disabled = true;
     logout.textContent = "SAINDO...";
+    const clearChatSession = window.APP_CHAT_ADMIN_ONLY
+      ? fetch("/api/chat/logout", { method: "POST", credentials: "same-origin", headers: { "x-chat-front": "chat_admin" } }).catch(() => null)
+      : Promise.resolve();
     google.script.run
-      .withSuccessHandler(() => window.location.replace(window.APP_CHAT_ADMIN_ONLY ? "/chat/" : "/"))
+      .withSuccessHandler(() => clearChatSession.finally(() => window.location.replace(window.APP_CHAT_ADMIN_ONLY ? "/chat/" : "/")))
       .withFailureHandler(() => {
         logout.disabled = false;
         logout.textContent = "🚪 SAIR";
