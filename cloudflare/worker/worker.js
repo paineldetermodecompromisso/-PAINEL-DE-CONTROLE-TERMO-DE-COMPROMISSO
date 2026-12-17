@@ -4,7 +4,8 @@ const SESSION_HOURS = 8;
 const PBKDF2_ITERATIONS = 100000;
 const ROLE_ADMIN = new Set(["super_admin", "admin"]);
 const ROLE_SUPERVISION = new Set(["super_admin", "admin", "director", "supervisor", "sme", "cme"]);
-const READ_CACHE_TTL_SECONDS = 330;
+const READ_CACHE_EXPIRATION_SECONDS = 3600;
+const READ_CACHE_LOCAL_TTL_SECONDS = 30;
 const readCacheInflight = new Map();
 
 function json(data, status = 200, headers = {}) {
@@ -309,46 +310,43 @@ async function bumpTermsRevision(env) {
   }
 }
 
-async function cachedRead(cacheKey, loader) {
-  const cache = typeof caches !== "undefined" ? caches.default : null;
+async function cachedRead(env, cacheKey, revision, loader) {
+  const cache = env.READ_CACHE;
   if (!cache) return loader();
   try {
-    const cached = await cache.match(cacheKey);
-    if (cached) return await cached.json();
+    const cached = await cache.get(cacheKey,{type:"json",cacheTtl:READ_CACHE_LOCAL_TTL_SECONDS});
+    if (cached && cached.revision === revision && Array.isArray(cached.records)) return cached.records;
   } catch {}
-  const key = cacheKey.url;
-  const pendingExisting = readCacheInflight.get(key);
+  const pendingExisting = readCacheInflight.get(cacheKey);
   if (pendingExisting) return pendingExisting;
   const pending = (async () => {
     const value = await loader();
     try {
-      await cache.put(cacheKey, new Response(JSON.stringify(value), {
-        status:200,
-        headers:{
-          "content-type":"application/json; charset=utf-8",
-          "cache-control":`public, max-age=${READ_CACHE_TTL_SECONDS}`
-        }
-      }));
+      await cache.put(cacheKey,JSON.stringify({revision,records:value}),{expirationTtl:READ_CACHE_EXPIRATION_SECONDS});
     } catch {}
     return value;
   })();
-  readCacheInflight.set(key,pending);
+  readCacheInflight.set(cacheKey,pending);
   try {
     return await pending;
   } finally {
-    if (readCacheInflight.get(key) === pending) readCacheInflight.delete(key);
+    if (readCacheInflight.get(cacheKey) === pending) readCacheInflight.delete(cacheKey);
   }
 }
 
 async function fetchRecordsCached(env, user, front, requestUrl) {
   const accessibleUnits = front === "units" ? [user.unit_code].filter(Boolean) : await getAccessibleUnits(env,user);
   const scope = [...new Set(accessibleUnits.map(String))].sort();
+  // Unit pages already use a unit-specific D1 index and stay on the primary source.
+  // Shared KV caching is reserved for multi-unit administrative/supervision scopes.
+  if (front === "units" || scope.length < 2 || !env.READ_CACHE) {
+    return fetchRecords(env,user,front,accessibleUnits);
+  }
   const revision = await getTermsRevision(env);
-  const cacheIdentity = JSON.stringify({version:2,front,scope,revision});
+  const cacheIdentity = JSON.stringify({version:3,front,scope,revision});
   const digest = await sha256(cacheIdentity);
-  const origin = new URL(requestUrl).origin;
-  const cacheKey = new Request(`${origin}/__d1_terms_read_cache__/${digest}`,{method:"GET"});
-  return cachedRead(cacheKey,() => fetchRecords(env,user,front,accessibleUnits));
+  const cacheKey = "terms:scope:v3:" + digest;
+  return cachedRead(env,cacheKey,revision,() => fetchRecords(env,user,front,accessibleUnits));
 }
 
 function calculateStats(records) {
