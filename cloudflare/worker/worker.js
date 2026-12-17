@@ -759,7 +759,7 @@ async function compat(request, env, user, body) {
     };
     const thirtyStartTime=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())-29*86400000).toISOString();
     const yesterdayStartTime=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())-86400000).toISOString();
-    const kvQuery="query KVUsage($accountTag:String!,$start:Date!,$today:Date!){viewer{accounts(filter:{accountTag:$accountTag}){operations:kvOperationsAdaptiveGroups(limit:10000,filter:{date_geq:$start,date_leq:$today}){sum{requests} dimensions{date actionType namespaceId}}}}}";
+    const kvQuery="query KVUsage($accountTag:String!,$start:Date!,$today:Date!){viewer{accounts(filter:{accountTag:$accountTag}){operations:kvOperationsAdaptiveGroups(limit:10000,filter:{date_geq:$start,date_leq:$today}){sum{requests} dimensions{date actionType namespaceId}} storage:kvStorageAdaptiveGroups(limit:10000,filter:{date_geq:$start,date_leq:$today}){max{byteCount keyCount} dimensions{date namespaceId}}}}}";
     const workersQuery="query WorkerUsage($accountTag:String!,$start:Time!,$end:Time!){viewer{accounts(filter:{accountTag:$accountTag}){workers:workersInvocationsAdaptive(limit:10000,filter:{datetime_geq:$start,datetime_leq:$end}){sum{requests errors subrequests} dimensions{datetime status scriptName}}}}}";
     const [kvResult,workersResult]=await Promise.all([
       analyticsRequest(kvQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStart,today:todayUtc}),
@@ -776,6 +776,14 @@ async function compat(request, env, user, body) {
       if(key)kvByDay[date][key]+=Number(group.sum&&group.sum.requests||0);
     }
     const kvForDate=date=>kvByDay[date]||emptyOps();
+    const kvStorageByDay={};
+    if(kvResult.available) for(const group of (kvResult.data.storage||[])){
+      const date=String(group.dimensions&&group.dimensions.date||"");
+      if(!date)continue;
+      if(!kvStorageByDay[date])kvStorageByDay[date]=0;
+      kvStorageByDay[date]+=Number(group.max&&group.max.byteCount||0);
+    }
+    const kvStorageForDate=date=>Number(kvStorageByDay[date]||0);
     const sumOps=days=>days.reduce((total,date)=>{const item=kvForDate(date);for(const key of Object.keys(total))total[key]+=item[key];return total;},emptyOps());
     const datesFrom=(offset)=>Array.from({length:offset},(_,i)=>dayDate(i-(offset-1)));
     const kvToday=kvForDate(todayUtc),kvYesterday=kvForDate(yesterday);
@@ -785,6 +793,8 @@ async function compat(request, env, user, body) {
       for(const date of days){const item=kvForDate(date);for(const key of Object.keys(peak))peak[key]=Math.max(peak[key],item[key]);}
       return peak;
     };
+    const kvStorageLatestDate=Object.keys(kvStorageByDay).sort().pop()||"";
+    const kvStoragePeak=days=>days.reduce((best,date)=>kvStorageForDate(date)>best.bytes?{date,bytes:kvStorageForDate(date)}:best,{date:"",bytes:0});
     const workerByDay={};
     let workerErrors=0,workerSubrequests=0;
     if(workersResult.available) for(const group of (workersResult.data.workers||[])){
@@ -807,8 +817,8 @@ async function compat(request, env, user, body) {
     return success({
       success:true,configured:true,generatedAt:nowIso(),todayUtc,
       cycle:{startUtc:dayStart.toISOString(),endUtc:new Date(dayStart.getTime()+86400000).toISOString(),startLocal:localWindow(localStart),nextResetLocal:localWindow(localEnd)},
-      limits:{rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000,kv:{read:100000,write:1000,delete:1000,list:1000},workerRequests:100000},
-      kv:{available:kvResult.available,error:kvResult.error||null,current:kvToday,previous:kvYesterday,sevenDays:{...kvSevenDays,averagePerDay:Object.fromEntries(Object.entries(kvSevenDays).map(([k,v])=>[k,Math.round(v/7)])),peak:kvDailyPeak(datesFrom(7))},thirtyDays:{...kvThirtyDays,averagePerDay:Object.fromEntries(Object.entries(kvThirtyDays).map(([k,v])=>[k,Math.round(v/30)])),peak:kvDailyPeak(datesFrom(30))},namespaceName:"Painel Termo - Cache de Leituras"},
+      limits:{rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000,kv:{read:100000,write:1000,delete:1000,list:1000,storageBytes:1073741824},workerRequests:100000},
+      kv:{available:kvResult.available,error:kvResult.error||null,current:kvToday,previous:kvYesterday,sevenDays:{...kvSevenDays,averagePerDay:Object.fromEntries(Object.entries(kvSevenDays).map(([k,v])=>[k,Math.round(v/7)])),peak:kvDailyPeak(datesFrom(7)),storagePeak:kvStoragePeak(datesFrom(7))},thirtyDays:{...kvThirtyDays,averagePerDay:Object.fromEntries(Object.entries(kvThirtyDays).map(([k,v])=>[k,Math.round(v/30)])),peak:kvDailyPeak(datesFrom(30)),storagePeak:kvStoragePeak(datesFrom(30))},storageBytes:kvStorageForDate(kvStorageLatestDate),storageDate:kvStorageLatestDate,storagePeakBytes:kvStoragePeak(datesFrom(30)).bytes},
       workers:{available:workersResult.available,error:workersResult.error||null,scope:"Todos os Workers da conta",current:workerForDate(todayUtc),previous:workerForDate(yesterday),sevenDays:{requests:workerSevenDays,averagePerDay:Math.round(workerSevenDays/7),peak:workerPeak(datesFrom(7))},thirtyDays:{requests:workerTotal,averagePerDay:Math.round(workerTotal/30),peak:workerPeak(workerDays)},errors:workerErrors,subrequests:workerSubrequests},
       current:{rowsRead:current.rowsRead,rowsWritten:current.rowsWritten,databases:Object.values(current.databases)},
       previous:{rowsRead:previous.rowsRead,rowsWritten:previous.rowsWritten},
