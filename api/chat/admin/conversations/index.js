@@ -7,7 +7,7 @@ module.exports = async function handler(req, res) {
   const proxySecret = process.env.WORKER_PROXY_SECRET;
   if (!workerUrl || !proxySecret) return res.status(503).json({ success: false, error: "A API ainda não foi configurada no ambiente." });
   const base = workerUrl.endsWith("/") ? workerUrl.slice(0, -1) : workerUrl;
-  const headers = { "x-vercel-proxy-secret": proxySecret, "cache-control": "no-store" };
+  const headers = { "x-vercel-proxy-secret": proxySecret, "cache-control": "no-store", "x-app-front": "chat_admin" };
   if (req.headers.cookie) headers.cookie = req.headers.cookie;
   if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
   try {

@@ -1,4 +1,5 @@
 const SESSION_COOKIE = "__Host-termo_session";
+const CHAT_ADMIN_SESSION_COOKIE = "__Host-termo_chat_admin_session";
 const SESSION_HOURS = 8;
 // Cloudflare Workers Web Crypto currently rejects PBKDF2 iteration counts above 100,000.
 const PBKDF2_ITERATIONS = 100000;
@@ -50,8 +51,9 @@ function parseCookies(request) {
     const i = part.indexOf("="); return [part.slice(0, i), decodeURIComponent(part.slice(i + 1))];
   }));
 }
-function sessionCookie(value, maxAge = SESSION_HOURS * 3600) {
-  return `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
+function sessionCookie(value, maxAge = SESSION_HOURS * 3600, front = "") {
+  const name = front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
+  return `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
 }
 async function readJson(request) {
   try { return await request.json(); } catch { return {}; }
@@ -61,22 +63,33 @@ async function proxyAuthorized(request, env) {
   const expected = env.VERCEL_PROXY_SECRET || "";
   return expected.length > 0 && await constantTimeEqual(supplied, expected);
 }
-async function getSession(request, env) {
-  const token = parseCookies(request)[SESSION_COOKIE];
-  if (!token) return null;
-  const tokenHash = await sha256(token);
-  const row = await env.DB.prepare(`
-    SELECT s.id AS session_id, s.expires_at, s.last_seen_at, u.id, u.username, u.display_name, u.role,
-           u.unit_code, u.active, u.must_change_password
-    FROM web_sessions s JOIN users u ON u.id=s.user_id
-    WHERE s.token_hash=? AND s.expires_at>? AND u.active=1
-  `).bind(tokenHash, nowIso()).first();
-  if (!row) return null;
-  const lastSeenAt = Date.parse(row.last_seen_at || "");
-  if (!Number.isFinite(lastSeenAt) || Date.now() - lastSeenAt >= 15 * 60 * 1000) {
-    await env.DB.prepare("UPDATE web_sessions SET last_seen_at=? WHERE id=?").bind(nowIso(), row.session_id).run();
+async function getSession(request, env, explicitCookieName = "") {
+  const cookies = parseCookies(request);
+  const front = request.headers.get("x-app-front") || "";
+  const path = new URL(request.url).pathname;
+  const names = explicitCookieName ? [explicitCookieName]
+    : front === "chat_admin" ? [CHAT_ADMIN_SESSION_COOKIE]
+    : front === "units" || front === "admin" ? [SESSION_COOKIE]
+    : path.startsWith("/api/chat/media/") ? [SESSION_COOKIE, CHAT_ADMIN_SESSION_COOKIE]
+    : [SESSION_COOKIE];
+  for (const name of names) {
+    const token = cookies[name];
+    if (!token) continue;
+    const tokenHash = await sha256(token);
+    const row = await env.DB.prepare(`
+      SELECT s.id AS session_id, s.expires_at, s.last_seen_at, u.id, u.username, u.display_name, u.role,
+             u.unit_code, u.active, u.must_change_password
+      FROM web_sessions s JOIN users u ON u.id=s.user_id
+      WHERE s.token_hash=? AND s.expires_at>? AND u.active=1
+    `).bind(tokenHash, nowIso()).first();
+    if (!row) continue;
+    const lastSeenAt = Date.parse(row.last_seen_at || "");
+    if (!Number.isFinite(lastSeenAt) || Date.now() - lastSeenAt >= 15 * 60 * 1000) {
+      await env.DB.prepare("UPDATE web_sessions SET last_seen_at=? WHERE id=?").bind(nowIso(), row.session_id).run();
+    }
+    return row;
   }
-  return row;
+  return null;
 }
 async function canAccessUnit(env, user, unitCode) {
   if (!unitCode) return false;
@@ -264,12 +277,14 @@ async function handleLogin(request, env, body) {
   const token = await createLoginSession(env, request, user);
   await audit(env, user, "LOGIN", "session", null, user.unit_code, { front });
   const userInfo = { id:user.id, username:user.username, displayName:user.username, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password };
-  return json({ success:true, user:userInfo }, 200, { "set-cookie":sessionCookie(token) });
+  return json({ success:true, user:userInfo }, 200, { "set-cookie":sessionCookie(token, SESSION_HOURS * 3600, front) });
 }
 async function logout(request, env) {
-  const token = parseCookies(request)[SESSION_COOKIE];
+  const front = request.headers.get("x-app-front") || "";
+  const cookieName = front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
+  const token = parseCookies(request)[cookieName];
   if (token) await env.DB.prepare("DELETE FROM web_sessions WHERE token_hash=?").bind(await sha256(token)).run();
-  return json({ success:true }, 200, { "set-cookie":sessionCookie("",0) });
+  return json({ success:true }, 200, { "set-cookie":sessionCookie("",0,front) });
 }
 async function getUnits(env) {
   const r = await env.DB.prepare("SELECT code,name FROM units WHERE active=1 ORDER BY name").all();
@@ -1361,7 +1376,12 @@ async function handleChat(request,env,user,url) {
   if(mediaMatch && ["GET","HEAD"].includes(request.method)) {
     const a=await env.DB.prepare("SELECT * FROM chat_attachments WHERE id=?").bind(mediaMatch[1]).first();
     if(!a) return json({success:false,error:"Arquivo não encontrado."},404);
-    const c=await chatRequireConversation(env,user,a.conversation_id);
+    let c=await chatRequireConversation(env,user,a.conversation_id);
+    if(!c) {
+      const alternateName=user.role==="super_admin"?SESSION_COOKIE:CHAT_ADMIN_SESSION_COOKIE;
+      const alternate=await getSession(request,env,alternateName);
+      if(alternate) c=await chatRequireConversation(env,alternate,a.conversation_id);
+    }
     if(!c) return json({success:false,error:"Acesso negado."},403);
     const headers={"content-type":a.mime_type,"content-length":String(a.size_bytes),"cache-control":"private, no-store","content-disposition":"inline; filename*=UTF-8''"+encodeURIComponent(a.filename),"x-content-type-options":"nosniff"};
     if(request.method==="HEAD") {
@@ -1432,7 +1452,7 @@ export default {
         }
         if (method === "loginAdmin") {
           const [username,password]=body.args || [];
-          return await handleLogin(request,env,{front:"admin",username,password});
+          return await handleLogin(request,env,{front:body.front === "chat_admin" ? "chat_admin" : "admin",username,password});
         }
         const user=await getSession(request,env);
         if (!user) return json({success:false,error:"Sessão expirada. Faça login novamente."},401);

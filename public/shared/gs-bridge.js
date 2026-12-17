@@ -13,7 +13,7 @@
         return (...args) => {
           fetch("/api/compat/" + encodeURIComponent(property), {
             method:"POST", credentials:"same-origin",
-            headers:{"content-type":"application/json","accept":"application/json"},
+            headers:{"content-type":"application/json","accept":"application/json","x-app-front":front},
             body:JSON.stringify({front,args})
           }).then(async response => {
             const raw=await response.text();

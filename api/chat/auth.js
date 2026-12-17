@@ -9,7 +9,7 @@ module.exports = async function handler(req, res) {
   try {
     const upstream = await fetch(workerUrl.replace(/\/$/, "") + "/api/auth/me", {
       method: "GET",
-      headers: { "x-vercel-proxy-secret": proxySecret, ...(req.headers.cookie ? { cookie: req.headers.cookie } : {}) }
+      headers: { "x-vercel-proxy-secret": proxySecret, "x-app-front": "chat_admin", ...(req.headers.cookie ? { cookie: req.headers.cookie } : {}) }
     });
     const data = await upstream.json().catch(() => ({}));
     if (upstream.status === 401) return res.status(200).json({ success: false, authenticated: false });

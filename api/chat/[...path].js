@@ -17,7 +17,7 @@ module.exports = async function handler(req, res) {
   }
   const upstreamUrl = workerUrl.replace(/\/$/, "") + "/api/chat/" + parts.map(encodeURIComponent).join("/") + incoming.search;
   const headers = { "x-vercel-proxy-secret": proxySecret };
-  for (const name of ["cookie", "content-type", "user-agent", "x-forwarded-for", "range"]) if (req.headers[name]) headers[name] = req.headers[name];
+  for (const name of ["cookie", "content-type", "user-agent", "x-forwarded-for", "x-app-front", "range"]) if (req.headers[name]) headers[name] = req.headers[name];
   try {
     const init = { method: req.method, headers };
     if (!["GET", "HEAD"].includes(req.method)) { init.body = req; init.duplex = "half"; }
