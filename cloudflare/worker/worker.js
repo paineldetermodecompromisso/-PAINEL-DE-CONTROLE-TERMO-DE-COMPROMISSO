@@ -1280,7 +1280,7 @@ async function handleChat(request,env,user,url) {
     if(!c) return json({success:false,error:"Conversa não encontrada."},404);
     const messages=await chatListMessages(env,c.id,url.searchParams.get("after")||"");
     const now=nowIso();
-    if(user.role==="super_admin") await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role<>'super_admin'").bind(now,c.id).run();
+    if(user.role==="super_admin") await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?),read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role<>'super_admin'").bind(now,now,c.id).run();
     else await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?),read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role='super_admin'").bind(now,now,c.id).run();
     return json({success:true,conversation:c,messages});
   }
