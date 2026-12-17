@@ -49,17 +49,65 @@
 
   const ADMIN_USER_KEY = "painel_tc_admin_usuario_v1";
   const ADMIN_PASSWORD_KEY = "painel_tc_admin_senha_v1";
-  function restoreAdminCredentials() {
+  const ADMIN_REMEMBER_USER_KEY = "painel_tc_admin_lembrar_usuario_v1";
+  const ADMIN_REMEMBER_PASSWORD_KEY = "painel_tc_admin_lembrar_senha_v1";
+  const adminUserInput = document.getElementById("adminAuthUser");
+  const adminPasswordInput = document.getElementById("adminAuthPassword");
+  const rememberUserCheckbox = document.getElementById("adminRememberUser");
+  const rememberPasswordCheckbox = document.getElementById("adminRememberPassword");
+
+  function persistRememberedUser() {
     try {
-      const user = localStorage.getItem(ADMIN_USER_KEY) || "";
-      const password = localStorage.getItem(ADMIN_PASSWORD_KEY) || "";
-      if (user) { document.getElementById("adminAuthUser").value = user; document.getElementById("adminRememberUser").checked = true; }
-      if (password) { document.getElementById("adminAuthPassword").value = password; document.getElementById("adminRememberPassword").checked = true; }
+      if (rememberUserCheckbox.checked) {
+        localStorage.setItem(ADMIN_REMEMBER_USER_KEY, "1");
+        const value = adminUserInput.value.trim();
+        if (value) localStorage.setItem(ADMIN_USER_KEY, value);
+        else localStorage.removeItem(ADMIN_USER_KEY);
+      } else {
+        localStorage.removeItem(ADMIN_REMEMBER_USER_KEY);
+        localStorage.removeItem(ADMIN_USER_KEY);
+      }
     } catch (_) {}
   }
+
+  function persistRememberedPassword() {
+    try {
+      if (rememberPasswordCheckbox.checked) {
+        localStorage.setItem(ADMIN_REMEMBER_PASSWORD_KEY, "1");
+        const value = adminPasswordInput.value;
+        if (value) localStorage.setItem(ADMIN_PASSWORD_KEY, value);
+        else localStorage.removeItem(ADMIN_PASSWORD_KEY);
+      } else {
+        localStorage.removeItem(ADMIN_REMEMBER_PASSWORD_KEY);
+        localStorage.removeItem(ADMIN_PASSWORD_KEY);
+      }
+    } catch (_) {}
+  }
+
+  function restoreAdminCredentials() {
+    try {
+      const savedUser = localStorage.getItem(ADMIN_USER_KEY) || "";
+      const savedPassword = localStorage.getItem(ADMIN_PASSWORD_KEY) || "";
+      const rememberUser = localStorage.getItem(ADMIN_REMEMBER_USER_KEY) === "1" || !!savedUser;
+      const rememberPassword = localStorage.getItem(ADMIN_REMEMBER_PASSWORD_KEY) === "1" || !!savedPassword;
+
+      rememberUserCheckbox.checked = rememberUser;
+      rememberPasswordCheckbox.checked = rememberPassword;
+      if (rememberUser && savedUser) adminUserInput.value = savedUser;
+      if (rememberPassword && savedPassword) adminPasswordInput.value = savedPassword;
+
+      // Migra os valores gravados por versões anteriores para as preferências independentes.
+      if (rememberUser) localStorage.setItem(ADMIN_REMEMBER_USER_KEY, "1");
+      if (rememberPassword) localStorage.setItem(ADMIN_REMEMBER_PASSWORD_KEY, "1");
+    } catch (_) {}
+  }
+
   restoreAdminCredentials();
-  document.getElementById("adminRememberUser").addEventListener("change", event => { if (!event.target.checked) { try { localStorage.removeItem(ADMIN_USER_KEY); } catch (_) {} } });
-  document.getElementById("adminRememberPassword").addEventListener("change", event => { if (!event.target.checked) { try { localStorage.removeItem(ADMIN_PASSWORD_KEY); } catch (_) {} } });
+
+  rememberUserCheckbox.addEventListener("change", persistRememberedUser);
+  rememberPasswordCheckbox.addEventListener("change", persistRememberedPassword);
+  adminUserInput.addEventListener("input", persistRememberedUser);
+  adminPasswordInput.addEventListener("input", persistRememberedPassword);
 
   let readyCallback = null;
   let loginStarted = false;
@@ -181,10 +229,8 @@
         button.disabled = false;
         button.textContent = "ACESSAR PAINEL";
         if (result && result.success) {
-          try {
-            if (document.getElementById("adminRememberUser").checked) localStorage.setItem(ADMIN_USER_KEY, username); else localStorage.removeItem(ADMIN_USER_KEY);
-            if (document.getElementById("adminRememberPassword").checked) localStorage.setItem(ADMIN_PASSWORD_KEY, password); else localStorage.removeItem(ADMIN_PASSWORD_KEY);
-          } catch (_) {}
+          persistRememberedUser();
+          persistRememberedPassword();
           document.getElementById("adminAuthPassword").value = "";
           authenticated(result.user);
         } else {
