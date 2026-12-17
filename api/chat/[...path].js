@@ -2,11 +2,19 @@ module.exports = async function handler(req, res) {
   const workerUrl = process.env.CF_WORKER_URL;
   const proxySecret = process.env.WORKER_PROXY_SECRET;
   if (!workerUrl || !proxySecret) return res.status(503).json({ success: false, error: "A API ainda não foi configurada no ambiente." });
-  const raw = req.query.path;
-  const parts = Array.isArray(raw) ? [...raw] : String(raw || "").split("/");
-  while (parts.length && parts[parts.length - 1] === "") parts.pop();
-  if (!parts.length || parts.some(part => !part || part === "." || part === "..")) return res.status(400).json({ success: false, error: "Caminho inválido." });
   const incoming = new URL(req.url, "https://vercel.local");
+  const prefix = "/api/chat/";
+  let relativePath = incoming.pathname.startsWith(prefix) ? incoming.pathname.slice(prefix.length) : "";
+  // Com trailingSlash habilitado, o parâmetro dinâmico da rota catch-all pode vir vazio.
+  // O caminho original em req.url é a fonte principal; req.query.path é somente fallback.
+  if (!relativePath) {
+    const raw = req.query && req.query.path;
+    relativePath = Array.isArray(raw) ? raw.join("/") : String(raw || "");
+  }
+  const parts = relativePath.split("/").filter(Boolean);
+  if (!parts.length || parts.some(part => part === "." || part === "..")) {
+    return res.status(400).json({ success: false, error: "Caminho inválido." });
+  }
   const upstreamUrl = workerUrl.replace(/\/$/, "") + "/api/chat/" + parts.map(encodeURIComponent).join("/") + incoming.search;
   const headers = { "x-vercel-proxy-secret": proxySecret };
   for (const name of ["cookie", "content-type", "user-agent", "x-forwarded-for"]) if (req.headers[name]) headers[name] = req.headers[name];

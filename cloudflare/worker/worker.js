@@ -1262,6 +1262,15 @@ async function handleChat(request,env,user,url) {
   const path=url.pathname.replace(/\/+$/,"")||"/";
   if (!env.CHAT_MEDIA) return json({success:false,error:"Armazenamento de mídia não configurado."},503);
   if (user.must_change_password) return json({success:false,error:"Atualize sua senha para usar o chat."},428);
+  if (path==="/api/chat/unread" && request.method==="GET") {
+    let row;
+    if (user.role==="super_admin") {
+      row=await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_messages WHERE sender_role<>'super_admin' AND read_at IS NULL").first();
+    } else {
+      row=await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id WHERE c.user_id=? AND m.sender_role='super_admin' AND m.read_at IS NULL").bind(user.id).first();
+    }
+    return json({success:true,unreadCount:Number(row?.total||0)});
+  }
   if (path==="/api/chat/conversation" && request.method==="GET") {
     const c=await chatConversation(env,user);
     return json({success:true,conversation:c});
