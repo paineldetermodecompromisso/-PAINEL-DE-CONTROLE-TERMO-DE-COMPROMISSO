@@ -195,7 +195,7 @@ let resetTarget=null;
 const el=id=>document.getElementById(id);
 const roleNames={unit:"Conta operacional",operator:"Operador Master individual",sme:"Supervisão SME",cme:"Central CME",supervisor:"Supervisor",director:"Diretor / Responsável",admin:"Administrador",super_admin:"Superadministrador"};
 
-function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","'":"&#39;"}[c]));}
+function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function feedback(id,message,type){const box=el(id);box.textContent=message;box.className="feedback "+type;}
 function showPassword(id,button){const input=el(id);const visible=input.type==="password";input.type=visible?"text":"password";button.textContent=visible?"🙈":"👁";button.setAttribute("aria-label",visible?"Ocultar senha":"Mostrar senha");}
 document.querySelectorAll("[data-toggle-password]").forEach(button=>button.addEventListener("click",()=>showPassword(button.dataset.togglePassword,button)));
