@@ -91,10 +91,6 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     <section class="card">
       <h2>CADASTRAR USUÁRIO</h2>
       <form id="createUserForm" autocomplete="off">
-        <div class="field" id="displayNameWrap">
-          <label for="displayName">Nome completo</label>
-          <input id="displayName" autocomplete="name">
-        </div>
         <div class="field">
           <label for="username">Usuário de acesso</label>
           <input id="username" autocomplete="off" required>
@@ -216,13 +212,9 @@ function roleChanged(){
   const role=el("role").value;
   const singleUnit=["unit","operator"].includes(role);
   const scoped=["sme","cme","supervisor","director"].includes(role);
-  const operator=role==="operator";
   el("singleUnitWrap").style.display=singleUnit?"block":"none";
   el("singleUnit").required=singleUnit;
   el("multiUnitWrap").style.display=scoped?"block":"none";
-  el("displayNameWrap").style.display=operator?"none":"block";
-  el("displayName").required=!operator;
-  if(operator) el("displayName").value="";
 }
 function selectedUnits(){return Array.from(el("unitList").querySelectorAll("input:checked")).map(x=>x.value);}
 
@@ -240,8 +232,7 @@ function renderUsers(users){
   users.forEach(u=>{
     const tr=document.createElement("tr");
     const who=document.createElement("td");
-    const name=document.createElement("div");name.className="account-name";name.textContent=u.display_name||u.username;who.appendChild(name);
-    const username=document.createElement("div");username.className="account-login";username.textContent=u.username;who.appendChild(username);
+    const name=document.createElement("div");name.className="account-name";name.textContent=u.username;who.appendChild(name);
     const role=document.createElement("td");role.textContent=roleNames[u.role]||u.role;
     const unit=document.createElement("td");unit.textContent=unitMap[u.unit_code]||"Escopo por unidades";
     const status=document.createElement("td");
@@ -286,14 +277,14 @@ function startPage(user){
 function openReset(user){
   resetTarget=user;
   el("resetTitle").textContent="REDEFINIR SENHA";
-  el("resetDescription").textContent="Nova senha para "+(user.display_name||user.username)+". A sessão atual desta conta será encerrada e a troca será obrigatória no próximo acesso.";
+  el("resetDescription").textContent="Nova senha para "+(user.username)+". A sessão atual desta conta será encerrada e a troca será obrigatória no próximo acesso.";
   el("resetPassword").value="";el("resetPasswordConfirm").value="";el("resetError").style.display="none";el("resetPasswordMatch").style.display="none";
   el("resetOverlay").style.display="flex";el("resetPassword").focus();
 }
 function closeReset(){el("resetOverlay").style.display="none";resetTarget=null;}
 function restoreUnitDefault(user){
   if(!user.has_default_password)return;
-  const label=user.display_name||user.username;
+  const label=user.username;
   if(!confirm("Restaurar a senha padrão da unidade para a conta "+label+"? A sessão atual será encerrada e o usuário precisará trocar a senha no próximo acesso."))return;
   google.script.run.withSuccessHandler(r=>{
     if(r&&r.success){feedback("listFeedback",r.message||"Senha padrão restaurada.","success");loadUsers();}
@@ -302,7 +293,7 @@ function restoreUnitDefault(user){
 }
 function toggleActive(user){
   const next=!user.active;
-  const label=user.display_name||user.username;
+  const label=user.username;
   const action=next?"reativar":"desativar";
   const message=next
     ?"Reativar a conta "+label+"?"
@@ -349,8 +340,7 @@ el("createUserForm").addEventListener("submit",event=>{
   const unitCodes=["sme","cme","supervisor","director"].includes(role)?selectedUnits():[];
   if(["unit","operator"].includes(role)&&!unitCode){feedback("formFeedback","Selecione a unidade vinculada.","error");return;}
   if(["sme","cme","supervisor","director"].includes(role)&&!unitCodes.length){feedback("formFeedback","Selecione pelo menos uma unidade autorizada.","error");return;}
-  if(role!=="operator"&&!el("displayName").value.trim()){feedback("formFeedback","Informe o nome completo para este perfil.","error");return;}
-  const payload={username:el("username").value.trim(),displayName:role==="operator"?"":el("displayName").value.trim(),password,role,unitCode,unitCodes};
+  const payload={username:el("username").value.trim(),password,role,unitCode,unitCodes};
   const btn=el("createButton");btn.disabled=true;btn.textContent="CRIANDO...";
   google.script.run.withSuccessHandler(r=>{
     btn.disabled=false;btn.textContent="CRIAR CONTA";
