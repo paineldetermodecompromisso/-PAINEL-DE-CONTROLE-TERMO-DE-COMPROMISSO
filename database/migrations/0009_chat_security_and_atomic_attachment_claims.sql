@@ -1,3 +1,9 @@
+-- Preserve legacy inserts: the old Worker omits attachment_mode and receives 'legacy'.
+-- The new Worker explicitly marks every message carrying uploads as 'ticketed'.
+ALTER TABLE chat_messages
+ADD COLUMN attachment_mode TEXT NOT NULL DEFAULT 'legacy'
+CHECK (attachment_mode IN ('legacy','ticketed'));
+
 -- Explicitly revoke independent chat sessions when account security identity changes.
 -- This migration is separate from the earlier chat session migration and must be
 -- applied before deploying the matching Worker code.
@@ -43,6 +49,9 @@ END;
 CREATE TRIGGER IF NOT EXISTS trg_chat_attachments_consume_upload_ticket
 AFTER INSERT ON chat_attachments
 FOR EACH ROW
+WHEN (
+  SELECT attachment_mode FROM chat_messages WHERE id = NEW.message_id
+) = 'ticketed'
 BEGIN
   UPDATE chat_upload_tickets
   SET attached_at = NEW.created_at

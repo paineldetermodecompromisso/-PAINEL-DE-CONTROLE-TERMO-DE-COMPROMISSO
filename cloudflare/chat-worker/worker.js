@@ -559,9 +559,9 @@ async function sendMessage(request, env, user) {
   const senderName = user.role === "super_admin" ? CHAT_ADMIN_NAME : conversation.user_name;
   const statements = [
     env.DB.prepare(`
-      INSERT INTO chat_messages(id,conversation_id,sender_user_id,sender_role,sender_name,message_type,body,sticker_id,created_at,expires_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?)
-    `).bind(messageId, conversation.id, user.id, user.role, senderName, type, textBody || null, sticker || null, createdAt, isoAfter(CHAT_RETENTION_DAYS * 86400)),
+      INSERT INTO chat_messages(id,conversation_id,sender_user_id,sender_role,sender_name,message_type,body,sticker_id,created_at,expires_at,attachment_mode)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)
+    `).bind(messageId, conversation.id, user.id, user.role, senderName, type, textBody || null, sticker || null, createdAt, isoAfter(CHAT_RETENTION_DAYS * 86400), keys.length ? "ticketed" : "legacy"),
   ];
   // The AFTER INSERT D1 trigger consumes each upload ticket atomically. If a claim fails,
   // the trigger aborts this batch, rolling back the message, every attachment and all claims.
