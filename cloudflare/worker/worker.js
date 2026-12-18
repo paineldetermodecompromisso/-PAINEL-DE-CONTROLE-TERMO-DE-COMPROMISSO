@@ -238,7 +238,7 @@ function profileRoleLabel(role) {
   return ({
     super_admin:"ADMINISTRADOR MASTER - YURI CRUZ",admin:"ADMINISTRADOR",
     sme:"SR. INÁCIO - SME",cme:"SR. RENATO - CME",
-    supervisor:"SUPERVISÃO",director:"DIRETOR",operator:"OPERADOR MASTER",unit:"CONTA OPERACIONAL"
+    supervisor:"SUPERVISÃO",director:"DIRETOR",operator:"OPERADOR MASTER",unit:"UNIDADE"
   })[role] || String(role || "").toLocaleUpperCase("pt-BR");
 }
 async function profileDisplayName(env,user) {
@@ -1074,6 +1074,9 @@ async function compat(request, env, user, body) {
     if(singleUnitRole){
       unitCode=String(d.unitCode||d.unit_code||"").trim();
       if(!unitCode)return fail("Selecione a unidade vinculada ao perfil.");
+      if(role==="director"&&["SME","CME-IMPERATRIZ"].includes(unitCode.toLocaleUpperCase("pt-BR"))){
+        return fail("SME e CME IMPERATRIZ são representadas pelos perfis do Sr. Inácio e do Sr. Renato; não podem receber cadastro de Diretor.");
+      }
       requestedUnits=[unitCode];
     }else if(multiUnitRole){
       requestedUnits=Array.isArray(d.unitCodes)?[...new Set(d.unitCodes.map(code=>String(code||"").trim()).filter(Boolean))]:[];
