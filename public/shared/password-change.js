@@ -50,10 +50,12 @@
   function attachSelfService(){
     const logout=byId("btnSair")||document.querySelector(".auth-nav-logout")||document.querySelector(".auth-page-logout");
     if(!logout||!logout.parentElement)return false;
-    const parent=logout.parentElement;
     let stack=byId("passwordSelfServiceStack");
     if(!stack){stack=document.createElement("div");stack.id="passwordSelfServiceStack";}
-    if(stack.parentElement!==parent)parent.insertBefore(stack,logout);
+    const currentParent=logout.parentElement;
+    const hostParent=currentParent===stack?stack.parentElement:currentParent;
+    if(!hostParent)return false;
+    if(stack.parentElement!==hostParent)hostParent.insertBefore(stack,currentParent===hostParent?logout:null);
     let btn=byId("passwordSelfService");
     if(!btn){
       btn=document.createElement("button");btn.id="passwordSelfService";btn.type="button";
