@@ -14,7 +14,7 @@
   #forcePasswordHint{font-size:10px;color:#667085;margin:8px 0 0}.force-password-match{display:none;margin-top:6px;color:#b42318;font-size:11px;font-weight:700}.force-password-match.ok{color:#15803d}
   .force-password-actions{display:flex;gap:10px;margin-top:18px}.force-password-actions button{flex:1;height:44px;border:0;border-radius:9px;font-weight:800;cursor:pointer}
   #forcePasswordSubmit{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:#fff}.forcePasswordExit{background:#e7eef8;color:#164875}
-  #passwordSelfService{position:fixed;right:16px;bottom:16px;z-index:18000;border:0;border-radius:999px;padding:11px 16px;background:#123f70;color:#fff;font:800 11px Inter,sans-serif;box-shadow:0 5px 18px rgba(0,0,0,.2);cursor:pointer}
+  #passwordSelfServiceStack{display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:max-content}\n  #passwordSelfService{position:static;display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:42px;padding:0 14px;border:1px solid #c7d4e2;border-radius:10px;background:linear-gradient(180deg,#fff,#edf4f9);color:#17466b;font:800 11px Inter,sans-serif;box-shadow:0 3px 9px rgba(18,55,82,.10);cursor:pointer;white-space:nowrap}\n  #passwordSelfService:hover{background:#e4eef8;box-shadow:0 5px 13px rgba(18,55,82,.16)}\n  #passwordSelfService:focus-visible{outline:3px solid rgba(31,111,208,.35);outline-offset:2px}
   `;
   document.head.appendChild(style);
   const overlay=document.createElement("div");overlay.id="forcePasswordOverlay";
@@ -44,6 +44,23 @@
     }).withFailureHandler(error=>{busy=false;btn.disabled=false;btn.textContent="CONFIRMAR";err.textContent=error&&error.message?error.message:"Falha de comunicação.";err.style.display="block";}).changePassword(current,next);
   });
   function open(isForced,onComplete){forced=!!isForced;afterSave=onComplete||null;byId("forcePasswordTitle").textContent=forced?"ATUALIZAÇÃO OBRIGATÓRIA DE SENHA":"ALTERAR MINHA SENHA";byId("forcePasswordDescription").textContent=forced?"Você precisa criar uma nova senha para continuar utilizando o sistema.":"Informe sua senha atual e escolha uma nova senha.";byId("forceCurrentWrap").style.display=forced?"none":"block";byId("forcePasswordExit").textContent=forced?"SAIR":"CANCELAR";byId("forcePasswordSubmit").textContent="CONFIRMAR";byId("forcePasswordError").style.display="none";byId("forcePasswordMatch").style.display="none";overlay.style.display="flex";setTimeout(()=>byId(forced?"forceNewPassword":"forceCurrentPassword").focus(),50);}
-  function attachSelfService(){if(byId("passwordSelfService"))return;const btn=document.createElement("button");btn.id="passwordSelfService";btn.type="button";btn.textContent="🔒 ALTERAR SENHA";btn.addEventListener("click",()=>open(false));document.body.appendChild(btn);}
+  function attachSelfService(){
+    const logout=byId("btnSair")||document.querySelector(".auth-nav-logout")||document.querySelector(".auth-page-logout");
+    if(!logout||!logout.parentElement)return false;
+    let stack=byId("passwordSelfServiceStack");
+    if(!stack){stack=document.createElement("div");stack.id="passwordSelfServiceStack";}
+    if(logout.parentElement!==stack){
+      const parent=logout.parentElement;
+      parent.insertBefore(stack,logout);
+      stack.appendChild(logout);
+    }
+    let btn=byId("passwordSelfService");
+    if(!btn){
+      btn=document.createElement("button");btn.id="passwordSelfService";btn.type="button";
+      btn.textContent="🔒 ALTERAR SENHA";btn.addEventListener("click",()=>open(false));
+    }
+    if(btn.parentElement!==stack)stack.appendChild(btn);
+    return true;
+  }
   window.APP_PASSWORD={requireChange(_user,onComplete){open(true,onComplete);},openChange(_user,onComplete){open(false,onComplete);},attachSelfService};
 })();
