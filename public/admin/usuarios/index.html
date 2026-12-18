@@ -45,7 +45,10 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .table-wrap{width:100%;overflow:visible}
 .table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:10.5px}
 .table th{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white;text-align:left;padding:10px 8px;overflow-wrap:anywhere}
-.table th:nth-child(1){width:19%}.table th:nth-child(2){width:17%}.table th:nth-child(3){width:19%}.table th:nth-child(4){width:15%}.table th:nth-child(5){width:30%}
+.table th:nth-child(1){width:15%}.table th:nth-child(2){width:14%}.table th:nth-child(3){width:15%}.table th:nth-child(4){width:20%}.table th:nth-child(5){width:13%}.table th:nth-child(6){width:23%}
+.password-default-cell{white-space:normal}
+.password-default-value{display:block;font-weight:800;color:#166534;font-size:11px;overflow-wrap:anywhere;margin-bottom:6px}
+.password-copy-button{padding:5px 8px;font-size:9px}
 .table td{padding:9px 8px;border-bottom:1px solid #e4e7ec;vertical-align:middle;overflow-wrap:anywhere;line-height:1.4}
 .table tr:hover td{background:#f8fbff}
 .status{display:inline-block;border-radius:15px;padding:4px 8px;background:#fff4d6;color:#8b5c00;font-size:9px;font-weight:800;white-space:nowrap}
@@ -212,8 +215,8 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
       <div id="listFeedback" class="feedback" role="status"></div>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>USUÁRIO</th><th>PERFIL</th><th>UNIDADE</th><th>STATUS</th><th>AÇÕES</th></tr></thead>
-          <tbody id="usersBody"><tr><td colspan="5" class="empty">Carregando usuários...</td></tr></tbody>
+          <thead><tr><th>USUÁRIO</th><th>PERFIL</th><th>UNIDADE</th><th id="passwordDefaultHeading" style="display:none">SENHA PADRÃO</th><th>STATUS</th><th>AÇÕES</th></tr></thead>
+          <tbody id="usersBody"><tr><td colspan="6" class="empty">Carregando usuários...</td></tr></tbody>
         </table>
       </div>
       <div class="list-controls" id="userListControls" style="display:none">
@@ -222,16 +225,6 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
       <div class="hint" style="margin-top:10px">Contas desativadas perdem o acesso imediatamente, mas seus registros e histórico de auditoria permanecem preservados.</div>
     </section>
   </div>
-  <section class="card" id="passwordDefaultsCard" style="margin-top:18px;display:none">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-      <h2 style="margin:0">SENHAS PADRÃO PARA RESET</h2>
-      <span class="tool-tag">VISÍVEL SOMENTE AO MASTER</span>
-    </div>
-    <p class="tool-copy">Use o botão copiar para encaminhar ao usuário a senha provisória correspondente. Após entrar, ele será obrigado a cadastrar uma senha pessoal.</p>
-    <div id="passwordDefaultsList" style="display:grid;gap:8px"><div class="empty">Carregando senhas padrão...</div></div>
-    <div id="passwordDefaultsFeedback" class="feedback" role="status"></div>
-  </section>
-
   <div class="modal-overlay" id="viewPasswordOverlay" role="dialog" aria-modal="true" aria-labelledby="viewPasswordTitle">
     <div class="modal-card">
       <div style="text-align:center;font-size:28px;margin-bottom:8px">🔐</div>
@@ -361,6 +354,10 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 <script>
 let units=[];
 let currentAdmin=null;
+let passwordDefaultsByUnit=new Map();
+let standardDefaultPassword="SME@1234";
+let latestUsers=[];
+let usersLoaded=false;
 let resetTarget=null;
 let statusTarget=null;
 let statusNextActive=null;
@@ -420,12 +417,37 @@ function appendPasswordEyeButton(container,user){
   button.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg>';
   button.addEventListener("click",()=>viewUserPassword(user));container.appendChild(button);
 }
+function defaultPasswordForUser(user){
+  if(["unit","operator"].includes(user.role)){
+    const entry=passwordDefaultsByUnit.get(user.unit_code);
+    return entry&&entry.available?entry.password:"";
+  }
+  if(user.role==="super_admin")return "";
+  return standardDefaultPassword||"SME@1234";
+}
+function createPasswordDefaultCell(user){
+  const cell=document.createElement("td");cell.className="password-default-cell";
+  if(!currentAdmin||currentAdmin.role!=="super_admin"){
+    cell.style.display="none";return cell;
+  }
+  const password=defaultPasswordForUser(user);
+  if(password){
+    const value=document.createElement("span");value.className="password-default-value";value.textContent=password;
+    const button=document.createElement("button");button.type="button";button.className="btn btn-xs secondary password-copy-button";button.textContent="COPIAR";
+    button.title="Copiar senha padrão";
+    button.addEventListener("click",()=>copyText(password));
+    cell.append(value,button);
+  }else{
+    const missing=document.createElement("span");missing.className="status";missing.textContent=user.role==="super_admin"?"—":"NÃO SINCRONIZADA";cell.appendChild(missing);
+  }
+  return cell;
+}
 function renderUsers(users){
   const body=el("usersBody");body.innerHTML="";
   usersExpanded=false;
   el("userListControls").style.display="none";
   el("userListToggle").setAttribute("aria-expanded","false");
-  if(!users.length){body.innerHTML='<tr><td colspan="5" class="empty">Nenhuma conta cadastrada.</td></tr>';return;}
+  if(!users.length){body.innerHTML='<tr><td colspan="6" class="empty">Nenhuma conta cadastrada.</td></tr>';return;}
   const unitMap=Object.fromEntries(units.map(u=>[u.code,u.name]));
   const orderedUsers=[...users].sort((a,b)=>Number(b.role==="super_admin")-Number(a.role==="super_admin"));
   orderedUsers.forEach((u,index)=>{
@@ -436,6 +458,7 @@ function renderUsers(users){
     const name=document.createElement("div");name.className="account-name";name.textContent=u.username;who.appendChild(name);
     const role=document.createElement("td");role.textContent=roleNames[u.role]||u.role;
     const unit=document.createElement("td");unit.textContent=unitMap[u.unit_code]||"Escopo por unidades";
+    const passwordDefault=createPasswordDefaultCell(u);
     const status=document.createElement("td");
     const badge=document.createElement("span");badge.className="status "+(u.active?"active":"");badge.textContent=u.active?"ATIVO":"INATIVO";status.appendChild(badge);
     if(u.must_change_password){const pending=document.createElement("div");pending.style.marginTop="5px";const tag=document.createElement("span");tag.className="status";tag.textContent="TROCA DE SENHA PENDENTE";pending.appendChild(tag);status.appendChild(pending);}
@@ -457,7 +480,7 @@ function renderUsers(users){
       appendActionButton(group,u.active?"DESATIVAR":"ATIVAR",u.active?"danger":"success-btn",()=>toggleActive(u),u.active?"Bloquear o acesso sem apagar o histórico":"Reativar esta conta");
       actions.appendChild(group);
     }
-    tr.append(who,role,unit,status,actions);body.appendChild(tr);
+    tr.append(who,role,unit,passwordDefault,status,actions);body.appendChild(tr);
   });
   if(orderedUsers.length>9){
     const toggle=el("userListToggle");
@@ -855,11 +878,14 @@ function saveQuotaAnalyticsToken(){
 }
 
 function loadUsers(){
-  el("usersBody").innerHTML='<tr><td colspan="5" class="empty">Carregando...</td></tr>';
+  usersLoaded=false;
+  el("usersBody").innerHTML='<tr><td colspan="6" class="empty">Carregando...</td></tr>';
   google.script.run.withSuccessHandler(r=>{
     if(!r||!r.success){feedback("listFeedback",(r&&r.error)||"Falha ao carregar usuários.","error");return;}
     el("listFeedback").style.display="none";
-    renderUsers(r.users||[]);
+    latestUsers=r.users||[];
+    usersLoaded=true;
+    renderUsers(latestUsers);
   }).withFailureHandler(()=>feedback("listFeedback","Falha de comunicação ao carregar usuários.","error")).listUsers();
 }
 function startPage(user){
@@ -869,6 +895,7 @@ function startPage(user){
   }
   currentAdmin=user;
   el("userPage").style.display="block";
+  el("passwordDefaultHeading").style.display=user.role==="super_admin"?"table-cell":"none";
   if(user.role==="super_admin"){
     el("excelSyncCard").style.display="block";
     el("quotaCard").style.display="block";
@@ -901,29 +928,20 @@ function restoreUnitDefault(user){
 }
 function copyText(value){
   if(!value)return;
-  navigator.clipboard.writeText(value).then(()=>feedback("passwordDefaultsFeedback","Senha copiada para a área de transferência.","success")).catch(()=>feedback("passwordDefaultsFeedback","Não foi possível copiar automaticamente. Selecione e copie a senha manualmente.","error"));
-}
-function renderPasswordDefaults(data){
-  const box=el("passwordDefaultsList");box.innerHTML="";
-  const addRow=(name,password,available)=>{
-    const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 13px;border:1px solid #d9e5f3;border-radius:10px;background:linear-gradient(120deg,#f4f8ff,#fff)";
-    const title=document.createElement("strong");title.textContent=name;title.style.cssText="font-size:12px;color:#164875";
-    const right=document.createElement("div");right.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap";
-    const label=document.createElement("span");label.textContent=available?"SUA SENHA PADRÃO: "+password:"Senha padrão ainda não sincronizada";label.style.cssText="font-weight:800;color:#166534;font-size:12px";
-    right.appendChild(label);
-    if(available){const btn=document.createElement("button");btn.type="button";btn.className="btn btn-xs secondary";btn.textContent="COPIAR";btn.addEventListener("click",()=>copyText(password));right.appendChild(btn);}
-    row.append(title,right);box.appendChild(row);
-  };
-  addRow("SME — DEMAIS USUÁRIOS",data.standard&&data.standard.password||"SME@1234",true);
-  (data.units||[]).forEach(u=>addRow(u.unitName,u.password,!!u.available));
+  navigator.clipboard.writeText(value)
+    .then(()=>feedback("listFeedback","Senha padrão copiada para a área de transferência.","success"))
+    .catch(()=>feedback("listFeedback","Não foi possível copiar automaticamente. Tente novamente pelo navegador.","error"));
 }
 function loadPasswordDefaults(){
   if(!currentAdmin||currentAdmin.role!=="super_admin")return;
-  el("passwordDefaultsCard").style.display="block";
   google.script.run.withSuccessHandler(r=>{
-    if(r&&r.success)renderPasswordDefaults(r);
-    else feedback("passwordDefaultsFeedback",(r&&r.error)||"Não foi possível carregar as senhas padrão.","error");
-  }).withFailureHandler(()=>feedback("passwordDefaultsFeedback","Falha ao consultar as senhas padrão.","error")).listPasswordDefaults();
+    if(!r||!r.success){
+      feedback("listFeedback",(r&&r.error)||"Não foi possível carregar as senhas padrão.","error");return;
+    }
+    standardDefaultPassword=r.standard&&r.standard.password||"SME@1234";
+    passwordDefaultsByUnit=new Map((r.units||[]).map(unit=>[unit.unitCode,unit]));
+    if(usersLoaded)renderUsers(latestUsers);
+  }).withFailureHandler(()=>feedback("listFeedback","Falha ao consultar as senhas padrão.","error")).listPasswordDefaults();
 }
 function restoreStandardDefault(user){
   if(!confirm("Restaurar SME@1234 para "+user.username+"? No próximo login, o usuário será obrigado a criar uma senha pessoal."))return;
