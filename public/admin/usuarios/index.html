@@ -1066,6 +1066,7 @@ function submitLegacyOperatorAccounts(entries){
       el("legacyOperatorSource").value="";
       legacyImportStatus(r.message||"Sincronização concluída.",false);
       feedback("listFeedback",r.message||"Sincronização das senhas padrão concluída.","success");
+      loadPasswordDefaults();
       loadUsers();
     }else{
       legacyImportStatus((r&&r.error)||"O cadastro não foi concluído.",true);
