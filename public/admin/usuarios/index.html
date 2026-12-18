@@ -901,7 +901,7 @@ function renderPasswordDefaults(data){
     const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 13px;border:1px solid #d9e5f3;border-radius:10px;background:linear-gradient(120deg,#f4f8ff,#fff)";
     const title=document.createElement("strong");title.textContent=name;title.style.cssText="font-size:12px;color:#164875";
     const right=document.createElement("div");right.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap";
-    const label=document.createElement("span");label.textContent=available?password:"Senha padrão ainda não sincronizada";label.style.cssText="font-weight:800;color:#166534;font-size:12px";
+    const label=document.createElement("span");label.textContent=available?"SUA SENHA PADRÃO: "+password:"Senha padrão ainda não sincronizada";label.style.cssText="font-weight:800;color:#166534;font-size:12px";
     right.appendChild(label);
     if(available){const btn=document.createElement("button");btn.type="button";btn.className="btn btn-xs secondary";btn.textContent="COPIAR";btn.addEventListener("click",()=>copyText(password));right.appendChild(btn);}
     row.append(title,right);box.appendChild(row);
