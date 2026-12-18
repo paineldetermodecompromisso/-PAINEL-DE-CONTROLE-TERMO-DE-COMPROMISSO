@@ -496,7 +496,8 @@ function renderUnitOptions(){
   el("singleUnit").innerHTML='<option value="">SELECIONE...</option>'+directorUnits.map(u=>{
     const duplicate=["operator","director"].includes(role)&&hasActiveUnitAccount(role,u.code);
     const name=String(u.name||"").toLocaleUpperCase("pt-BR");
-    return '<option value="'+esc(u.code)+'"'+(duplicate?' disabled':'')+'>'+esc(name)+(duplicate?' — CONTA JÁ CADASTRADA':'')+'</option>';
+    const disableOption=role==="director"&&duplicate;
+    return '<option value="'+esc(u.code)+'"'+(disableOption?' disabled':'')+'>'+esc(name)+(duplicate?' — CONTA JÁ CADASTRADA':'')+'</option>';
   }).join("");
   const lockedProfile=["sme","cme"].includes(role)?activeUsersForRole(role)[0]:null;
   const assigned=new Set(lockedProfile?String(lockedProfile.authorized_unit_codes||"").split(",").filter(Boolean):[]);
@@ -511,11 +512,13 @@ function updateCreateAvailability(){
   const lockedProfile=["sme","cme"].includes(role)&&activeUsersForRole(role).length>0;
   const selectedUnit=el("singleUnit").value;
   const duplicateUnit=["operator","director"].includes(role)&&hasActiveUnitAccount(role,selectedUnit);
-  const blocked=lockedProfile||duplicateUnit;
+  const blocked=!usersLoaded||lockedProfile||duplicateUnit;
   el("createButton").disabled=blocked;
   const hint=el("createAvailabilityHint");
   if(!hint)return;
-  if(lockedProfile){
+  if(!usersLoaded){
+    hint.textContent="Consultando as contas existentes para liberar o cadastro...";
+  }else if(lockedProfile){
     const label=role==="sme"?"SR. INÁCIO - SME":"SR. RENATO - CME";
     hint.textContent="Já existe uma conta ativa para "+label+". As unidades ficam bloqueadas e não é possível cadastrar outra conta deste perfil.";
   }else if(duplicateUnit){
