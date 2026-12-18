@@ -984,9 +984,10 @@ async function handleChat(request, env, user, url) {
       await markMessagesDeliveredAndRead(env, user, conversation, messages, markRead);
     }
 
-    const statusAfter = url.searchParams.get("statusAfter") || "";
+    const rawStatusAfter = url.searchParams.get("statusAfter") || "";
+    const statusAfter = rawStatusAfter.length <= 40 && Number.isFinite(Date.parse(rawStatusAfter)) ? rawStatusAfter : "";
     const senderRole = user.role === "super_admin" ? "super_admin" : user.role;
-    const statusUpdates = incremental && Number.isFinite(Date.parse(statusAfter))
+    const statusUpdates = incremental && statusAfter
       ? await listMessageStatusUpdates(env, conversation.id, senderRole, statusAfter, scanStartedAt)
       : [];
     const lastMessage = messages[messages.length - 1];
