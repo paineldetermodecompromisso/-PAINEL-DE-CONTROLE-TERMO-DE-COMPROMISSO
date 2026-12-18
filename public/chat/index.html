@@ -63,7 +63,7 @@
   if(!r.ok||d.success===false){const e=new Error(d.error||"Falha na central.");e.code=d.code||"CHAT_REQUEST_FAILED";e.status=r.status;throw e;}
   return d;
  };
- let conversations=[],selected=null,filter="pendente",poll=null,pollBusy=false,recorder=null,chunks=[],busy=false,seen=new Set(),images=[],audioBlob=null,audioUrl=null,stream=null,analyser=null,audioContext=null,sourceNode=null,raf=0,cancelRecording=false;const audioControls=new Map();let lastDrawSignature="",stickerIdleTimer=null;
+ let conversations=[],selected=null,filter="pendente",poll=null,messagePoll=null,listPollBusy=false,messagePollBusy=false,recorder=null,chunks=[],busy=false,seen=new Set(),images=[],audioBlob=null,audioUrl=null,stream=null,analyser=null,audioContext=null,sourceNode=null,raf=0,cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="";const audioControls=new Map();let lastDrawSignature="",stickerIdleTimer=null;
  let webmDurationFixerPromise=null,audioPreparationToken=0,recordingStartedAt=0,recordingEndedAt=0;
  function ensureWebmDurationFixer(){
   if(typeof window.ysFixWebmDuration==="function")return Promise.resolve(true);
@@ -126,14 +126,59 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
     b.append(top,preview);b.onclick=()=>selectConversation(c);box.appendChild(b);
   });
 }
- async function loadConversations(){try{const d=await api("/api/chat/admin/conversations");conversations=(d.conversations||[]).filter(c=>c.user_role!=="super_admin"&&c.unit_code);if(selected){const newer=conversations.find(c=>c.id===selected.id);if(newer&&(filter==="todas"||newer.status===filter))selected=newer;else clearSelection();}drawList();return true;}catch(e){notice("Não foi possível atualizar a lista de atendimentos ("+e.message+").");return false;}}
- async function pollTick(){if(pollBusy)return;pollBusy=true;try{const ok=await loadConversations();if(ok&&selected)await refreshMessages();}finally{pollBusy=false;}}
- function startPolling(){if(poll)return;poll=setInterval(()=>{pollTick().catch(e=>notice(e.message));},4500);}
- function drawMessages(items){const signature=items.map(m=>m.id+":"+(m.delivered_at||"")+":"+(m.read_at||"")).join("|");if(signature===lastDrawSignature)return;lastDrawSignature=signature;const area=$("messages"),atBottom=area.scrollHeight-area.scrollTop-area.clientHeight<90;area.innerHTML="";seen.clear();items.forEach(m=>{seen.add(m.id);const row=document.createElement("div");row.className="msg"+(m.sender_role==="super_admin"?" mine":"");const nm=document.createElement("div");nm.className="msg-name";nm.textContent=m.sender_name||"Conta";row.appendChild(nm);const bubble=document.createElement("div");bubble.className="bubble";if(m.message_type==="sticker"){const st=document.createElement("div");st.className="sticker";st.textContent=stickers[Number(m.sticker_id)]||"🙂";bubble.appendChild(st);}if(m.body){const p=document.createElement("div");p.textContent=m.body;bubble.appendChild(p);}(m.attachments||[]).forEach(a=>{const url="/api/chat/media/"+a.id+"?front=chat_admin";if(a.mime_type.startsWith("image/")){const im=document.createElement("img");im.src=url;im.className="media";im.alt="Imagem anexada";im.onclick=()=>zoom(url);bubble.appendChild(im);}else if(a.mime_type.startsWith("audio/")){bubble.appendChild(makeAudioControl(url).element);}});const meta=document.createElement("div");meta.className="meta";meta.textContent=new Date(m.created_at).toLocaleString("pt-BR");if(m.sender_role==="super_admin"){const t=document.createElement("span");t.className="tick"+(m.read_at?" read":m.delivered_at?" delivered":"");t.textContent=m.read_at||m.delivered_at?"✓✓":"✓";meta.appendChild(t);}bubble.appendChild(meta);row.appendChild(bubble);area.appendChild(row);});if(atBottom)area.scrollTop=area.scrollHeight;}
- async function refreshMessages(){if(!selected)return;const id=selected.id;try{const d=await api("/api/chat/messages?conversationId="+encodeURIComponent(id)+"&read=1");if(selected&&selected.id===id){drawMessages(d.messages||[]);const current=conversations.find(c=>c.id===id);if(current)current.unread_count=0;selected.unread_count=0;drawList();}}catch(e){if(selected&&selected.id===id)notice(e.message);}}
- function clearSelection(){closeStickerTray();pauseAudioControls();selected=null;lastDrawSignature="";seen.clear();clearImages();clearAudio();$("messages").innerHTML='<div class="empty">Selecione uma conversa na lista.</div>';$("currentName").textContent="Selecione uma conversa";$("currentInfo").textContent="As mensagens aparecerão aqui.";$("currentStatus").textContent="";$("closeConversation").style.display="none";["draft","stickers","images","audioBtn","send"].forEach(id=>$(id).disabled=true);drawList();notice("");}
- async function selectConversation(c){closeStickerTray();pauseAudioControls();selected=c;$("closeConversation").style.display="inline-flex";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("messages").innerHTML="";$("currentName").textContent=c.user_name||"Conta";$("currentInfo").textContent=(c.unit_code?"Unidade: "+c.unit_code+" · ":"")+"Conversa com "+(c.user_role||"conta");$("currentStatus").textContent=c.status||"pendente";["draft","stickers","images","audioBtn","send"].forEach(id=>$(id).disabled=false);drawList();await refreshMessages();}
- async function send(type,body,attachments,stickerId){if(!selected||busy)return false;busy=true;notice("Enviando resposta...");let persisted=false;try{await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:selected.id,type,body,attachments,stickerId})});persisted=true;$("draft").value="";notice("Mensagem enviada.");try{await refreshMessages();}catch(_){}await loadConversations();notice("");return true;}catch(e){notice(persisted?"Mensagem enviada, mas a atualização da conversa falhou. Recarregue para conferir.":e.message);return persisted;}finally{busy=false;}}
+ async function loadConversations(){
+  if(document.visibilityState!=="visible"||listPollBusy)return false;
+  listPollBusy=true;
+  try{
+   const d=await api("/api/chat/admin/conversations");
+   conversations=(d.conversations||[]).filter(c=>c.user_role!=="super_admin"&&c.unit_code);
+   if(selected){const newer=conversations.find(c=>c.id===selected.id);if(newer&&(filter==="todas"||newer.status===filter))selected=newer;else clearSelection();}
+   drawList();return true;
+  }catch(e){notice("Não foi possível atualizar a lista de atendimentos ("+e.message+").");return false;}
+  finally{listPollBusy=false;}
+ }
+ function mergeMessageBatch(incoming,statusUpdates){
+  const byId=new Map(loadedMessages.map(message=>[message.id,message]));
+  for(const message of incoming||[]){
+   const existing=byId.get(message.id);
+   if(existing)Object.assign(existing,message);
+   else{loadedMessages.push(message);byId.set(message.id,message);}
+  }
+  for(const status of statusUpdates||[]){
+   const message=byId.get(status.id);
+   if(message){message.delivered_at=status.delivered_at;message.read_at=status.read_at;}
+  }
+  loadedMessages.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||String(a.id).localeCompare(String(b.id)));
+ }
+ function startPolling(){
+  if(!poll)poll=setInterval(()=>{if(document.visibilityState==="visible")loadConversations();},15000);
+  if(!messagePoll)messagePoll=setInterval(()=>{if(document.visibilityState==="visible"&&selected)refreshMessages(true);},1500);
+ }
+ function drawMessages(items){const signature=items.map(m=>m.id+":"+(m.delivered_at||"")+":"+(m.read_at||"")).join("|");if(signature===lastDrawSignature)return;lastDrawSignature=signature;const area=$("messages"),atBottom=area.scrollHeight-area.scrollTop-area.clientHeight<90;area.innerHTML="";seen.clear();items.forEach(m=>{seen.add(m.id);const row=document.createElement("div");row.className="msg"+(m.sender_role==="super_admin"?" mine":"");const nm=document.createElement("div");nm.className="msg-name";nm.textContent=m.sender_name||"Conta";row.appendChild(nm);const bubble=document.createElement("div");bubble.className="bubble";if(m.message_type==="sticker"){const st=document.createElement("div");st.className="sticker";st.textContent=stickers[Number(m.sticker_id)]||"🙂";bubble.appendChild(st);}if(m.body){const p=document.createElement("p");p.textContent=m.body;bubble.appendChild(p);}(m.attachments||[]).forEach(a=>{const url="/api/chat/media/"+a.id+"?front=chat_admin";if(a.mime_type.startsWith("image/")){const im=document.createElement("img");im.src=url;im.className="media";im.alt="Imagem anexada";im.onclick=()=>zoom(url);bubble.appendChild(im);}else if(a.mime_type.startsWith("audio/")){bubble.appendChild(makeAudioControl(url).element);}});const meta=document.createElement("div");meta.className="meta";meta.textContent=new Date(m.created_at).toLocaleString("pt-BR");if(m.sender_role==="super_admin"){const t=document.createElement("span");t.className="tick"+(m.read_at?" read":m.delivered_at?" delivered":"");t.textContent=m.read_at||m.delivered_at?"✓✓":"✓";meta.appendChild(t);}bubble.appendChild(meta);row.appendChild(bubble);area.appendChild(row);});if(atBottom)area.scrollTop=area.scrollHeight;}
+ async function refreshMessages(incremental=true){
+  if(!selected||document.visibilityState!=="visible"||messagePollBusy)return;
+  messagePollBusy=true;const id=selected.id;
+  try{
+   const params=new URLSearchParams({conversationId:id,read:"1"});
+   if(incremental&&messageCursor){params.set("afterAt",messageCursor.createdAt);params.set("afterId",messageCursor.id||"");}
+   if(incremental&&statusCursor)params.set("statusAfter",statusCursor);
+   const d=await api("/api/chat/messages?"+params.toString());
+   if(!selected||selected.id!==id)return;
+   if(incremental)mergeMessageBatch(d.messages||[],d.statusUpdates||[]);
+   else loadedMessages=d.messages||[];
+   if(d.messageCursor)messageCursor=d.messageCursor;
+   if(d.statusCursor)statusCursor=d.statusCursor;
+   drawMessages(loadedMessages);
+   const current=conversations.find(c=>c.id===id);
+   if((current&&Number(current.unread_count||0)>0)||Number(selected.unread_count||0)>0){
+    if(current)current.unread_count=0;selected.unread_count=0;drawList();
+   }
+  }catch(e){if(selected&&selected.id===id)notice(e.message);}
+  finally{messagePollBusy=false;}
+ }
+ function clearSelection(){closeStickerTray();pauseAudioControls();selected=null;loadedMessages=[];messageCursor=null;statusCursor="";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("messages").innerHTML='<div class="empty">Selecione uma conversa na lista.</div>';$("currentName").textContent="Selecione uma conversa";$("currentInfo").textContent="As mensagens aparecerão aqui.";$("currentStatus").textContent="";$("closeConversation").style.display="none";["draft","stickers","images","audioBtn","send"].forEach(id=>$(id).disabled=true);drawList();notice("");}
+ async function selectConversation(c){closeStickerTray();pauseAudioControls();selected=c;loadedMessages=[];messageCursor=null;statusCursor="";$("closeConversation").style.display="inline-flex";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("messages").innerHTML="";$("currentName").textContent=c.user_name||"Conta";$("currentInfo").textContent=(c.unit_code?"Unidade: "+c.unit_code+" · ":"")+"Conversa com "+(c.user_role||"conta");$("currentStatus").textContent=c.status||"pendente";["draft","stickers","images","audioBtn","send"].forEach(id=>$(id).disabled=false);drawList();await refreshMessages(false);}
+ async function send(type,body,attachments,stickerId){if(!selected||busy)return false;busy=true;notice("Enviando resposta...");let persisted=false;try{await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:selected.id,type,body,attachments,stickerId})});persisted=true;$("draft").value="";notice("Mensagem enviada.");try{await refreshMessages(true);}catch(_){}await loadConversations();notice("");return true;}catch(e){notice(persisted?"Mensagem enviada, mas a atualização da conversa falhou. Recarregue para conferir.":e.message);return persisted;}finally{busy=false;}}
  async function upload(file){
   if(!selected)throw new Error("Selecione uma conversa primeiro.");
   const type=file.type.startsWith("image/")?"image":file.type.startsWith("audio/")?"audio":"";
@@ -201,6 +246,7 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
  $("audioDiscard").onclick=clearAudio;
  $("closeConversation").onclick=clearSelection;document.addEventListener("keydown",e=>{if(e.key==="Escape"&&selected){e.preventDefault();clearSelection();}});
  document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>{const active=x===b;x.classList.toggle("active",active);x.setAttribute("aria-pressed",active?"true":"false");});if(selected&&filter!=="todas"&&selected.status!==filter)clearSelection();else drawList();});$("search").oninput=drawList;
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")return;loadConversations();if(selected)refreshMessages(!!messageCursor);});
  window.APP_AUTH.guard(user=>{if(!user||user.role!=="super_admin")return;loadConversations();startPolling();});
 })();
 </script></body></html>
