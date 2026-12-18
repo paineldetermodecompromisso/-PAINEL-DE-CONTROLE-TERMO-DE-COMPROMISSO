@@ -1031,10 +1031,8 @@ async function compat(request, env, user, body) {
       if (baseline?.default_password_ciphertext && baseline?.default_password_nonce) {
         try { initialPassword = await decryptStoredPassword(env,baseline); }
         catch { return fail("Não foi possível recuperar a senha padrão desta unidade. Reimporte a lista oficial de senhas antes de criar a conta.",500); }
-      } else if (requestedPassword.length >= 4) {
-        initialPassword = requestedPassword;
       } else {
-        return fail("A senha padrão desta unidade ainda não foi carregada. Importe a lista oficial de senhas ou informe a senha inicial.");
+        return fail("A senha padrão desta unidade ainda não foi sincronizada. O Superadministrador deve carregar a lista oficial de senhas no menu de usuários antes de criar ou redefinir esta conta.");
       }
     }
     const salt = randomHex(16);
