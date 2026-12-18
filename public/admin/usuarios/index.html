@@ -58,6 +58,14 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:240px;overflow:auto;padding:10px;border:1px solid #e4e7ec;border-radius:9px}
 .units label{display:flex;gap:7px;font-size:11px;font-weight:600;text-transform:none;margin:0}
 .units input{width:auto;height:auto}
+.unit-access-details{max-width:100%;font-size:10px}
+.unit-access-details summary{cursor:pointer;color:#1b5d9d;font-weight:800;line-height:1.45;outline-offset:3px}
+.unit-access-list{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;padding:8px;border:1px solid #e4eaf1;border-radius:8px;background:#f8fbff;max-height:150px;overflow:auto}
+.unit-access-chip{display:inline-flex;align-items:center;padding:4px 7px;border-radius:6px;background:#e8f1fb;color:#244e77;font-size:9px;line-height:1.3}
+.edit-units-card{width:min(620px,96vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+.edit-unit-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:54vh;overflow:auto;padding:10px;border:1px solid #e4e7ec;border-radius:9px}
+.edit-unit-list label{display:flex;align-items:flex-start;gap:8px;font-size:11px;font-weight:600;text-transform:none;margin:0;line-height:1.35}
+.edit-unit-list input{width:auto;height:auto;margin-top:1px;flex:0 0 auto}
 .table-wrap{width:100%;max-height:470px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#9bbbdc #f2eee5;border:1px solid #e6edf5;border-radius:11px;background:#fff;box-shadow:inset 0 1px 3px rgba(20,55,90,.035)}
 .table-wrap::-webkit-scrollbar{width:11px;height:11px}
 .table-wrap::-webkit-scrollbar-track{background:#f2eee5;border-radius:20px}
@@ -222,7 +230,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
             <option value="operator">Operador Master (unidade)</option>
             <option value="sme">Supervisão de Monitoramento (SME)</option>
             <option value="cme">Central de Monitoramento (CME)</option>
-            <option value="supervisor">Supervisor</option>
+            <option value="supervisor">SUPERVISÃO</option>
             <option value="director">Diretor</option>
             <option id="adminRoleOption" value="admin">Administrador</option>
           </select>
@@ -234,7 +242,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
         <div id="multiUnitWrap" class="field" style="display:none">
           <label>Unidades autorizadas</label>
           <div id="unitList" class="units"><div class="empty">Carregando unidades...</div></div>
-          <div class="hint">A SME e a CME poderão visualizar somente as unidades marcadas.</div>
+          <div class="hint" id="multiUnitHint">A SME, a CME e a SUPERVISÃO poderão visualizar somente as unidades marcadas.</div>
         </div>
 
         <div class="hint" style="margin:10px 0 14px">A senha inicial será definida automaticamente pelo sistema: senha padrão da unidade para contas operacionais ou SME@1234 para os demais perfis. A troca será obrigatória no primeiro acesso.</div>
@@ -403,6 +411,19 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
   </section>
 </div>
 
+<div class="modal-overlay" id="editUnitsOverlay" role="dialog" aria-modal="true" aria-labelledby="editUnitsTitle">
+  <section class="modal-card edit-units-card">
+    <div style="text-align:center;font-size:28px;margin-bottom:8px">🏢</div>
+    <h2 id="editUnitsTitle">EDITAR UNIDADES</h2>
+    <p id="editUnitsDescription">Selecione as unidades autorizadas para esta conta.</p>
+    <div id="editUnitList" class="edit-unit-list"></div>
+    <div id="editUnitsFeedback" class="feedback" role="status"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" type="button" id="editUnitsCancel">CANCELAR</button>
+      <button class="btn primary" type="button" id="editUnitsSave">SALVAR UNIDADES</button>
+    </div>
+  </section>
+</div>
 <div class="modal-overlay" id="resetOverlay" role="dialog" aria-modal="true" aria-labelledby="resetTitle">
   <form class="modal-card" id="resetForm" autocomplete="off">
     <div style="text-align:center;font-size:30px;margin-bottom:8px">🔐</div>
@@ -440,10 +461,11 @@ let standardDefaultPassword="SME@1234";
 let latestUsers=[];
 let usersLoaded=false;
 let resetTarget=null;
+let editUnitsTarget=null;
 let statusTarget=null;
 let statusNextActive=null;
 const el=id=>document.getElementById(id);
-const roleNames={unit:"Conta operacional",operator:"Operador Master",sme:"Supervisão de Monitoramento (SME)",cme:"Central de Monitoramento (CME)",supervisor:"Supervisor",director:"Diretor",admin:"Administrador",super_admin:"Superadministrador"};
+const roleNames={unit:"Conta operacional",operator:"Operador Master",sme:"Supervisão de Monitoramento (SME)",cme:"Central de Monitoramento (CME)",supervisor:"SUPERVISÃO",director:"Diretor",admin:"Administrador",super_admin:"Superadministrador"};
 
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function feedback(id,message,type){const box=el(id);box.textContent=message;box.className="feedback "+type;}
@@ -465,13 +487,15 @@ function renderUnitOptions(){
 }
 function roleChanged(){
   const role=el("role").value;
-  const singleUnit=["operator","supervisor","director"].includes(role);
-  const scoped=["sme","cme"].includes(role);
+  const singleUnit=["operator","director"].includes(role);
+  const scoped=["sme","cme","supervisor"].includes(role);
   el("singleUnitWrap").style.display=singleUnit?"block":"none";
   el("singleUnit").required=singleUnit;
   el("multiUnitWrap").style.display=scoped?"block":"none";
   const label=el("singleUnitWrap").querySelector("label");
-  if(label)label.textContent=role==="supervisor"?"UNIDADE DO SUPERVISOR":role==="director"?"UNIDADE DO DIRETOR":"UNIDADE DO OPERADOR MASTER";
+  if(label)label.textContent=role==="director"?"UNIDADE DO DIRETOR":"UNIDADE DO OPERADOR MASTER";
+  const hint=el("multiUnitHint");
+  if(hint)hint.textContent="A SME, a CME e a SUPERVISÃO poderão visualizar somente as unidades marcadas.";
 }
 function selectedUnits(){return Array.from(el("unitList").querySelectorAll("input:checked")).map(x=>x.value);}
 
@@ -494,6 +518,7 @@ function accountLabel(user){
   if(user.role==="super_admin")return "Superadministrador — Yuri Cruz";
   if(user.role==="sme")return "Supervisão de Monitoramento — SME";
   if(user.role==="cme")return "Central de Monitoramento — CME";
+  if(user.role==="supervisor")return "SUPERVISÃO";
   if(user.role==="admin")return "Administrador";
   const unit=unitMap[user.unit_code]||user.authorized_units||"Unidade não definida";
   return role+" — "+unit;
@@ -527,6 +552,23 @@ function createPasswordDefaultCell(user){
   }
   return cell;
 }
+function authorizedUnitCodes(user){
+  return String(user.authorized_unit_codes||"").split(",").map(code=>code.trim()).filter(Boolean);
+}
+function createUnitsCell(user,unitMap){
+  const cell=document.createElement("td");
+  if(["admin","super_admin"].includes(user.role)){cell.textContent="Todas as unidades";return cell;}
+  let codes=authorizedUnitCodes(user);
+  if(!codes.length&&user.unit_code)codes=[user.unit_code];
+  if(codes.length>1){
+    const details=document.createElement("details");details.className="unit-access-details";
+    const summary=document.createElement("summary");summary.textContent=codes.length+" unidades vinculadas";
+    const list=document.createElement("div");list.className="unit-access-list";
+    codes.forEach(code=>{const chip=document.createElement("span");chip.className="unit-access-chip";chip.textContent=unitMap[code]||code;list.appendChild(chip);});
+    details.append(summary,list);cell.appendChild(details);
+  }else cell.textContent=codes.length?(unitMap[codes[0]]||codes[0]):"Nenhuma unidade";
+  return cell;
+}
 function renderUsers(users){
   const body=el("usersBody");body.innerHTML="";
   if(!users.length){body.innerHTML='<tr><td colspan="5" class="empty">Nenhuma conta cadastrada.</td></tr>';return;}
@@ -536,8 +578,7 @@ function renderUsers(users){
   orderedUsers.forEach(u=>{
     const tr=document.createElement("tr");
     const role=document.createElement("td");role.textContent=roleNames[u.role]||u.role;
-    const unit=document.createElement("td");
-    unit.textContent=["sme","cme"].includes(u.role)?(u.authorized_units||"Nenhuma unidade"):["admin","super_admin"].includes(u.role)?"Todas as unidades":(unitMap[u.unit_code]||"Unidade não definida");
+    const unit=createUnitsCell(u,unitMap);
     const passwordDefault=createPasswordDefaultCell(u);
     const status=document.createElement("td");
     const badge=document.createElement("span");badge.className="status "+(u.active?"active":"");badge.textContent=u.active?"ATIVO":"INATIVO";status.appendChild(badge);
@@ -545,18 +586,15 @@ function renderUsers(users){
     if(u.password_updated_at){const changed=document.createElement("div");changed.style.cssText="font-size:9px;color:#667085;margin-top:5px";changed.textContent="Senha atualizada: "+new Date(u.password_updated_at).toLocaleDateString("pt-BR");status.appendChild(changed);}
     const actions=document.createElement("td");const group=document.createElement("div");group.className="row-actions";
     if(u.role==="super_admin"){
-      const protectedTag=document.createElement("span");protectedTag.className="status protected super-admin-protected";protectedTag.title="Conta principal do sistema protegida";protectedTag.setAttribute("aria-label","Conta do Superadministrador protegida");protectedTag.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg><span>PROTEGIDA</span>';group.appendChild(protectedTag);
-      actions.appendChild(group);
-    } else if(currentAdmin&&u.id===currentAdmin.id){
+      const protectedTag=document.createElement("span");protectedTag.className="status protected super-admin-protected";protectedTag.title="Conta principal do sistema protegida";protectedTag.setAttribute("aria-label","Conta do Superadministrador protegida");protectedTag.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg><span>PROTEGIDA</span>';group.appendChild(protectedTag);actions.appendChild(group);
+    }else if(currentAdmin&&u.id===currentAdmin.id){
       const ownTag=document.createElement("span");ownTag.className="status protected";ownTag.textContent="SUA CONTA";actions.appendChild(ownTag);
-    } else {
+    }else{
+      if(["sme","cme","supervisor"].includes(u.role))appendActionButton(group,"EDITAR UNIDADES","secondary",()=>openEditUnits(u),"Adicionar ou remover unidades autorizadas");
       appendActionButton(group,"ALTERAR SENHA","secondary",()=>openReset(u),"Definir uma senha manualmente");
-      if(["unit","operator"].includes(u.role)){
-        if(u.has_default_password) appendActionButton(group,"RESETAR PADRÃO","secondary",()=>restoreUnitDefault(u),"Restaurar a senha padrão desta unidade e exigir nova senha no próximo acesso");
-      }else{
-        appendActionButton(group,"RESETAR SME","secondary",()=>restoreStandardDefault(u),"Restaurar SME@1234 e exigir nova senha no próximo acesso");
-      }
-      if(currentAdmin&&currentAdmin.role==="super_admin") appendPasswordEyeButton(group,u);
+      if(["unit","operator"].includes(u.role)){if(u.has_default_password)appendActionButton(group,"RESETAR PADRÃO","secondary",()=>restoreUnitDefault(u),"Restaurar a senha padrão desta unidade e exigir nova senha no próximo acesso");}
+      else appendActionButton(group,"RESETAR PADRÃO","secondary",()=>restoreStandardDefault(u),"Restaurar SME@1234 e exigir nova senha no próximo acesso");
+      if(currentAdmin&&currentAdmin.role==="super_admin")appendPasswordEyeButton(group,u);
       appendActionButton(group,u.active?"DESATIVAR":"ATIVAR",u.active?"danger":"success-btn",()=>toggleActive(u),u.active?"Bloquear o acesso sem apagar o histórico":"Reativar esta conta");
       actions.appendChild(group);
     }
@@ -944,7 +982,7 @@ function saveQuotaAnalyticsToken(){
 
 function loadUsers(){
   usersLoaded=false;
-  el("usersBody").innerHTML='<tr><td colspan="6" class="empty">Carregando...</td></tr>';
+  el("usersBody").innerHTML='<tr><td colspan="5" class="empty">Carregando...</td></tr>';
   google.script.run.withSuccessHandler(r=>{
     if(!r||!r.success){feedback("listFeedback",(r&&r.error)||"Falha ao carregar usuários.","error");return;}
     el("listFeedback").style.display="none";
@@ -974,6 +1012,34 @@ function startPage(user){
     units=r.data||[];renderUnitOptions();roleChanged();
     loadUsers();
   }).withFailureHandler(()=>feedback("formFeedback","Falha ao carregar unidades.","error")).listarUnidades();
+}
+function openEditUnits(user){
+  if(!user||!["sme","cme","supervisor"].includes(user.role)||user.role==="super_admin")return;
+  editUnitsTarget=user;
+  const selected=new Set(authorizedUnitCodes(user));
+  el("editUnitsTitle").textContent="EDITAR UNIDADES";
+  el("editUnitsDescription").textContent="Marque somente as unidades que esta conta poderá acessar. A alteração vale imediatamente.";
+  el("editUnitList").innerHTML=units.map(unit=>'<label><input type="checkbox" value="'+esc(unit.code)+'"'+(selected.has(unit.code)?" checked":"")+'><span>'+esc(unit.name)+'</span></label>').join("");
+  el("editUnitsFeedback").textContent="";el("editUnitsFeedback").className="feedback";
+  el("editUnitsOverlay").style.display="flex";
+  el("editUnitsCancel").disabled=false;el("editUnitsSave").disabled=false;el("editUnitsSave").textContent="SALVAR UNIDADES";
+}
+function closeEditUnits(){el("editUnitsOverlay").style.display="none";editUnitsTarget=null;}
+function submitEditUnits(){
+  if(!editUnitsTarget)return;
+  const selected=Array.from(el("editUnitList").querySelectorAll("input:checked")).map(input=>input.value);
+  const feedbackBox=el("editUnitsFeedback");
+  if(!selected.length){feedbackBox.textContent="Selecione pelo menos uma unidade para manter o acesso.";feedbackBox.className="feedback error";return;}
+  const target=editUnitsTarget,save=el("editUnitsSave"),cancel=el("editUnitsCancel");
+  save.disabled=true;cancel.disabled=true;save.textContent="SALVANDO...";
+  google.script.run.withSuccessHandler(result=>{
+    save.disabled=false;cancel.disabled=false;save.textContent="SALVAR UNIDADES";
+    if(result&&result.success){closeEditUnits();feedback("listFeedback",result.message||"Unidades atualizadas com sucesso.","success");loadUsers();}
+    else{feedbackBox.textContent=(result&&result.error)||"Não foi possível atualizar as unidades.";feedbackBox.className="feedback error";}
+  }).withFailureHandler(error=>{
+    save.disabled=false;cancel.disabled=false;save.textContent="SALVAR UNIDADES";
+    feedbackBox.textContent=error&&error.message?error.message:"Falha de comunicação ao atualizar as unidades.";feedbackBox.className="feedback error";
+  }).updateUserUnits(target.id,selected);
 }
 function openReset(user){
   resetTarget=user;
@@ -1191,6 +1257,10 @@ el("saveQuotaTokenButton").addEventListener("click",saveQuotaAnalyticsToken);
 document.querySelectorAll("[data-quota-period]").forEach(button=>button.addEventListener("click",()=>{
   quotaActivePeriod=button.dataset.quotaPeriod;renderQuotaPeriod();
 }));
+el("editUnitsCancel").addEventListener("click",closeEditUnits);
+el("editUnitsSave").addEventListener("click",submitEditUnits);
+el("editUnitsOverlay").addEventListener("click",event=>{if(event.target===el("editUnitsOverlay"))closeEditUnits();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&el("editUnitsOverlay").style.display==="flex")closeEditUnits();});
 el("statusConfirmCancel").addEventListener("click",closeStatusConfirm);
 el("statusConfirmButton").addEventListener("click",submitStatusConfirm);
 el("accountStatusOverlay").addEventListener("click",event=>{if(event.target===el("accountStatusOverlay"))closeStatusConfirm();});
@@ -1218,12 +1288,12 @@ el("resetForm").addEventListener("submit",event=>{
 el("createUserForm").addEventListener("submit",event=>{
   event.preventDefault();
   const role=el("role").value;
-  const unitCode=["operator","supervisor","director"].includes(role)?el("singleUnit").value:null;
-  const unitCodes=["sme","cme"].includes(role)?selectedUnits():[];
-  if(["operator","supervisor","director"].includes(role)&&!unitCode){
+  const unitCode=["operator","director"].includes(role)?el("singleUnit").value:null;
+  const unitCodes=["sme","cme","supervisor"].includes(role)?selectedUnits():[];
+  if(["operator","director"].includes(role)&&!unitCode){
     feedback("formFeedback","Selecione a unidade vinculada ao perfil.","error");return;
   }
-  if(["sme","cme"].includes(role)&&!unitCodes.length){
+  if(["sme","cme","supervisor"].includes(role)&&!unitCodes.length){
     feedback("formFeedback","Selecione pelo menos uma unidade autorizada.","error");return;
   }
   const payload={role,unitCode,unitCodes};

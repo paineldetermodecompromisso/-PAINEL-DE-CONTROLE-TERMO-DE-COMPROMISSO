@@ -238,7 +238,7 @@ function profileRoleLabel(role) {
   return ({
     super_admin:"SUPERADMINISTRADOR",admin:"ADMINISTRADOR",
     sme:"SUPERVISÃO DE MONITORAMENTO — SME",cme:"CENTRAL DE MONITORAMENTO — CME",
-    supervisor:"SUPERVISOR",director:"DIRETOR",operator:"OPERADOR MASTER",unit:"CONTA OPERACIONAL"
+    supervisor:"SUPERVISÃO",director:"DIRETOR",operator:"OPERADOR MASTER",unit:"CONTA OPERACIONAL"
   })[role] || String(role || "").toUpperCase();
 }
 async function profileDisplayName(env,user) {
@@ -247,7 +247,7 @@ async function profileDisplayName(env,user) {
   if(user.role==="admin")return "Administrador";
   if(user.role==="sme")return "Supervisão de Monitoramento — SME";
   if(user.role==="cme")return "Central de Monitoramento — CME";
-  if(user.role==="supervisor")return "Supervisor"+(unitName?" — "+unitName:"");
+  if(user.role==="supervisor")return "SUPERVISÃO";
   if(user.role==="director")return "Diretor"+(unitName?" — "+unitName:"");
   if(["unit","operator"].includes(user.role))return (user.role==="operator"?"Operador Master":"Conta operacional")+(unitName?" — "+unitName:"");
   return user.display_name||profileRoleLabel(user.role);
@@ -267,7 +267,7 @@ async function listAdminLoginOptions(env,front="admin") {
     role:row.role,
     unitCode:row.unit_code||null,
     label:row.role==="super_admin"?"SUPERADMINISTRADOR — YURI CRUZ":
-      ["supervisor","director"].includes(row.role)?profileRoleLabel(row.role)+" — "+(row.unit_name||"UNIDADE NÃO DEFINIDA"):profileRoleLabel(row.role)
+      row.role==="director"?profileRoleLabel(row.role)+" — "+(row.unit_name||"UNIDADE NÃO DEFINIDA"):profileRoleLabel(row.role)
   }));
   return json({success:true,options});
 }
@@ -290,7 +290,7 @@ async function handleLogin(request,env,body) {
     const role=String(body.role||"").trim();
     unitCode=String(body.unitCode||"").trim()||null;
     const allowedLoginRoles=new Set(["super_admin","admin","sme","cme","supervisor","director"]);
-    const unitRequired=["supervisor","director"].includes(role);
+    const unitRequired=role==="director";
     if(!allowedLoginRoles.has(role)||(unitRequired&&!unitCode)||(!unitRequired&&unitCode)){
       return json({success:false,error:"Selecione um perfil e uma unidade válidos."},400);
     }
@@ -1067,8 +1067,8 @@ async function compat(request, env, user, body) {
     if(!allowedRoles.has(role))return fail("Selecione um perfil válido.");
     if(role==="admin"&&user.role!=="super_admin")return fail("Somente o superadministrador pode criar contas de administrador.",403);
 
-    const singleUnitRole=["operator","supervisor","director"].includes(role);
-    const multiUnitRole=["sme","cme"].includes(role);
+    const singleUnitRole=["operator","director"].includes(role);
+    const multiUnitRole=["sme","cme","supervisor"].includes(role);
     let unitCode=null;
     let requestedUnits=[];
     if(singleUnitRole){
@@ -1138,13 +1138,46 @@ async function compat(request, env, user, body) {
         CASE WHEN u.password_ciphertext IS NOT NULL THEN 1 ELSE 0 END AS has_recoverable_password,
         (SELECT GROUP_CONCAT(un2.name,' · ')
           FROM user_unit_access ua JOIN units un2 ON un2.code=ua.unit_code
-          WHERE ua.user_id=u.id) AS authorized_units
+          WHERE ua.user_id=u.id) AS authorized_units,
+        (SELECT GROUP_CONCAT(ua2.unit_code,',')
+          FROM user_unit_access ua2 WHERE ua2.user_id=u.id) AS authorized_unit_codes
       FROM users u LEFT JOIN units un ON un.code=u.unit_code
       ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 WHEN 'sme' THEN 2
         WHEN 'cme' THEN 3 WHEN 'supervisor' THEN 4 WHEN 'director' THEN 5
         WHEN 'operator' THEN 6 ELSE 7 END,COALESCE(un.name,'')
     `).all();
     return success({success:true,users:rows.results||[]});
+  }
+  if (method === "updateUserUnits") {
+    if(user.role!=="super_admin"&&user.role!=="admin")return fail("Somente administradores podem editar as unidades vinculadas.",403);
+    const targetId=String(args[0]||"");
+    const target=await env.DB.prepare("SELECT id,username,role,unit_code FROM users WHERE id=?").bind(targetId).first();
+    if(!target)return fail("Conta não encontrada.",404);
+    if(target.role==="super_admin")return fail("A conta Superadministrador é protegida e não pode ter suas unidades alteradas.",403);
+    if(!["sme","cme","supervisor"].includes(target.role))return fail("Este perfil não utiliza seleção múltipla de unidades.",403);
+    if(target.id===user.id)return fail("Não é permitido alterar as unidades da própria conta nesta tela.",403);
+    const supplied=Array.isArray(args[1])?args[1]:[];
+    const requestedUnits=[...new Set(supplied.map(code=>String(code||"").trim()).filter(Boolean))];
+    if(!requestedUnits.length)return fail("Selecione pelo menos uma unidade para manter o acesso.");
+    for(const code of requestedUnits){
+      if(!(await env.DB.prepare("SELECT code FROM units WHERE code=? AND active=1").bind(code).first())){
+        return fail("Uma das unidades informadas não foi encontrada ou está inativa.");
+      }
+    }
+    const previousRows=await env.DB.prepare("SELECT unit_code FROM user_unit_access WHERE user_id=? ORDER BY unit_code").bind(target.id).all();
+    const previousUnits=(previousRows.results||[]).map(row=>row.unit_code);
+    const statements=[
+      env.DB.prepare("DELETE FROM user_unit_access WHERE user_id=?").bind(target.id),
+      ...requestedUnits.map(code=>env.DB.prepare("INSERT INTO user_unit_access(user_id,unit_code) VALUES(?,?)").bind(target.id,code)),
+      env.DB.prepare("UPDATE users SET unit_code=NULL,display_name=?,updated_at=? WHERE id=?").bind(profileRoleLabel(target.role),nowIso(),target.id)
+    ];
+    try{
+      await env.DB.batch(statements);
+    }catch(error){
+      return fail("Não foi possível atualizar as unidades desta conta. Confira se já existe outra conta ativa para este perfil.",409);
+    }
+    await audit(env,user,"UPDATE_USER_UNITS","user",target.id,null,{role:target.role,previousUnits,unitCodes:requestedUnits});
+    return success({success:true,message:"Unidades de "+profileRoleLabel(target.role)+" atualizadas com sucesso.",unitCodes:requestedUnits});
   }
   if (method === "applyOperatorPasswordPolicy") {
     if (user.role !== "super_admin") return fail("Somente o superadministrador pode aplicar esta configuração.",403);
