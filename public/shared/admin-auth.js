@@ -113,6 +113,7 @@
           option.textContent=item.label;
           option.dataset.role=item.role;
           option.dataset.unitCode=item.unitCode||"";
+          option.dataset.userId=item.userId||"";
           adminAccountSelect.appendChild(option);
         });
         adminAccountSelect.disabled=options.length===0;
@@ -255,7 +256,7 @@
       }
       google.script.run
         .withSuccessHandler(result => {
-          if (result && result.success && result.user && ["super_admin", "admin", "director", "supervisor", "sme", "cme"].includes(result.user.role)) authenticated(result.user);
+          if (result && result.success && result.user && ["super_admin", "admin", "director", "supervisor", "supervisor_cme", "sme", "cme"].includes(result.user.role)) authenticated(result.user);
           else showOverlay();
         })
         .withFailureHandler(showOverlay)
@@ -290,7 +291,7 @@
       setError("Selecione seu perfil de acesso.");
       return;
     }
-    const account={role:selectedOption.dataset.role,unitCode:selectedOption.dataset.unitCode||null};
+    const account={role:selectedOption.dataset.role,unitCode:selectedOption.dataset.unitCode||null,userId:selectedOption.dataset.userId||null};
     const password = document.getElementById("adminAuthPassword").value;
 
     google.script.run

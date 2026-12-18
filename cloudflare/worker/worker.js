@@ -4,7 +4,7 @@ const SESSION_HOURS = 8;
 // Cloudflare Workers Web Crypto currently rejects PBKDF2 iteration counts above 100,000.
 const PBKDF2_ITERATIONS = 100000;
 const ROLE_ADMIN = new Set(["super_admin", "admin"]);
-const ROLE_SUPERVISION = new Set(["super_admin", "admin", "director", "supervisor", "sme", "cme"]);
+const ROLE_SUPERVISION = new Set(["super_admin", "admin", "director", "supervisor", "supervisor_cme", "sme", "cme"]);
 const READ_CACHE_EXPIRATION_SECONDS = 3600;
 const READ_CACHE_LOCAL_TTL_SECONDS = 30;
 const readCacheInflight = new Map();
@@ -238,7 +238,7 @@ function profileRoleLabel(role) {
   return ({
     super_admin:"ADMINISTRADOR MASTER - YURI CRUZ",admin:"ADMINISTRADOR",
     sme:"SR. INÁCIO - SME",cme:"SR. RENATO - CME",
-    supervisor:"SUPERVISÃO",director:"DIRETOR",operator:"OPERADOR MASTER",unit:"UNIDADE"
+    supervisor:"SUPERVISÃO",supervisor_cme:"SUPERVISÃO - CME",director:"DIRETOR",operator:"OPERADOR MASTER",unit:"UNIDADE"
   })[role] || String(role || "").toLocaleUpperCase("pt-BR");
 }
 async function profileDisplayName(env,user) {
@@ -248,6 +248,7 @@ async function profileDisplayName(env,user) {
   if(user.role==="sme")return "SR. INÁCIO - SME";
   if(user.role==="cme")return "SR. RENATO - CME";
   if(user.role==="supervisor")return "SUPERVISÃO";
+  if(user.role==="supervisor_cme")return "SUPERVISÃO - CME";
   if(user.role==="director")return "DIRETOR"+(unitName?" - "+unitName:"");
   if(["unit","operator"].includes(user.role))return profileRoleLabel(user.role)+(unitName?" - "+unitName:"");
   return String(user.display_name||profileRoleLabel(user.role)).toLocaleUpperCase("pt-BR");
@@ -255,20 +256,31 @@ async function profileDisplayName(env,user) {
 async function listAdminLoginOptions(env,front="admin") {
   const chatOnly=front==="chat_admin";
   const rows=await env.DB.prepare(`
-    SELECT u.role,u.unit_code,un.name AS unit_name
+    SELECT u.id,u.role,u.unit_code,un.name AS unit_name,
+      (SELECT un2.name FROM user_unit_access ua JOIN units un2 ON un2.code=ua.unit_code
+        WHERE ua.user_id=u.id ORDER BY un2.name COLLATE NOCASE LIMIT 1) AS first_authorized_unit,
+      (SELECT COUNT(*) FROM user_unit_access ua WHERE ua.user_id=u.id) AS authorized_unit_count
     FROM users u LEFT JOIN units un ON un.code=u.unit_code
-    WHERE u.active=1 AND u.role IN (${chatOnly?"'super_admin'":"'super_admin','admin','sme','cme','supervisor','director'"})
+    WHERE u.active=1 AND u.role IN (${chatOnly?"'super_admin'":"'super_admin','admin','sme','cme','supervisor','supervisor_cme','director'"})
     ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 WHEN 'sme' THEN 2
-      WHEN 'cme' THEN 3 WHEN 'supervisor' THEN 4 WHEN 'director' THEN 5 ELSE 99 END,
+      WHEN 'cme' THEN 3 WHEN 'supervisor' THEN 4 WHEN 'supervisor_cme' THEN 5 WHEN 'director' THEN 6 ELSE 99 END,
       COALESCE(un.name,'') COLLATE NOCASE
   `).all();
-  const options=(rows.results||[]).map(row=>({
-    key:row.role+"::"+(row.unit_code||""),
-    role:row.role,
-    unitCode:row.unit_code||null,
-    label:row.role==="super_admin"?"ADMINISTRADOR MASTER - YURI CRUZ":
-      row.role==="director"?"DIRETOR - "+String(row.unit_name||"UNIDADE NÃO DEFINIDA").toLocaleUpperCase("pt-BR"):profileRoleLabel(row.role)
-  }));
+  const options=(rows.results||[]).map(row=>{
+    const scopedSupervisor=["supervisor","supervisor_cme"].includes(row.role);
+    const scope=scopedSupervisor&&row.first_authorized_unit
+      ?" - "+String(row.first_authorized_unit).toLocaleUpperCase("pt-BR")+(Number(row.authorized_unit_count)>1?" (+"+(Number(row.authorized_unit_count)-1)+" UNIDADES)":"")
+      :"";
+    return {
+      key:row.id,
+      userId:row.id,
+      role:row.role,
+      unitCode:row.unit_code||null,
+      label:row.role==="super_admin"?"ADMINISTRADOR MASTER - YURI CRUZ":
+        row.role==="director"?"DIRETOR - "+String(row.unit_name||"UNIDADE NÃO DEFINIDA").toLocaleUpperCase("pt-BR"):
+        profileRoleLabel(row.role)+scope
+    };
+  });
   return json({success:true,options});
 }
 
@@ -288,21 +300,30 @@ async function handleLogin(request,env,body) {
     user=await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role IN ('unit','operator') ORDER BY CASE role WHEN 'unit' THEN 0 ELSE 1 END LIMIT 1").bind(unitCode).first();
   }else{
     const role=String(body.role||"").trim();
-    unitCode=String(body.unitCode||"").trim()||null;
-    const allowedLoginRoles=new Set(["super_admin","admin","sme","cme","supervisor","director"]);
-    const unitRequired=role==="director";
-    if(!allowedLoginRoles.has(role)||(unitRequired&&!unitCode)||(!unitRequired&&unitCode)){
-      return json({success:false,error:"Selecione um perfil e uma unidade válidos."},400);
+    const selectedUserId=String(body.userId||"").trim();
+    const allowedLoginRoles=new Set(["super_admin","admin","sme","cme","supervisor","supervisor_cme","director"]);
+    if(!allowedLoginRoles.has(role)){
+      return json({success:false,error:"Selecione um perfil válido."},400);
+    }
+    if(selectedUserId){
+      identity="admin:user:"+selectedUserId;
+      user=await env.DB.prepare("SELECT * FROM users WHERE id=? AND role=? AND active=1").bind(selectedUserId,role).first();
+      unitCode=user?.unit_code||null;
+      if(user&&role==="director"&&!unitCode)return json({success:false,error:"Selecione uma unidade válida para o Diretor."},400);
+    }else{
+      unitCode=String(body.unitCode||"").trim()||null;
+      const unitRequired=role==="director";
+      if((unitRequired&&!unitCode)||(!unitRequired&&unitCode)){
+        return json({success:false,error:"Selecione um perfil e uma unidade válidos."},400);
+      }
+      identity="admin:"+role+":"+(unitCode||"global");
+      user=await env.DB.prepare("SELECT * FROM users WHERE role=? AND unit_code IS ? AND active=1 LIMIT 1").bind(role,unitCode).first();
     }
     if(front==="chat_admin"&&(role!=="super_admin"||unitCode)){
       return json({success:false,error:"Acesso exclusivo ao superadministrador."},403);
     }
-    identity="admin:"+role+":"+(unitCode||"global");
-    user=await env.DB.prepare("SELECT * FROM users WHERE role=? AND unit_code IS ? AND active=1 LIMIT 1").bind(role,unitCode).first();
     if(user&&(front==="chat_admin"?user.role!=="super_admin":!ROLE_SUPERVISION.has(user.role)))user=null;
   }
-
-  if(!user){
     await recordLoginFailure(env,identity);
     return json({success:false,error:"Perfil não cadastrado ou sem permissão para esta área."},401);
   }
@@ -1063,12 +1084,12 @@ async function compat(request, env, user, body) {
     if(user.role!=="super_admin"&&user.role!=="admin")return fail("Somente administradores podem cadastrar contas.",403);
     const d=args[0]||{};
     const role=String(d.role||"").trim();
-    const allowedRoles=new Set(["operator","sme","cme","supervisor","director","admin"]);
+    const allowedRoles=new Set(["operator","sme","cme","supervisor","supervisor_cme","director","admin"]);
     if(!allowedRoles.has(role))return fail("Selecione um perfil válido.");
     if(role==="admin"&&user.role!=="super_admin")return fail("Somente o superadministrador pode criar contas de administrador.",403);
 
     const singleUnitRole=["operator","director"].includes(role);
-    const multiUnitRole=["sme","cme","supervisor"].includes(role);
+    const multiUnitRole=["sme","cme","supervisor","supervisor_cme"].includes(role);
     let unitCode=null;
     let requestedUnits=[];
     if(singleUnitRole){
@@ -1087,7 +1108,12 @@ async function compat(request, env, user, body) {
         return fail("Uma das unidades informadas não foi encontrada ou está inativa.");
       }
     }
-    const existing=await env.DB.prepare("SELECT id FROM users WHERE role=? AND unit_code IS ? AND active=1 LIMIT 1").bind(role,unitCode).first();
+    let existing=null;
+    if(singleUnitRole){
+      existing=await env.DB.prepare("SELECT id FROM users WHERE role=? AND unit_code=? AND active=1 LIMIT 1").bind(role,unitCode).first();
+    }else if(["sme","cme","admin"].includes(role)){
+      existing=await env.DB.prepare("SELECT id FROM users WHERE role=? AND active=1 LIMIT 1").bind(role).first();
+    }
     if(existing){
       const duplicateLabel=singleUnitRole?await unitNameFromCode(env,unitCode):profileRoleLabel(role);
       return fail("Já existe uma conta ativa para "+duplicateLabel+" neste perfil. Desative a conta existente antes de criar outra.",409);
@@ -1146,7 +1172,7 @@ async function compat(request, env, user, body) {
           FROM user_unit_access ua2 WHERE ua2.user_id=u.id) AS authorized_unit_codes
       FROM users u LEFT JOIN units un ON un.code=u.unit_code
       ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 WHEN 'sme' THEN 2
-        WHEN 'cme' THEN 3 WHEN 'supervisor' THEN 4 WHEN 'director' THEN 5
+        WHEN 'cme' THEN 3 WHEN 'supervisor' THEN 4 WHEN 'supervisor_cme' THEN 5 WHEN 'director' THEN 6
         WHEN 'operator' THEN 6 ELSE 7 END,COALESCE(un.name,'')
     `).all();
     return success({success:true,users:rows.results||[]});
@@ -1157,7 +1183,7 @@ async function compat(request, env, user, body) {
     const target=await env.DB.prepare("SELECT id,username,role,unit_code FROM users WHERE id=?").bind(targetId).first();
     if(!target)return fail("Conta não encontrada.",404);
     if(target.role==="super_admin")return fail("A conta Superadministrador é protegida e não pode ter suas unidades alteradas.",403);
-    if(!["sme","cme","supervisor"].includes(target.role))return fail("Este perfil não utiliza seleção múltipla de unidades.",403);
+    if(!["sme","cme","supervisor","supervisor_cme"].includes(target.role))return fail("Este perfil não utiliza seleção múltipla de unidades.",403);
     if(target.id===user.id)return fail("Não é permitido alterar as unidades da própria conta nesta tela.",403);
     const supplied=Array.isArray(args[1])?args[1]:[];
     const requestedUnits=[...new Set(supplied.map(code=>String(code||"").trim()).filter(Boolean))];
