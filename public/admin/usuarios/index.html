@@ -413,6 +413,12 @@ function appendActionButton(container,label,className,handler,title){
   button.addEventListener("click",handler);
   container.appendChild(button);
 }
+function appendPasswordEyeButton(container,user){
+  const button=document.createElement("button");button.type="button";button.className="btn btn-xs secondary";
+  button.title="Visualizar senha atual";button.setAttribute("aria-label","Visualizar senha atual");
+  button.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg>';
+  button.addEventListener("click",()=>viewUserPassword(user));container.appendChild(button);
+}
 function renderUsers(users){
   const body=el("usersBody");body.innerHTML="";
   usersExpanded=false;
@@ -436,7 +442,7 @@ function renderUsers(users){
     const actions=document.createElement("td");const group=document.createElement("div");group.className="row-actions";
     if(u.role==="super_admin"){
       const protectedTag=document.createElement("span");protectedTag.className="status protected";protectedTag.textContent="PROTEGIDA";actions.appendChild(protectedTag);
-      if(currentAdmin&&currentAdmin.role==="super_admin")appendActionButton(actions,"VER SENHA","secondary",()=>viewUserPassword(u),"Visualizar senha — exclusivo do Superadministrador");
+      if(currentAdmin&&currentAdmin.role==="super_admin")appendPasswordEyeButton(actions,u);
     } else if(currentAdmin&&u.id===currentAdmin.id){
       const ownTag=document.createElement("span");ownTag.className="status protected";ownTag.textContent="SUA CONTA";actions.appendChild(ownTag);
     } else {
@@ -446,7 +452,7 @@ function renderUsers(users){
       }else{
         appendActionButton(group,"RESETAR SME","secondary",()=>restoreStandardDefault(u),"Restaurar SME@1234 e exigir nova senha no próximo acesso");
       }
-      if(currentAdmin&&currentAdmin.role==="super_admin") appendActionButton(group,"VER SENHA","secondary",()=>viewUserPassword(u),"Visualizar senha atual — exclusivo do Superadministrador");
+      if(currentAdmin&&currentAdmin.role==="super_admin") appendPasswordEyeButton(group,u);
       appendActionButton(group,u.active?"DESATIVAR":"ATIVAR",u.active?"danger":"success-btn",()=>toggleActive(u),u.active?"Bloquear o acesso sem apagar o histórico":"Reativar esta conta");
       actions.appendChild(group);
     }
