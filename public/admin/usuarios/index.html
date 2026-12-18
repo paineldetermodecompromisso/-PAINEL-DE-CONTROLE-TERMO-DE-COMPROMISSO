@@ -484,22 +484,22 @@ function updateMatch(firstId,secondId,messageId){
   if(a===b){box.textContent="✓ As senhas coincidem.";box.classList.add("ok");return true;}
   box.textContent="As senhas não coincidem.";box.classList.remove("ok");return false;
 }
-function activeUsersForRole(role){
-  return latestUsers.filter(user=>Number(user.active)===1&&user.role===role);
+function existingUsersForRole(role){
+  return latestUsers.filter(user=>user.role===role);
 }
-function hasActiveUnitAccount(role,unitCode){
-  return !!unitCode&&latestUsers.some(user=>Number(user.active)===1&&user.role===role&&String(user.unit_code||"")===String(unitCode));
+function hasExistingUnitAccount(role,unitCode){
+  return !!unitCode&&latestUsers.some(user=>user.role===role&&String(user.unit_code||"")===String(unitCode));
 }
 function renderUnitOptions(){
   const role=el("role").value;
   const directorUnits=role==="director"?units.filter(u=>!["SME","CME-IMPERATRIZ"].includes(String(u.code||"").toLocaleUpperCase("pt-BR"))):units;
   el("singleUnit").innerHTML='<option value="">SELECIONE...</option>'+directorUnits.map(u=>{
-    const duplicate=["operator","director"].includes(role)&&hasActiveUnitAccount(role,u.code);
+    const duplicate=["operator","director"].includes(role)&&hasExistingUnitAccount(role,u.code);
     const name=String(u.name||"").toLocaleUpperCase("pt-BR");
     const disableOption=role==="director"&&duplicate;
     return '<option value="'+esc(u.code)+'"'+(disableOption?' disabled':'')+'>'+esc(name)+(duplicate?' — CONTA JÁ CADASTRADA':'')+'</option>';
   }).join("");
-  const lockedProfile=["sme","cme"].includes(role)?activeUsersForRole(role)[0]:null;
+  const lockedProfile=["sme","cme"].includes(role)?existingUsersForRole(role)[0]:null;
   const assigned=new Set(lockedProfile?String(lockedProfile.authorized_unit_codes||"").split(",").filter(Boolean):[]);
   if(lockedProfile&&lockedProfile.unit_code)assigned.add(lockedProfile.unit_code);
   el("unitList").innerHTML=units.map(u=>{
@@ -509,9 +509,9 @@ function renderUnitOptions(){
 }
 function updateCreateAvailability(){
   const role=el("role").value;
-  const lockedProfile=["sme","cme"].includes(role)&&activeUsersForRole(role).length>0;
+  const lockedProfile=["sme","cme"].includes(role)&&existingUsersForRole(role).length>0;
   const selectedUnit=el("singleUnit").value;
-  const duplicateUnit=["operator","director"].includes(role)&&hasActiveUnitAccount(role,selectedUnit);
+  const duplicateUnit=["operator","director"].includes(role)&&hasExistingUnitAccount(role,selectedUnit);
   const blocked=!usersLoaded||lockedProfile||duplicateUnit;
   el("createButton").disabled=blocked;
   const hint=el("createAvailabilityHint");
@@ -1030,6 +1030,7 @@ function saveQuotaAnalyticsToken(){
 
 function loadUsers(){
   usersLoaded=false;
+  updateCreateAvailability();
   el("usersBody").innerHTML='<tr><td colspan="5" class="empty">Carregando...</td></tr>';
   google.script.run.withSuccessHandler(r=>{
     if(!r||!r.success){feedback("listFeedback",(r&&r.error)||"Falha ao carregar usuários.","error");return;}
@@ -1343,12 +1344,12 @@ el("createUserForm").addEventListener("submit",event=>{
   const role=el("role").value;
   const unitCode=["operator","director"].includes(role)?el("singleUnit").value:null;
   const unitCodes=["sme","cme","supervisor","supervisor_cme"].includes(role)?selectedUnits():[];
-  if(["sme","cme"].includes(role)&&activeUsersForRole(role).length){
+  if(["sme","cme"].includes(role)&&existingUsersForRole(role).length){
     const label=role==="sme"?"SR. INÁCIO - SME":"SR. RENATO - CME";
     feedback("formFeedback","Já existe uma conta ativa para "+label+". Não é permitido cadastrar outra.","error");
     updateCreateAvailability();return;
   }
-  if(["operator","director"].includes(role)&&unitCode&&hasActiveUnitAccount(role,unitCode)){
+  if(["operator","director"].includes(role)&&unitCode&&hasExistingUnitAccount(role,unitCode)){
     feedback("formFeedback","Já existe uma conta ativa deste perfil para a unidade selecionada.","error");
     updateCreateAvailability();return;
   }
