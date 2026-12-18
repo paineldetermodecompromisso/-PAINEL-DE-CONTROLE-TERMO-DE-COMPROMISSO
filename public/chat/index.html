@@ -70,9 +70,9 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
  function zoom(url){lightbox.querySelector("img").src=url;lightbox.style.display="flex";}
  for(let i=0;i<48;i++){const s=document.createElement("span");$("audioLiveWave").appendChild(s);}
  function notice(t){$("notice").textContent=String(t||"");}
-  function closeStickerTray(){if(stickerIdleTimer){clearTimeout(stickerIdleTimer);stickerIdleTimer=null;}$("stickerTray").style.display="none";$(".composer").classList.remove("stickers-open");$("stickers").setAttribute("aria-expanded","false");}
+  function closeStickerTray(){if(stickerIdleTimer){clearTimeout(stickerIdleTimer);stickerIdleTimer=null;}$("stickerTray").style.display="none";document.querySelector(".composer").classList.remove("stickers-open");$("stickers").setAttribute("aria-expanded","false");}
   function resetStickerIdleTimer(){if(stickerIdleTimer)clearTimeout(stickerIdleTimer);stickerIdleTimer=setTimeout(closeStickerTray,5000);}
-  function openStickerTray(){$("stickerTray").style.display="flex";$(".composer").classList.add("stickers-open");$("stickers").setAttribute("aria-expanded","true");resetStickerIdleTimer();}
+  function openStickerTray(){$("stickerTray").style.display="flex";document.querySelector(".composer").classList.add("stickers-open");$("stickers").setAttribute("aria-expanded","true");resetStickerIdleTimer();}
   function insertSticker(emoji){const field=$("draft");const start=Number.isInteger(field.selectionStart)?field.selectionStart:field.value.length;const end=Number.isInteger(field.selectionEnd)?field.selectionEnd:start;field.value=field.value.slice(0,start)+emoji+field.value.slice(end);const cursor=start+emoji.length;closeStickerTray();field.focus();field.setSelectionRange(cursor,cursor);field.dispatchEvent(new Event("input",{bubbles:true}));}
  function drawList(){
   const q=$("search").value.trim().toLocaleLowerCase("pt-BR");
