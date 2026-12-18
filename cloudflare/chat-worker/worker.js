@@ -317,16 +317,15 @@ async function requireConversation(env, user, conversationId) {
   `).bind(conversationId, user.id, user.role, user.unit_code).first();
 }
 
-async function listMessages(env, conversationId, afterId) {
+async function listMessages(env, conversationId, cursor = null) {
   let result;
-  if (afterId) {
-    const after = await env.DB.prepare("SELECT created_at FROM chat_messages WHERE id=? AND conversation_id=?")
-      .bind(afterId, conversationId).first();
+  if (cursor?.createdAt) {
     result = await env.DB.prepare(`
       SELECT * FROM chat_messages
-      WHERE conversation_id=? AND created_at>?
+      WHERE conversation_id=?
+        AND (created_at>? OR (created_at=? AND id>?))
       ORDER BY created_at,id LIMIT 200
-    `).bind(conversationId, after?.created_at || "").all();
+    `).bind(conversationId, cursor.createdAt, cursor.createdAt, cursor.id || "").all();
   } else {
     result = await env.DB.prepare(`
       SELECT * FROM chat_messages
@@ -349,23 +348,47 @@ async function listMessages(env, conversationId, afterId) {
   return messages;
 }
 
-async function markDeliveryAndRead(env, user, conversation, markRead) {
+// A confirmação de entrega/leitura só toca nas mensagens que chegaram nesta resposta.
+// Polls sem mensagens novas não executam UPDATEs.
+async function markMessagesDeliveredAndRead(env, user, conversation, messages, markRead) {
+  const isAdmin = user.role === "super_admin";
+  const incoming = messages.filter(message => isAdmin
+    ? message.sender_role === "unit" || message.sender_role === "operator"
+    : message.sender_role === "super_admin");
+  if (!incoming.length) return;
+  const ids = incoming.map(message => message.id);
   const now = nowIso();
-  if (user.role === "super_admin") {
-    await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role<>'super_admin' AND delivered_at IS NULL")
-      .bind(now, conversation.id).run();
-    if (markRead) {
-      await env.DB.prepare("UPDATE chat_messages SET read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role<>'super_admin' AND read_at IS NULL")
-        .bind(now, conversation.id).run();
-    }
-  } else {
-    await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role='super_admin' AND delivered_at IS NULL")
-      .bind(now, conversation.id).run();
-    if (markRead) {
-      await env.DB.prepare("UPDATE chat_messages SET read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role='super_admin' AND read_at IS NULL")
-        .bind(now, conversation.id).run();
-    }
+  const senderFilter = isAdmin
+    ? "sender_role IN ('unit','operator')"
+    : "sender_role='super_admin'";
+  await env.DB.prepare(`
+    UPDATE chat_messages
+    SET delivered_at=COALESCE(delivered_at,?1),
+        read_at=CASE WHEN ?2=1 THEN COALESCE(read_at,?1) ELSE read_at END
+    WHERE conversation_id=?3 AND ${senderFilter}
+      AND id IN (SELECT value FROM json_each(?4))
+      AND (delivered_at IS NULL OR (?2=1 AND read_at IS NULL))
+  `).bind(now, markRead ? 1 : 0, conversation.id, JSON.stringify(ids)).run();
+  for (const message of incoming) {
+    message.delivered_at = message.delivered_at || now;
+    if (markRead) message.read_at = message.read_at || now;
   }
+}
+
+// Atualizações de ✓✓ são buscadas por cursor e índice, sem recarregar o histórico.
+async function listMessageStatusUpdates(env, conversationId, senderRole, after, through) {
+  const result = await env.DB.prepare(`
+    SELECT id,delivered_at,read_at
+    FROM chat_messages
+    WHERE conversation_id=? AND sender_role=?
+      AND (
+        (delivered_at IS NOT NULL AND delivered_at>=? AND delivered_at<=?)
+        OR (read_at IS NOT NULL AND read_at>=? AND read_at<=?)
+      )
+    ORDER BY COALESCE(read_at,delivered_at),id
+    LIMIT 500
+  `).bind(conversationId, senderRole, after, through, after, through).all();
+  return result.results || [];
 }
 
 function uploadType(type, mimeType) {
@@ -946,9 +969,39 @@ async function handleChat(request, env, user, url) {
       : user.role === "super_admin" ? null : await chatConversation(env, user);
     if (!conversation) throw new ChatError(404, "CHAT_CONVERSATION_NOT_FOUND", "Conversa não encontrada ou fora do seu acesso.", "conversation_authorization");
     const markRead = url.searchParams.get("read") !== "0";
-    await markDeliveryAndRead(env, user, conversation, markRead);
-    const messages = await listMessages(env, conversation.id, url.searchParams.get("after") || "");
-    return json({ success: true, conversation, messages });
+    const rawAfterAt = url.searchParams.get("afterAt") || "";
+    const afterAt = rawAfterAt.length <= 40 && Number.isFinite(Date.parse(rawAfterAt)) ? rawAfterAt : "";
+    const rawAfterId = url.searchParams.get("afterId") || "";
+    const afterId = rawAfterId.length <= 80 ? rawAfterId : "";
+    const incremental = !!afterAt;
+    const scanStartedAt = nowIso();
+    const messages = await listMessages(
+      env,
+      conversation.id,
+      incremental ? { createdAt: afterAt, id: afterId } : null
+    );
+    if (messages.length) {
+      await markMessagesDeliveredAndRead(env, user, conversation, messages, markRead);
+    }
+
+    const statusAfter = url.searchParams.get("statusAfter") || "";
+    const senderRole = user.role === "super_admin" ? "super_admin" : user.role;
+    const statusUpdates = incremental && Number.isFinite(Date.parse(statusAfter))
+      ? await listMessageStatusUpdates(env, conversation.id, senderRole, statusAfter, scanStartedAt)
+      : [];
+    const lastMessage = messages[messages.length - 1];
+    const messageCursor = incremental && messages.length === 200 && lastMessage
+      ? { createdAt: lastMessage.created_at, id: lastMessage.id }
+      : { createdAt: scanStartedAt, id: "" };
+
+    return json({
+      success: true,
+      conversation,
+      messages,
+      statusUpdates,
+      messageCursor,
+      statusCursor: scanStartedAt,
+    });
   }
 
   if (path === "/api/chat/messages" && request.method === "POST") {
