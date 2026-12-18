@@ -277,8 +277,8 @@ async function handleLogin(request, env, body) {
   // A autenticação continua validando exclusivamente o hash PBKDF2.
   try {
     const encryptedPassword = await encryptStoredPassword(env,password);
-    await env.DB.prepare("UPDATE users SET password_ciphertext=?,password_nonce=? WHERE id=?")
-      .bind(encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,user.id).run();
+    await env.DB.prepare("UPDATE users SET password_ciphertext=?,password_nonce=?,password_changed_at=COALESCE(password_changed_at,?) WHERE id=?")
+      .bind(encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),user.id).run();
     if (user.unit_code && ["unit","operator"].includes(user.role)) {
       const baseline = await env.DB.prepare("SELECT default_password_hash,default_password_salt,default_password_iterations FROM units WHERE code=?").bind(user.unit_code).first();
       if (baseline && await constantTimeEqual(await passwordHash(password,baseline.default_password_salt,baseline.default_password_iterations || PBKDF2_ITERATIONS),baseline.default_password_hash)) {
@@ -1049,7 +1049,7 @@ async function compat(request, env, user, body) {
   }
   if (method === "listUsers") {
     if (user.role !== "super_admin" && user.role !== "admin") return fail("Sem permissão.",403);
-    const rows = await env.DB.prepare("SELECT u.id,u.username,u.username AS display_name,u.role,u.unit_code,u.active,u.must_change_password,u.last_login_at,u.updated_at AS password_updated_at,CASE WHEN un.default_password_hash IS NOT NULL THEN 1 ELSE 0 END AS has_default_password,CASE WHEN u.password_ciphertext IS NOT NULL THEN 1 ELSE 0 END AS has_recoverable_password FROM users u LEFT JOIN units un ON un.code=u.unit_code ORDER BY u.username").all();
+    const rows = await env.DB.prepare("SELECT u.id,u.username,u.username AS display_name,u.role,u.unit_code,u.active,u.must_change_password,u.last_login_at,u.password_changed_at AS password_updated_at,CASE WHEN un.default_password_hash IS NOT NULL THEN 1 ELSE 0 END AS has_default_password,CASE WHEN u.password_ciphertext IS NOT NULL THEN 1 ELSE 0 END AS has_recoverable_password FROM users u LEFT JOIN units un ON un.code=u.unit_code ORDER BY u.username").all();
     return success({success:true,users:rows.results || []});
   }
   if (method === "applyOperatorPasswordPolicy") {
