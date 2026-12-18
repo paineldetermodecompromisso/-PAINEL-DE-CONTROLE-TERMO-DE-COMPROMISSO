@@ -507,7 +507,6 @@ function renderUsers(users){
     const actions=document.createElement("td");const group=document.createElement("div");group.className="row-actions";
     if(u.role==="super_admin"){
       const protectedTag=document.createElement("span");protectedTag.className="status protected";protectedTag.textContent="PROTEGIDA";group.appendChild(protectedTag);
-      if(currentAdmin&&currentAdmin.role==="super_admin")appendPasswordEyeButton(group,u);
       actions.appendChild(group);
     } else if(currentAdmin&&u.id===currentAdmin.id){
       const ownTag=document.createElement("span");ownTag.className="status protected";ownTag.textContent="SUA CONTA";actions.appendChild(ownTag);
