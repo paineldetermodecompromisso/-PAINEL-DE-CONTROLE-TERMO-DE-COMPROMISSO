@@ -1040,7 +1040,7 @@ async function compat(request, env, user, body) {
     const encryptedPassword = await encryptStoredPassword(env,initialPassword);
     const id = crypto.randomUUID();
     try {
-      const statements = [env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,password_hash,password_salt,password_iterations,password_ciphertext,password_nonce,must_change_password,active) VALUES(?,?,?,?,?,?,?,?,?,?,1,1)")
+      const statements = [env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,password_hash,password_salt,password_iterations,password_ciphertext,password_nonce,password_changed_at,must_change_password,active) VALUES(?,?,?,?,?,?,?,?,?,?,?,1,1)")
         .bind(id,username,displayName,role,unitCode,digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso())];
       if (["unit","operator"].includes(role)) {
         statements.push(env.DB.prepare("UPDATE units SET default_password_hash=?,default_password_salt=?,default_password_iterations=?,default_password_ciphertext=?,default_password_nonce=?,updated_at=? WHERE code=?")
