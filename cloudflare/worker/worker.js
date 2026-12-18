@@ -236,21 +236,21 @@ async function createLoginSession(env, request, user) {
 }
 function profileRoleLabel(role) {
   return ({
-    super_admin:"SUPERADMINISTRADOR",admin:"ADMINISTRADOR",
-    sme:"SUPERVISÃO DE MONITORAMENTO — SME",cme:"CENTRAL DE MONITORAMENTO — CME",
+    super_admin:"ADMINISTRADOR MASTER - YURI CRUZ",admin:"ADMINISTRADOR",
+    sme:"SR. INÁCIO - SME",cme:"SR. RENATO - CME",
     supervisor:"SUPERVISÃO",director:"DIRETOR",operator:"OPERADOR MASTER",unit:"CONTA OPERACIONAL"
-  })[role] || String(role || "").toUpperCase();
+  })[role] || String(role || "").toLocaleUpperCase("pt-BR");
 }
 async function profileDisplayName(env,user) {
-  const unitName=user.unit_code?await unitNameFromCode(env,user.unit_code):"";
-  if(user.role==="super_admin")return "Yuri Cruz";
-  if(user.role==="admin")return "Administrador";
-  if(user.role==="sme")return "Supervisão de Monitoramento — SME";
-  if(user.role==="cme")return "Central de Monitoramento — CME";
+  const unitName=user.unit_code?String(await unitNameFromCode(env,user.unit_code)||"").toLocaleUpperCase("pt-BR"):"";
+  if(user.role==="super_admin")return "ADMINISTRADOR MASTER - YURI CRUZ";
+  if(user.role==="admin")return "ADMINISTRADOR";
+  if(user.role==="sme")return "SR. INÁCIO - SME";
+  if(user.role==="cme")return "SR. RENATO - CME";
   if(user.role==="supervisor")return "SUPERVISÃO";
-  if(user.role==="director")return "Diretor"+(unitName?" — "+unitName:"");
-  if(["unit","operator"].includes(user.role))return (user.role==="operator"?"Operador Master":"Conta operacional")+(unitName?" — "+unitName:"");
-  return user.display_name||profileRoleLabel(user.role);
+  if(user.role==="director")return "DIRETOR"+(unitName?" - "+unitName:"");
+  if(["unit","operator"].includes(user.role))return profileRoleLabel(user.role)+(unitName?" - "+unitName:"");
+  return String(user.display_name||profileRoleLabel(user.role)).toLocaleUpperCase("pt-BR");
 }
 async function listAdminLoginOptions(env,front="admin") {
   const chatOnly=front==="chat_admin";
@@ -260,14 +260,14 @@ async function listAdminLoginOptions(env,front="admin") {
     WHERE u.active=1 AND u.role IN (${chatOnly?"'super_admin'":"'super_admin','admin','sme','cme','supervisor','director'"})
     ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 WHEN 'sme' THEN 2
       WHEN 'cme' THEN 3 WHEN 'supervisor' THEN 4 WHEN 'director' THEN 5 ELSE 99 END,
-      COALESCE(un.name,'')
+      COALESCE(un.name,'') COLLATE NOCASE
   `).all();
   const options=(rows.results||[]).map(row=>({
     key:row.role+"::"+(row.unit_code||""),
     role:row.role,
     unitCode:row.unit_code||null,
-    label:row.role==="super_admin"?"SUPERADMINISTRADOR — YURI CRUZ":
-      row.role==="director"?profileRoleLabel(row.role)+" — "+(row.unit_name||"UNIDADE NÃO DEFINIDA"):profileRoleLabel(row.role)
+    label:row.role==="super_admin"?"ADMINISTRADOR MASTER - YURI CRUZ":
+      row.role==="director"?"DIRETOR - "+String(row.unit_name||"UNIDADE NÃO DEFINIDA").toLocaleUpperCase("pt-BR"):profileRoleLabel(row.role)
   }));
   return json({success:true,options});
 }
