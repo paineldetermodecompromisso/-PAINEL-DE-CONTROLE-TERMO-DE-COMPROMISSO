@@ -742,6 +742,28 @@
     #modalInfoGeral .modal-info-geral-header:not(.error) { background: linear-gradient(135deg, #d3e5f8 0%, #e4effb 100%); border-bottom: 1px solid #c3d9f1; }
     #modalInfoGeral .modal-info-geral-header:not(.error) h3 { color: #12304f; }
     #modalInfoGeral .modal-info-geral-footer-barra:not(.error) { background: linear-gradient(135deg, #cfe2f6 0%, #dcebfa 100%); }
+
+/* Interface das Unidades: impede selecionar/arrastar textos, imagens e rótulos.
+   Campos de digitação continuam editáveis e com seleção de texto habilitada. */
+body, body * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-user-drag: none !important;
+}
+body img {
+  pointer-events: none !important;
+  -webkit-user-drag: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+body input,
+body textarea,
+body [contenteditable="true"],
+body [contenteditable=""] {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-user-drag: auto !important;
+}
 </style>
   <script>window.APP_CONFIG = { front: "units" };</script>
   <script src="/shared/gs-bridge.js"></script>
@@ -2584,5 +2606,22 @@ function renderizarCalendario(){
 
 if(restaurarSessao())console.log("Sessão restaurada: "+unidadeLogada);
   </script>
+
+<script>
+/* Reforço contra seleção e arraste nativos, inclusive em elementos dinâmicos. */
+(function () {
+  var editableSelector = 'input, textarea, [contenteditable="true"], [contenteditable=""]';
+  function isEditableTarget(target) {
+    return target instanceof Element && !!target.closest(editableSelector);
+  }
+  document.addEventListener('selectstart', function (event) {
+    if (!isEditableTarget(event.target)) event.preventDefault();
+  }, true);
+  document.addEventListener('dragstart', function (event) {
+    if (!isEditableTarget(event.target)) event.preventDefault();
+  }, true);
+})();
+</script>
+
 </body>
 </html>
