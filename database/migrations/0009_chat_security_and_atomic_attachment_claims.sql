@@ -68,7 +68,18 @@ BEGIN
     AND expires_at > NEW.created_at;
 
   SELECT CASE
-    WHEN changes() <> 1 THEN RAISE(ABORT, 'CHAT_UPLOAD_TICKET_ALREADY_CONSUMED_OR_INVALID')
+    -- The new Worker marks ticketed messages explicitly and must always consume one ticket.
+    WHEN (SELECT attachment_mode FROM chat_messages WHERE id = NEW.message_id) = 'ticketed'
+      AND changes() <> 1
+      THEN RAISE(ABORT, 'CHAT_UPLOAD_TICKET_ALREADY_CONSUMED_OR_INVALID')
+
+    -- During rolling deployment, the already-running isolated Worker still writes the
+    -- legacy default. If its object has a ticket row, require the same atomic consumption.
+    -- Truly legacy attachments have no ticket row and remain compatible.
+    WHEN (SELECT attachment_mode FROM chat_messages WHERE id = NEW.message_id) = 'legacy'
+      AND EXISTS (SELECT 1 FROM chat_upload_tickets WHERE object_key = NEW.object_key)
+      AND changes() <> 1
+      THEN RAISE(ABORT, 'CHAT_LEGACY_TICKET_ALREADY_CONSUMED_OR_INVALID')
   END;
 END;
 
