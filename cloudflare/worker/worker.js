@@ -1043,11 +1043,11 @@ async function compat(request, env, user, body) {
   }
   if (method === "applyOperatorPasswordPolicy") {
     if (user.role !== "super_admin") return fail("Somente o superadministrador pode aplicar esta configuração.",403);
-    const updated = await env.DB.prepare("UPDATE users SET must_change_password=0,updated_at=? WHERE role='operator' AND must_change_password<>0")
+    const updated = await env.DB.prepare("UPDATE users SET must_change_password=1,updated_at=? WHERE role='operator' AND must_change_password=0")
       .bind(nowIso()).run();
     const changed = Number(updated?.meta?.changes || 0);
-    if (changed > 0) await audit(env,user,"DISABLE_OPERATOR_FORCED_PASSWORD_CHANGE","users",null,null,{updated:changed,policy:"keep_default_password"});
-    return success({success:true,updated:changed,message:changed ? changed + " conta(s) Operador Master atualizada(s). As senhas padrão permanecem válidas." : "As contas Operador Master já estavam configuradas para manter a senha padrão."});
+    if (changed > 0) await audit(env,user,"ENABLE_OPERATOR_FORCED_PASSWORD_CHANGE","users",null,null,{updated:changed,policy:"require_personal_password"});
+    return success({success:true,updated:changed,message:changed ? changed + " conta(s) Operador Master agora exigem senha pessoal no próximo acesso." : "As contas Operador Master já estão configuradas para exigir senha pessoal."});
   }
   if (method === "resetUserPassword") {
     if (!admin) return fail("Somente administradores podem redefinir senhas.",403);
@@ -1083,8 +1083,8 @@ async function compat(request, env, user, body) {
     }
 
     await env.DB.batch([
-      env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,password_ciphertext=?,password_nonce=?,must_change_password=1,failed_attempts=0,locked_until=NULL,updated_at=? WHERE id=?")
-        .bind(digest,salt,iterations,passwordCiphertext,passwordNonce,nowIso(),target.id),
+      env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,password_ciphertext=?,password_nonce=?,must_change_password=1,failed_attempts=0,locked_until=NULL,password_changed_at=?,updated_at=? WHERE id=?")
+        .bind(digest,salt,iterations,passwordCiphertext,passwordNonce,nowIso(),nowIso(),target.id),
       env.DB.prepare("DELETE FROM web_sessions WHERE user_id=?").bind(target.id),
       env.DB.prepare("DELETE FROM chat_sessions WHERE user_id=?").bind(target.id)
     ]);
@@ -1140,8 +1140,8 @@ async function compat(request, env, user, body) {
     const salt=randomHex(16), digest=await passwordHash(String(newPassword),salt,PBKDF2_ITERATIONS);
     const encryptedPassword=await encryptStoredPassword(env,String(newPassword));
     await env.DB.batch([
-      env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,password_ciphertext=?,password_nonce=?,must_change_password=0,updated_at=? WHERE id=?")
-        .bind(digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),user.id),
+      env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,password_ciphertext=?,password_nonce=?,must_change_password=0,password_changed_at=?,updated_at=? WHERE id=?")
+        .bind(digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),nowIso(),user.id),
       env.DB.prepare("DELETE FROM chat_sessions WHERE user_id=?").bind(user.id)
     ]);
     await audit(env,user,"CHANGE_PASSWORD","user",user.id,user.unit_code,{});
