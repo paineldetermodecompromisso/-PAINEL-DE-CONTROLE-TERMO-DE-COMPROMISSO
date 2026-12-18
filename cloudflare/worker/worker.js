@@ -1111,9 +1111,9 @@ async function compat(request, env, user, body) {
     }
     let existing=null;
     if(singleUnitRole){
-      existing=await env.DB.prepare("SELECT id FROM users WHERE role=? AND unit_code=? AND active=1 LIMIT 1").bind(role,unitCode).first();
+      existing=await env.DB.prepare("SELECT id FROM users WHERE role=? AND unit_code=? LIMIT 1").bind(role,unitCode).first();
     }else if(["sme","cme","admin"].includes(role)){
-      existing=await env.DB.prepare("SELECT id FROM users WHERE role=? AND active=1 LIMIT 1").bind(role).first();
+      existing=await env.DB.prepare("SELECT id FROM users WHERE role=? LIMIT 1").bind(role).first();
     }
     if(existing){
       const duplicateLabel=singleUnitRole?await unitNameFromCode(env,unitCode):profileRoleLabel(role);
