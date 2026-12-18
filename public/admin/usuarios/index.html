@@ -80,8 +80,12 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .modal-card{width:min(440px,96vw);background:#fff;border-radius:18px;padding:25px;box-shadow:0 25px 60px rgba(0,0,0,.28)}
 .modal-card h2{margin:0 0 8px;color:#12304f;text-align:center}
 .modal-card p{font-size:12px;line-height:1.5;color:#667085;text-align:center;margin:0 0 18px}
-#viewPasswordOverlay{background:rgba(8,32,60,.72)}
-#viewPasswordOverlay .modal-card.password-view-card{width:min(540px,96vw);padding:32px;border:1px solid rgba(255,255,255,.8);border-radius:22px;box-shadow:0 30px 80px rgba(8,32,60,.32)}
+#viewPasswordOverlay{background:rgba(8,32,60,.72);opacity:0;transition:opacity .32s ease}
+#viewPasswordOverlay.is-visible{opacity:1}
+#viewPasswordOverlay.is-closing{opacity:0;pointer-events:none}
+#viewPasswordOverlay .modal-card.password-view-card{width:min(540px,96vw);padding:32px;border:1px solid rgba(255,255,255,.8);border-radius:22px;box-shadow:0 30px 80px rgba(8,32,60,.32);opacity:0;transform:translateY(9px) scale(.985);transition:opacity .32s ease,transform .32s ease}
+#viewPasswordOverlay.is-visible .modal-card.password-view-card{opacity:1;transform:translateY(0) scale(1)}
+#viewPasswordOverlay.is-closing .modal-card.password-view-card{opacity:0;transform:translateY(9px) scale(.985)}
 .password-view-head{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .password-view-icon{width:58px;height:58px;flex:0 0 58px;display:flex;align-items:center;justify-content:center;border-radius:18px;background:linear-gradient(145deg,#e7f0ff,#dceafe);color:#1759a6}
 .password-view-icon svg{width:28px;height:28px}
@@ -91,14 +95,20 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 #viewPasswordOverlay #viewPasswordUsername{margin:6px 0 0;color:#667085;text-align:left;font-size:12px;font-weight:600}
 .password-view-field{padding:17px;border:1px solid #e1e9f3;border-radius:16px;background:linear-gradient(145deg,#f8fbff,#f1f6fc)}
 .password-view-field label{display:block;margin:0 0 9px;color:#475467;font-size:10px;font-weight:800;letter-spacing:.65px}
-.password-view-control{height:54px;padding:0 5px 0 13px;border:1px solid #cdd9e8;border-radius:11px;background:#fff;box-shadow:0 3px 12px rgba(25,66,112,.06)}
-.password-view-control input{height:100%;min-width:0;flex:1;border:0;border-radius:9px;background:transparent;color:#12304f;font:700 16px Inter,sans-serif;letter-spacing:.5px;outline:none}
-.password-view-control .password-eye-btn{width:44px;min-width:44px;height:42px;border:0;border-radius:9px;background:#edf4fc;color:#164875;cursor:pointer}
+.password-view-control{height:58px;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;border:1px solid #cdd9e8;border-radius:11px;background:#fff;box-shadow:0 3px 12px rgba(25,66,112,.06)}
+.password-view-control input{height:42px;min-width:0;flex:1;border:0;border-radius:9px;background:transparent;color:#12304f;font:700 16px Inter,sans-serif;letter-spacing:.5px;outline:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;pointer-events:none;cursor:default;caret-color:transparent}
+.password-view-control .password-eye-btn{width:42px;min-width:42px;max-width:42px;height:42px;flex:0 0 42px;align-self:center;display:flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:9px;background:#edf4fc;color:#164875;cursor:pointer}
+.password-view-control .password-eye-btn svg{width:20px;height:20px;display:block}
 .password-view-control .password-eye-btn:hover{background:#dfeafa}
 .password-view-control .password-eye-btn:disabled{opacity:.45;cursor:wait}
 .password-view-note{margin:11px 2px 0;color:#75849a;font-size:10px;line-height:1.5}
-#viewPasswordOverlay .modal-actions{justify-content:flex-end;gap:9px;margin-top:23px}
-#viewPasswordOverlay .modal-actions .btn{min-width:112px;height:39px;font-size:10px}
+.password-view-feedback{display:none;margin-top:12px;padding:10px 12px;border:1px solid transparent;border-radius:10px;font-size:11px;font-weight:800;line-height:1.4;text-align:center}
+.password-view-feedback.show{display:block}
+.password-view-feedback.success{background:#e9f8ef;border-color:#b9e7c9;color:#187345}
+.password-view-feedback.error{background:#fff0f0;border-color:#fecaca;color:#b42318}
+#viewPasswordOverlay .modal-actions{justify-content:center;align-items:center;gap:12px;margin:20px auto 0;width:100%}
+#viewPasswordOverlay .modal-actions .btn{width:148px;min-width:148px;height:42px;font-size:10px}
+#viewPasswordOverlay .modal-actions .btn:disabled{opacity:.55;cursor:wait}
 @media(max-width:560px){#viewPasswordOverlay .modal-card.password-view-card{padding:23px 18px}.password-view-head{align-items:flex-start;gap:12px}.password-view-icon{width:48px;height:48px;flex-basis:48px;border-radius:14px}#viewPasswordOverlay .password-view-heading h2{font-size:17px}}
 .modal-actions{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
 .modal-actions .btn{min-width:100px}
@@ -181,10 +191,6 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     </div>
     <div class="header-actions">
       <button class="btn secondary" type="button" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button>
-      <input id="legacyOperatorSource" type="file" accept=".txt,.gs,.js,text/plain" style="display:none">
-      <button class="btn primary" type="button" id="selectLegacyOperators" style="display:none">SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES</button>
-      <span id="legacyOperatorImportStatus" style="display:none;font-size:10px;font-weight:700;color:#667085"></span>
-
     </div>
   </header>
 
@@ -277,6 +283,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
         </div>
         <p class="password-view-note">A senha fica oculta ao abrir. Use o olhinho para mostrar ou esconder e o botão copiar para reutilizá-la.</p>
       </div>
+      <div class="password-view-feedback" id="viewPasswordFeedback" role="status" aria-live="polite"></div>
       <div class="modal-actions">
         <button class="btn secondary" type="button" id="copyViewedPassword" disabled>COPIAR SENHA</button>
         <button class="btn primary" type="button" id="closeViewPassword">FECHAR</button>
@@ -925,7 +932,6 @@ function startPage(user){
   if(user.role==="super_admin"){
     el("excelSyncCard").style.display="block";
     el("quotaCard").style.display="block";
-    el("selectLegacyOperators").style.display="inline-flex";
     loadQuotaAnalytics();
     loadPasswordDefaults();
   }
@@ -976,21 +982,51 @@ function restoreStandardDefault(user){
     else feedback("listFeedback",(r&&r.error)||"Não foi possível restaurar a senha.","error");
   }).withFailureHandler(()=>feedback("listFeedback","Falha ao restaurar a senha padrão.","error")).resetUserPassword(user.id,"standard_default");
 }
+let viewPasswordCloseTimer=null;
+let viewPasswordFadeTimer=null;
+function resetViewPasswordFeedback(){
+  const notice=el("viewPasswordFeedback");
+  notice.textContent="";
+  notice.className="password-view-feedback";
+}
+function closeViewPassword(animate=true){
+  const overlay=el("viewPasswordOverlay");
+  clearTimeout(viewPasswordCloseTimer);
+  clearTimeout(viewPasswordFadeTimer);
+  if(!animate){
+    overlay.style.display="none";
+    overlay.classList.remove("is-visible","is-closing");
+    return;
+  }
+  overlay.classList.remove("is-visible");
+  overlay.classList.add("is-closing");
+  viewPasswordFadeTimer=setTimeout(()=>{
+    overlay.style.display="none";
+    overlay.classList.remove("is-closing");
+  },340);
+}
 function viewUserPassword(user){
   if(!currentAdmin||currentAdmin.role!=="super_admin")return;
+  clearTimeout(viewPasswordCloseTimer);
+  clearTimeout(viewPasswordFadeTimer);
+  const overlay=el("viewPasswordOverlay");
+  overlay.classList.remove("is-visible","is-closing");
   el("viewPasswordTitle").textContent="VISUALIZAR SENHA";
   el("viewPasswordUsername").textContent="Conta: "+user.username;
   el("viewPasswordValue").value="";
-  el("viewPasswordValue").placeholder="Consultando senha...";
   el("viewPasswordValue").type="password";
+  el("viewPasswordValue").placeholder="Consultando senha...";
   el("toggleViewPassword").innerHTML=EYE_OFF;
   el("toggleViewPassword").setAttribute("aria-label","Mostrar senha");
   el("toggleViewPassword").setAttribute("aria-pressed","false");
   el("toggleViewPassword").disabled=true;
   el("copyViewedPassword").disabled=true;
   el("copyViewedPassword").textContent="COPIAR SENHA";
-  el("viewPasswordOverlay").style.display="flex";
+  resetViewPasswordFeedback();
+  overlay.style.display="flex";
+  requestAnimationFrame(()=>overlay.classList.add("is-visible"));
   google.script.run.withSuccessHandler(r=>{
+    if(overlay.style.display!=="flex")return;
     if(r&&r.success&&r.password){
       el("viewPasswordValue").value=r.password;
       el("viewPasswordValue").placeholder="";
@@ -1000,11 +1036,18 @@ function viewUserPassword(user){
       el("viewPasswordValue").value=(r&&r.error)||"Senha indisponível";
       el("viewPasswordValue").type="text";
       el("viewPasswordValue").placeholder="";
+      const notice=el("viewPasswordFeedback");
+      notice.textContent="Não foi possível consultar a senha desta conta.";
+      notice.className="password-view-feedback show error";
     }
   }).withFailureHandler(()=>{
+    if(overlay.style.display!=="flex")return;
     el("viewPasswordValue").value="Falha ao consultar a senha.";
     el("viewPasswordValue").type="text";
     el("viewPasswordValue").placeholder="";
+    const notice=el("viewPasswordFeedback");
+    notice.textContent="Falha de comunicação ao consultar a senha.";
+    notice.className="password-view-feedback show error";
   }).getUserPassword(user.id);
 }
 function openStatusConfirm(user,nextActive){
@@ -1068,7 +1111,7 @@ function toggleActive(user){
 }
 
 el("role").addEventListener("change",roleChanged);
-el("closeViewPassword").addEventListener("click",()=>{el("viewPasswordOverlay").style.display="none";});
+el("closeViewPassword").addEventListener("click",()=>closeViewPassword(true));
 el("toggleViewPassword").addEventListener("click",()=>{
   const input=el("viewPasswordValue");
   const button=el("toggleViewPassword");
@@ -1078,14 +1121,24 @@ el("toggleViewPassword").addEventListener("click",()=>{
   button.setAttribute("aria-label",visible?"Ocultar senha":"Mostrar senha");
   button.setAttribute("aria-pressed",String(visible));
 });
-el("copyViewedPassword").addEventListener("click",()=>{
-  const value=el("viewPasswordValue").value;if(!value||el("copyViewedPassword").disabled)return;
-  navigator.clipboard.writeText(value).then(()=>{
-    el("copyViewedPassword").textContent="COPIADA";
-    setTimeout(()=>el("copyViewedPassword").textContent="COPIAR SENHA",1200);
-  }).catch(()=>alert("Não foi possível copiar a senha."));
+el("copyViewedPassword").addEventListener("click",async()=>{
+  const value=el("viewPasswordValue").value;
+  const button=el("copyViewedPassword");
+  if(!value||button.disabled)return;
+  try{
+    await navigator.clipboard.writeText(value);
+    const notice=el("viewPasswordFeedback");
+    notice.textContent="Senha copiada com sucesso!";
+    notice.className="password-view-feedback show success";
+    button.textContent="COPIADA";
+    button.disabled=true;
+    viewPasswordCloseTimer=setTimeout(()=>closeViewPassword(true),1800);
+  }catch(error){
+    const notice=el("viewPasswordFeedback");
+    notice.textContent="Não foi possível copiar a senha. Verifique a permissão de área de transferência.";
+    notice.className="password-view-feedback show error";
+  }
 });
-el("viewPasswordOverlay").addEventListener("click",event=>{if(event.target===el("viewPasswordOverlay"))el("viewPasswordOverlay").style.display="none";});
 el("refreshUsers").addEventListener("click",loadUsers);
 el("chooseExcelFile").addEventListener("click",()=>el("excelWorkbookFile").click());
 el("excelWorkbookFile").addEventListener("change",event=>{
@@ -1108,74 +1161,6 @@ el("statusConfirmCancel").addEventListener("click",closeStatusConfirm);
 el("statusConfirmButton").addEventListener("click",submitStatusConfirm);
 el("accountStatusOverlay").addEventListener("click",event=>{if(event.target===el("accountStatusOverlay"))closeStatusConfirm();});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&el("accountStatusOverlay").style.display==="flex")closeStatusConfirm();});
-function legacyImportStatus(message,isError){
-  const status=el("legacyOperatorImportStatus");
-  status.style.display="inline-block";
-  status.style.color=isError?"#b42318":"#166534";
-  status.textContent=message;
-}
-function submitLegacyOperatorAccounts(entries){
-  const btn=el("selectLegacyOperators");
-  btn.disabled=true;btn.textContent="SINCRONIZANDO AS 28 SENHAS...";
-  feedback("listFeedback","Arquivo validado. Gravando as 28 senhas padrão com criptografia...","success");
-  google.script.run.withSuccessHandler(r=>{
-    btn.disabled=false;btn.textContent="SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES";
-    if(r&&r.success){
-      el("legacyOperatorSource").value="";
-      legacyImportStatus(r.message||"Sincronização concluída.",false);
-      feedback("listFeedback",r.message||"Sincronização das senhas padrão concluída.","success");
-      loadPasswordDefaults();
-      loadUsers();
-    }else{
-      legacyImportStatus((r&&r.error)||"O cadastro não foi concluído.",true);
-      feedback("listFeedback",(r&&r.error)||"Não foi possível sincronizar as senhas padrão.","error");
-    }
-  }).withFailureHandler(error=>{
-    btn.disabled=false;btn.textContent="SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES";
-    const message=error&&error.message?error.message:"Falha de comunicação. Nenhuma confirmação foi recebida.";
-    legacyImportStatus(message,true);
-    feedback("listFeedback",message,"error");
-  }).provisionLegacyOperators(entries);
-}
-el("selectLegacyOperators").addEventListener("click",()=>{
-  if(!currentAdmin||currentAdmin.role!=="super_admin")return;
-  el("legacyOperatorSource").click();
-});
-el("legacyOperatorSource").addEventListener("change",async event=>{
-  const file=event.target.files&&event.target.files[0];
-  if(!file){legacyImportStatus("Selecione o arquivo TXT com o código legado.",true);return;}
-  const btn=el("selectLegacyOperators");
-  btn.disabled=true;
-  legacyImportStatus("Lendo o arquivo e conferindo as 28 unidades...",false);
-  try{
-    const source=await file.text();
-    const block=source.match(new RegExp("const\\s+senhasUnidades\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*;"));
-    if(!block){legacyImportStatus("Este arquivo não contém o bloco senhasUnidades. Selecione Texto colado(2).txt.",true);btn.disabled=false;return;}
-    const pairs=[...block[1].matchAll(new RegExp('"([^"]+)"\\s*:\\s*"([^"]+)"',"g"))];
-    const imported=new Map(pairs.map(match=>[match[1],match[2]]));
-    if(imported.size!==28||pairs.length!==28){legacyImportStatus("O arquivo precisa conter exatamente 28 senhas. Foram encontradas "+pairs.length+".",true);btn.disabled=false;return;}
-    const entries=[];
-    const missing=[];
-    for(const unit of units){
-      const password=imported.get(unit.name);
-      if(!password){missing.push(unit.name);continue;}
-      if(password.length<4){legacyImportStatus("A senha importada para "+unit.name+" tem menos de 4 caracteres.",true);btn.disabled=false;return;}
-      entries.push({unitCode:unit.code,username:unit.name,password});
-    }
-    const namesFromFile=new Set(pairs.map(match=>match[1]));
-    const unmatched=[...namesFromFile].filter(name=>!units.some(unit=>unit.name===name));
-    if(entries.length!==28||missing.length||unmatched.length){
-      legacyImportStatus("O arquivo não corresponde exatamente às 28 unidades ativas. Confira se selecionou Texto colado(2).txt.",true);
-      btn.disabled=false;return;
-    }
-    legacyImportStatus("28 de 28 unidades reconhecidas. Iniciando o cadastro...",false);
-    submitLegacyOperatorAccounts(entries);
-  }catch(error){
-    legacyImportStatus("Não foi possível ler o arquivo. Tente selecionar novamente.",true);
-    btn.disabled=false;
-  }
-});
-
 el("password").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
 el("passwordConfirm").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
 el("resetPassword").addEventListener("input",()=>updateMatch("resetPassword","resetPasswordConfirm","resetPasswordMatch"));
