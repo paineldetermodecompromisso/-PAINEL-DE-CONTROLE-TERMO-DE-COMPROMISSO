@@ -499,11 +499,11 @@ class AdminD1 {
     if (conversationCount === 2) {
       this.list = [{ id: 'conversation-A' }, { id: 'conversation-B' }];
       this.messages = [
-        { id: 'm-unit', conversation_id: 'conversation-A', sender_role: 'unit', delivered_at: null, read_at: null },
-        { id: 'm-operator', conversation_id: 'conversation-B', sender_role: 'operator', delivered_at: null, read_at: null },
-        { id: 'm-admin', conversation_id: 'conversation-A', sender_role: 'super_admin', delivered_at: null, read_at: null },
-        { id: 'm-not-listed', conversation_id: 'conversation-NOT-LISTED', sender_role: 'unit', delivered_at: null, read_at: null },
-        { id: 'm-old', conversation_id: 'conversation-A', sender_role: 'unit', delivered_at: '2026-01-01T00:00:00.000Z', read_at: '2026-01-02T00:00:00.000Z' },
+        { id: 'm-unit', conversation_id: 'conversation-A', sender_role: 'unit', created_at: '2026-12-18T00:00:00.000Z', delivered_at: null, read_at: null },
+        { id: 'm-operator', conversation_id: 'conversation-B', sender_role: 'operator', created_at: '2026-12-18T00:00:00.000Z', delivered_at: null, read_at: null },
+        { id: 'm-admin', conversation_id: 'conversation-A', sender_role: 'super_admin', created_at: '2026-12-18T00:00:00.000Z', delivered_at: null, read_at: null },
+        { id: 'm-not-listed', conversation_id: 'conversation-NOT-LISTED', sender_role: 'unit', created_at: '2026-12-18T00:00:00.000Z', delivered_at: null, read_at: null },
+        { id: 'm-old', conversation_id: 'conversation-A', sender_role: 'unit', created_at: '2026-12-18T00:00:00.000Z', delivered_at: '2026-01-01T00:00:00.000Z', read_at: '2026-01-02T00:00:00.000Z' },
       ];
     } else {
       this.list = Array.from({ length: conversationCount }, (_, index) => ({ id: `conversation-${index + 1}` }));
@@ -559,13 +559,49 @@ class AdminD1 {
           if (db.failList) throw new Error('simulated admin list SELECT failure');
           return { results: db.list.map((item) => ({ ...item })) };
         }
-        if (sql.includes('SELECT * FROM chat_messages')) return { results: [] };
         if (sql.includes('SELECT id,message_id,conversation_id')) return { results: [] };
+        if (sql.includes('SELECT id,delivered_at,read_at')) {
+          const [conversationId, senderRole, afterDelivered, throughDelivered, afterRead, throughRead] = values;
+          const results = db.messages.filter(message =>
+            message.conversation_id === conversationId && message.sender_role === senderRole &&
+            ((message.delivered_at && message.delivered_at >= afterDelivered && message.delivered_at <= throughDelivered) ||
+             (message.read_at && message.read_at >= afterRead && message.read_at <= throughRead))
+          ).map(({id,delivered_at,read_at})=>({id,delivered_at,read_at}));
+          return { results };
+        }
+        if (sql.includes('SELECT * FROM chat_messages')) {
+          const conversationId = values[0];
+          let results = db.messages.filter(message => message.conversation_id === conversationId);
+          if (sql.includes('created_at>?')) {
+            const [, afterAt, sameAt, afterId] = values;
+            results = results.filter(message => message.created_at > afterAt ||
+              (message.created_at === sameAt && message.id > afterId));
+            results.sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
+          } else {
+            results.sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
+          }
+          return { results: results.slice(0,200).map(message=>({...message,attachments:[]})) };
+        }
         return { results: [] };
       },
       async run() {
         db.lastSql = sql;
         db.lastValues = values;
+        if (sql.includes('UPDATE chat_messages') && sql.includes('read_at=CASE WHEN ?2=1')) {
+          db.deliveryUpdates.push({ sql, values: [...values] });
+          const [timestamp, markRead, conversationId, idsJson] = values;
+          const ids = JSON.parse(idsJson);
+          const incomingRole = db.role === 'super_admin'
+            ? (senderRole) => senderRole === 'unit' || senderRole === 'operator'
+            : (senderRole) => senderRole === 'super_admin';
+          for (const message of db.messages) {
+            if (message.conversation_id === conversationId && ids.includes(message.id) && incomingRole(message.sender_role)) {
+              if (message.delivered_at === null) message.delivered_at = timestamp;
+              if (Number(markRead) === 1 && message.read_at === null) message.read_at = timestamp;
+            }
+          }
+          return { meta: { changes: 1 } };
+        }
         if (sql.includes('UPDATE chat_messages SET delivered_at=COALESCE')) {
           db.deliveryUpdates.push({ sql, values: [...values] });
           if (db.failDeliveryUpdate && sql.includes("sender_role IN ('unit','operator')")) {
@@ -784,6 +820,55 @@ for (const count of [100, 500]) {
   assert.ok(adminMessage.read_at, 'opening the conversation as read records the read timestamp');
 }
 console.log('PASS: unread badge polling is read-only; opening the chat records delivery/read at the appropriate time');
+
+
+// Incremental chat polling returns only new messages and receipt changes; an empty
+// poll performs no delivery/read UPDATE.
+{
+  const db = new AdminD1({ role: 'super_admin' });
+  const initialResponse = await adminRequest(db, '/api/chat/messages?conversationId=conversation-A&read=1');
+  assert.equal(initialResponse.status, 200);
+  const initial = await initialResponse.json();
+  assert.ok(initial.messageCursor?.createdAt);
+  assert.ok(initial.statusCursor);
+  assert.ok(initial.messages.length >= 1);
+  assert.equal(db.deliveryUpdates.length, 1, 'initial load marks only incoming messages in one UPDATE');
+
+  const outgoing = db.messages.find(message => message.id === 'm-admin');
+  outgoing.delivered_at = new Date().toISOString();
+  outgoing.read_at = outgoing.delivered_at;
+  const newMessageAt = new Date(Date.parse(initial.messageCursor.createdAt) + 2).toISOString();
+  db.messages.push({
+    id: 'm-new-unit', conversation_id: 'conversation-A', sender_role: 'unit',
+    created_at: newMessageAt, delivered_at: null, read_at: null, attachments: [],
+  });
+  await new Promise(resolve => setTimeout(resolve, 5));
+
+  const incrementalUrl = '/api/chat/messages?conversationId=conversation-A&read=1' +
+    '&afterAt=' + encodeURIComponent(initial.messageCursor.createdAt) +
+    '&afterId=' + encodeURIComponent(initial.messageCursor.id || '') +
+    '&statusAfter=' + encodeURIComponent(initial.statusCursor);
+  const incrementalResponse = await adminRequest(db, incrementalUrl);
+  assert.equal(incrementalResponse.status, 200);
+  const incremental = await incrementalResponse.json();
+  assert.deepEqual(incremental.messages.map(message => message.id), ['m-new-unit']);
+  assert.ok(incremental.messages[0].delivered_at);
+  assert.ok(incremental.messages[0].read_at);
+  assert.ok(incremental.statusUpdates.some(status => status.id === 'm-admin' && status.read_at));
+  assert.equal(db.deliveryUpdates.length, 2, 'only the newly received message is marked delivered/read');
+
+  const nextUrl = '/api/chat/messages?conversationId=conversation-A&read=1' +
+    '&afterAt=' + encodeURIComponent(incremental.messageCursor.createdAt) +
+    '&afterId=' + encodeURIComponent(incremental.messageCursor.id || '') +
+    '&statusAfter=' + encodeURIComponent(incremental.statusCursor);
+  const emptyResponse = await adminRequest(db, nextUrl);
+  assert.equal(emptyResponse.status, 200);
+  const empty = await emptyResponse.json();
+  assert.equal(empty.messages.length, 0);
+  assert.equal(empty.statusUpdates.length, 0);
+  assert.equal(db.deliveryUpdates.length, 2, 'empty polling must not issue any delivery/read UPDATE');
+}
+console.log('PASS: incremental chat polling fetches only new messages and changed receipts; empty polls are read-only');
 
 console.error = originalConsoleError;
 console.warn = originalConsoleWarn;
