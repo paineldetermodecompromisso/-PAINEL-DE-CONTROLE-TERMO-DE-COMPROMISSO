@@ -942,6 +942,7 @@ async function compat(request, env, user, body) {
     const toCreate = [];
     const alreadyPresent = [];
     const defaultEntries = [];
+    const existingPasswordStatements = [];
     for (const unitRow of unitRows) {
       const imported = suppliedByCode.get(unitRow.code);
       const username = String(imported?.username || "").trim();
@@ -949,11 +950,17 @@ async function compat(request, env, user, body) {
       if (username !== unitRow.name) return fail("O nome da unidade " + unitRow.name + " não corresponde ao arquivo importado.",400);
       if (password.length < 4) return fail("A senha de " + unitRow.name + " precisa ter pelo menos 4 caracteres. Nenhuma conta foi criada.",400);
       defaultEntries.push({unitCode:unitRow.code,password});
-      const byUsername = await env.DB.prepare("SELECT id,role,unit_code,active FROM users WHERE username=? COLLATE NOCASE").bind(username).first();
+      const byUsername = await env.DB.prepare("SELECT id,role,unit_code,active,password_hash,password_salt,password_iterations FROM users WHERE username=? COLLATE NOCASE").bind(username).first();
       const byUnit = await env.DB.prepare("SELECT id,username,active FROM users WHERE role='operator' AND unit_code=? LIMIT 1").bind(unitRow.code).first();
       if (byUsername) {
         if (byUsername.role === "operator" && byUsername.unit_code === unitRow.code) {
           alreadyPresent.push({unitCode:unitRow.code,username,active:!!byUsername.active});
+          const importedDigest=await passwordHash(password,byUsername.password_salt,byUsername.password_iterations || PBKDF2_ITERATIONS);
+          if(await constantTimeEqual(importedDigest,byUsername.password_hash)){
+            const encryptedCurrent=await encryptStoredPassword(env,password);
+            existingPasswordStatements.push(env.DB.prepare("UPDATE users SET password_ciphertext=?,password_nonce=?,password_changed_at=COALESCE(password_changed_at,?) WHERE id=?")
+              .bind(encryptedCurrent.password_ciphertext,encryptedCurrent.password_nonce,nowIso(),byUsername.id));
+          }
           continue;
         }
         return fail("Já existe uma conta com o usuário da unidade " + unitRow.name + ". Nenhuma conta nova foi criada.",409);
@@ -970,11 +977,11 @@ async function compat(request, env, user, body) {
         .bind(digest,salt,PBKDF2_ITERATIONS,encrypted.password_ciphertext,encrypted.password_nonce,nowIso(),entry.unitCode));
     }
     if (!toCreate.length) {
-      await env.DB.batch(defaultStatements);
+      await env.DB.batch([...defaultStatements,...existingPasswordStatements]);
       await audit(env,user,"SYNC_UNIT_PASSWORD_DEFAULTS","units",null,null,{updated:defaultEntries.length,source:"legacy_unit_operators"});
       return success({success:true,created:0,alreadyPresent:alreadyPresent.length,message:"As 28 senhas padrão das unidades foram sincronizadas com criptografia. Nenhuma conta existente foi alterada."});
     }
-    const statements = [...defaultStatements];
+    const statements = [...defaultStatements,...existingPasswordStatements];
     const created = [];
     for (const entry of toCreate) {
       const salt = randomHex(16);
@@ -993,7 +1000,7 @@ async function compat(request, env, user, body) {
     try { await env.DB.batch(statements); }
     catch (e) { return fail("O banco recusou o cadastro coletivo. Nenhuma conta foi confirmada; verifique conflitos de usuário ou unidade.",409); }
     await audit(env,user,"BULK_PROVISION_LEGACY_OPERATORS","users",null,null,{created:created.length,alreadyPresent:alreadyPresent.length,source:"legacy_unit_operators"});
-    return success({success:true,created:created.length,alreadyPresent:alreadyPresent.length,message:created.length + " conta(s) Operador Master criada(s); " + alreadyPresent.length + " já existia(m). As senhas padrão permanecem válidas e não haverá troca obrigatória no primeiro acesso."});
+    return success({success:true,created:created.length,alreadyPresent:alreadyPresent.length,message:created.length + " conta(s) Operador Master criada(s); " + alreadyPresent.length + " já existia(m). As senhas padrão foram sincronizadas e novos acessos exigirão senha pessoal."});
   }
   if (method === "provisionUser") {
     if (user.role !== "super_admin" && user.role !== "admin") return fail("Somente administradores podem cadastrar usuários.",403);
