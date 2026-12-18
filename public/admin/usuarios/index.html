@@ -146,7 +146,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     <div class="header-actions">
       <button class="btn secondary" type="button" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button>
       <input id="legacyOperatorSource" type="file" accept=".txt,.gs,.js,text/plain" style="display:none">
-      <button class="btn primary" type="button" id="selectLegacyOperators" style="display:none">IMPORTAR TXT E CADASTRAR 28 CONTAS</button>
+      <button class="btn primary" type="button" id="selectLegacyOperators" style="display:none">SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES</button>
       <span id="legacyOperatorImportStatus" style="display:none;font-size:10px;font-weight:700;color:#667085"></span>
 
     </div>
@@ -222,6 +222,29 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
       <div class="hint" style="margin-top:10px">Contas desativadas perdem o acesso imediatamente, mas seus registros e histórico de auditoria permanecem preservados.</div>
     </section>
   </div>
+  <section class="card" id="passwordDefaultsCard" style="margin-top:18px;display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <h2 style="margin:0">SENHAS PADRÃO PARA RESET</h2>
+      <span class="tool-tag">VISÍVEL SOMENTE AO MASTER</span>
+    </div>
+    <p class="tool-copy">Use o botão copiar para encaminhar ao usuário a senha provisória correspondente. Após entrar, ele será obrigado a cadastrar uma senha pessoal.</p>
+    <div id="passwordDefaultsList" style="display:grid;gap:8px"><div class="empty">Carregando senhas padrão...</div></div>
+    <div id="passwordDefaultsFeedback" class="feedback" role="status"></div>
+  </section>
+
+  <div class="modal-overlay" id="viewPasswordOverlay" role="dialog" aria-modal="true" aria-labelledby="viewPasswordTitle">
+    <div class="modal-card">
+      <div style="text-align:center;font-size:28px;margin-bottom:8px">🔐</div>
+      <h2 id="viewPasswordTitle">SENHA DO USUÁRIO</h2>
+      <p id="viewPasswordUsername"></p>
+      <div class="password-control"><input id="viewPasswordValue" type="password" readonly><button class="eye-btn" id="toggleViewPassword" type="button" aria-label="Mostrar senha">◉</button></div>
+      <div class="modal-actions">
+        <button class="btn secondary" type="button" id="copyViewedPassword">COPIAR</button>
+        <button class="btn primary" type="button" id="closeViewPassword">FECHAR</button>
+      </div>
+    </div>
+  </div>
+
   <div class="tools-stack">
     <section class="card" id="excelSyncCard" style="display:none">
       <div class="tool-heading"><h2>ATUALIZAÇÃO DAS PLANILHAS GOOGLE</h2><span class="tool-tag">IMPORTAÇÃO INCREMENTAL</span></div>
@@ -369,6 +392,17 @@ function roleChanged(){
   el("singleUnitWrap").style.display=singleUnit?"block":"none";
   el("singleUnit").required=singleUnit;
   el("multiUnitWrap").style.display=scoped?"block":"none";
+  const standard=!singleUnit;
+  el("password").readOnly=standard;
+  el("passwordConfirm").readOnly=standard;
+  el("password").required=standard;
+  el("passwordConfirm").required=standard;
+  if(standard){el("password").value="SME@1234";el("passwordConfirm").value="SME@1234";}
+  else if(el("password").value==="SME@1234"){el("password").value="";el("passwordConfirm").value="";}
+  const passwordLabel=document.querySelector('label[for="password"]');
+  if(passwordLabel)passwordLabel.textContent=standard?"Senha padrão inicial":"Senha inicial da unidade";
+  const hint=document.querySelector('#password').parentElement.parentElement.querySelector('.hint');
+  if(hint)hint.textContent=standard?"Novos usuários deste perfil recebem SME@1234 e deverão criar uma senha pessoal no primeiro acesso.":"A conta operacional utilizará a senha padrão cadastrada para a unidade.";
 }
 function selectedUnits(){return Array.from(el("unitList").querySelectorAll("input:checked")).map(x=>x.value);}
 
@@ -378,6 +412,12 @@ function appendActionButton(container,label,className,handler,title){
   if(title)button.title=title;
   button.addEventListener("click",handler);
   container.appendChild(button);
+}
+function appendPasswordEyeButton(container,user){
+  const button=document.createElement("button");button.type="button";button.className="btn btn-xs secondary";
+  button.title="Visualizar senha atual";button.setAttribute("aria-label","Visualizar senha atual");
+  button.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg>';
+  button.addEventListener("click",()=>viewUserPassword(user));container.appendChild(button);
 }
 function renderUsers(users){
   const body=el("usersBody");body.innerHTML="";
@@ -398,16 +438,21 @@ function renderUsers(users){
     const status=document.createElement("td");
     const badge=document.createElement("span");badge.className="status "+(u.active?"active":"");badge.textContent=u.active?"ATIVO":"INATIVO";status.appendChild(badge);
     if(u.must_change_password){const pending=document.createElement("div");pending.style.marginTop="5px";const tag=document.createElement("span");tag.className="status";tag.textContent="TROCA DE SENHA PENDENTE";pending.appendChild(tag);status.appendChild(pending);}
+    if(u.password_updated_at){const changed=document.createElement("div");changed.style.cssText="font-size:9px;color:#667085;margin-top:5px";changed.textContent="Senha atualizada: "+new Date(u.password_updated_at).toLocaleDateString("pt-BR");status.appendChild(changed);}
     const actions=document.createElement("td");const group=document.createElement("div");group.className="row-actions";
     if(u.role==="super_admin"){
       const protectedTag=document.createElement("span");protectedTag.className="status protected";protectedTag.textContent="PROTEGIDA";actions.appendChild(protectedTag);
+      if(currentAdmin&&currentAdmin.role==="super_admin")appendPasswordEyeButton(actions,u);
     } else if(currentAdmin&&u.id===currentAdmin.id){
       const ownTag=document.createElement("span");ownTag.className="status protected";ownTag.textContent="SUA CONTA";actions.appendChild(ownTag);
     } else {
-      appendActionButton(group,"REDEFINIR","secondary",()=>openReset(u),"Definir uma nova senha");
-      if(u.has_default_password){
-        appendActionButton(group,"PADRÃO DA UNIDADE","secondary",()=>restoreUnitDefault(u),"Restaurar a senha inicial cadastrada para a unidade");
+      appendActionButton(group,"ALTERAR SENHA","secondary",()=>openReset(u),"Definir uma senha manualmente");
+      if(["unit","operator"].includes(u.role)){
+        if(u.has_default_password) appendActionButton(group,"RESETAR PADRÃO","secondary",()=>restoreUnitDefault(u),"Restaurar a senha padrão desta unidade e exigir nova senha no próximo acesso");
+      }else{
+        appendActionButton(group,"RESETAR SME","secondary",()=>restoreStandardDefault(u),"Restaurar SME@1234 e exigir nova senha no próximo acesso");
       }
+      if(currentAdmin&&currentAdmin.role==="super_admin") appendPasswordEyeButton(group,u);
       appendActionButton(group,u.active?"DESATIVAR":"ATIVAR",u.active?"danger":"success-btn",()=>toggleActive(u),u.active?"Bloquear o acesso sem apagar o histórico":"Reativar esta conta");
       actions.appendChild(group);
     }
@@ -826,18 +871,14 @@ function startPage(user){
   if(user.role==="super_admin"){
     el("excelSyncCard").style.display="block";
     el("quotaCard").style.display="block";
+    el("selectLegacyOperators").style.display="inline-flex";
     loadQuotaAnalytics();
+    loadPasswordDefaults();
   }
   google.script.run.withSuccessHandler(r=>{
     if(!r||!r.success){feedback("formFeedback",(r&&r.error)||"Falha ao carregar unidades.","error");return;}
     units=r.data||[];renderUnitOptions();roleChanged();
-    if(user.role==="super_admin"){
-      google.script.run.withSuccessHandler(policy=>{
-        if(policy&&policy.success&&policy.updated>0) feedback("listFeedback",policy.message,"success");
-        else if(policy&&!policy.success) feedback("listFeedback",policy.error||"Não foi possível atualizar a política das contas.","error");
-        loadUsers();
-      }).withFailureHandler(()=>{feedback("listFeedback","Não foi possível aplicar a configuração das senhas. Tente atualizar a página.","error");loadUsers();}).applyOperatorPasswordPolicy();
-    }else loadUsers();
+    loadUsers();
   }).withFailureHandler(()=>feedback("formFeedback","Falha ao carregar unidades.","error")).listarUnidades();
 }
 function openReset(user){
@@ -856,6 +897,51 @@ function restoreUnitDefault(user){
     if(r&&r.success){feedback("listFeedback",r.message||"Senha padrão restaurada.","success");loadUsers();}
     else feedback("listFeedback",(r&&r.error)||"Não foi possível restaurar a senha.","error");
   }).withFailureHandler(()=>feedback("listFeedback","Falha de comunicação ao restaurar a senha.","error")).resetUserPassword(user.id,"unit_default");
+}
+function copyText(value){
+  if(!value)return;
+  navigator.clipboard.writeText(value).then(()=>feedback("passwordDefaultsFeedback","Senha copiada para a área de transferência.","success")).catch(()=>feedback("passwordDefaultsFeedback","Não foi possível copiar automaticamente. Selecione e copie a senha manualmente.","error"));
+}
+function renderPasswordDefaults(data){
+  const box=el("passwordDefaultsList");box.innerHTML="";
+  const addRow=(name,password,available)=>{
+    const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 13px;border:1px solid #d9e5f3;border-radius:10px;background:linear-gradient(120deg,#f4f8ff,#fff)";
+    const title=document.createElement("strong");title.textContent=name;title.style.cssText="font-size:12px;color:#164875";
+    const right=document.createElement("div");right.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap";
+    const label=document.createElement("span");label.textContent=available?"SUA SENHA PADRÃO: "+password:"Senha padrão ainda não sincronizada";label.style.cssText="font-weight:800;color:#166534;font-size:12px";
+    right.appendChild(label);
+    if(available){const btn=document.createElement("button");btn.type="button";btn.className="btn btn-xs secondary";btn.textContent="COPIAR";btn.addEventListener("click",()=>copyText(password));right.appendChild(btn);}
+    row.append(title,right);box.appendChild(row);
+  };
+  addRow("SME — DEMAIS USUÁRIOS",data.standard&&data.standard.password||"SME@1234",true);
+  (data.units||[]).forEach(u=>addRow(u.unitName,u.password,!!u.available));
+}
+function loadPasswordDefaults(){
+  if(!currentAdmin||currentAdmin.role!=="super_admin")return;
+  el("passwordDefaultsCard").style.display="block";
+  google.script.run.withSuccessHandler(r=>{
+    if(r&&r.success)renderPasswordDefaults(r);
+    else feedback("passwordDefaultsFeedback",(r&&r.error)||"Não foi possível carregar as senhas padrão.","error");
+  }).withFailureHandler(()=>feedback("passwordDefaultsFeedback","Falha ao consultar as senhas padrão.","error")).listPasswordDefaults();
+}
+function restoreStandardDefault(user){
+  if(!confirm("Restaurar SME@1234 para "+user.username+"? No próximo login, o usuário será obrigado a criar uma senha pessoal."))return;
+  google.script.run.withSuccessHandler(r=>{
+    if(r&&r.success){feedback("listFeedback",r.message||"Senha padrão SME restaurada.","success");loadUsers();}
+    else feedback("listFeedback",(r&&r.error)||"Não foi possível restaurar a senha.","error");
+  }).withFailureHandler(()=>feedback("listFeedback","Falha ao restaurar a senha padrão.","error")).resetUserPassword(user.id,"standard_default");
+}
+function viewUserPassword(user){
+  if(!currentAdmin||currentAdmin.role!=="super_admin")return;
+  el("viewPasswordTitle").textContent="SENHA DO USUÁRIO";
+  el("viewPasswordUsername").textContent=user.username;
+  el("viewPasswordValue").value="";
+  el("viewPasswordValue").type="password";
+  el("viewPasswordOverlay").style.display="flex";
+  google.script.run.withSuccessHandler(r=>{
+    if(r&&r.success)el("viewPasswordValue").value=r.password||"";
+    else{el("viewPasswordValue").value=(r&&r.error)||"Senha indisponível";el("viewPasswordValue").type="text";}
+  }).withFailureHandler(()=>{el("viewPasswordValue").value="Falha ao consultar a senha.";el("viewPasswordValue").type="text";}).getUserPassword(user.id);
 }
 function openStatusConfirm(user,nextActive){
   statusTarget=user;
@@ -918,6 +1004,10 @@ function toggleActive(user){
 }
 
 el("role").addEventListener("change",roleChanged);
+el("closeViewPassword").addEventListener("click",()=>{el("viewPasswordOverlay").style.display="none";});
+el("toggleViewPassword").addEventListener("click",()=>{el("viewPasswordValue").type=el("viewPasswordValue").type==="password"?"text":"password";});
+el("copyViewedPassword").addEventListener("click",()=>{const value=el("viewPasswordValue").value;if(!value)return;navigator.clipboard.writeText(value).then(()=>{el("copyViewedPassword").textContent="COPIADO";setTimeout(()=>el("copyViewedPassword").textContent="COPIAR",1200);}).catch(()=>alert("Não foi possível copiar a senha."));});
+el("viewPasswordOverlay").addEventListener("click",event=>{if(event.target===el("viewPasswordOverlay"))el("viewPasswordOverlay").style.display="none";});
 el("refreshUsers").addEventListener("click",loadUsers);
 el("userListToggle").addEventListener("click",toggleUsersList);
 el("chooseExcelFile").addEventListener("click",()=>el("excelWorkbookFile").click());
@@ -952,7 +1042,7 @@ function submitLegacyOperatorAccounts(entries){
   btn.disabled=true;btn.textContent="CADASTRANDO AS 28 CONTAS...";
   feedback("listFeedback","Arquivo validado. Enviando as 28 contas para o cadastro seguro...","success");
   google.script.run.withSuccessHandler(r=>{
-    btn.disabled=false;btn.textContent="IMPORTAR TXT E CADASTRAR 28 CONTAS";
+    btn.disabled=false;btn.textContent="SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES";
     if(r&&r.success){
       el("legacyOperatorSource").value="";
       legacyImportStatus(r.message||"Cadastro concluído.",false);
@@ -963,7 +1053,7 @@ function submitLegacyOperatorAccounts(entries){
       feedback("listFeedback",(r&&r.error)||"Não foi possível cadastrar as contas.","error");
     }
   }).withFailureHandler(error=>{
-    btn.disabled=false;btn.textContent="IMPORTAR TXT E CADASTRAR 28 CONTAS";
+    btn.disabled=false;btn.textContent="SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES";
     const message=error&&error.message?error.message:"Falha de comunicação. Nenhuma confirmação foi recebida.";
     legacyImportStatus(message,true);
     feedback("listFeedback",message,"error");
@@ -1035,8 +1125,8 @@ el("createUserForm").addEventListener("submit",event=>{
   const role=el("role").value;
   const password=el("password").value;
   const confirmPassword=el("passwordConfirm").value;
-  if(password.length<4){feedback("formFeedback","A senha inicial precisa ter pelo menos 4 caracteres.","error");return;}
-  if(password!==confirmPassword){feedback("formFeedback","As senhas não coincidem. Confira os dois campos.","error");return;}
+  if(!["unit","operator"].includes(role)&&password.length<4){feedback("formFeedback","A senha padrão SME@1234 precisa ter pelo menos 4 caracteres.","error");return;}
+  if(!["unit","operator"].includes(role)&&password!==confirmPassword){feedback("formFeedback","As senhas não coincidem. Confira os dois campos.","error");return;}
   const unitCode=["unit","operator"].includes(role)?el("singleUnit").value:null;
   const unitCodes=["sme","cme","supervisor","director"].includes(role)?selectedUnits():[];
   if(["unit","operator"].includes(role)&&!unitCode){feedback("formFeedback","Selecione a unidade vinculada.","error");return;}
