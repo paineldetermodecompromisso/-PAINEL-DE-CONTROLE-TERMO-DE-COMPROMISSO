@@ -1038,9 +1038,12 @@ async function compat(request, env, user, body) {
       iterations = PBKDF2_ITERATIONS;
     }
 
-    await env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,must_change_password=?,failed_attempts=0,locked_until=NULL,updated_at=? WHERE id=?")
-      .bind(digest,salt,iterations,target.role === "operator" ? 0 : 1,nowIso(),target.id).run();
-    await env.DB.prepare("DELETE FROM web_sessions WHERE user_id=?").bind(target.id).run();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,must_change_password=?,failed_attempts=0,locked_until=NULL,updated_at=? WHERE id=?")
+        .bind(digest,salt,iterations,target.role === "operator" ? 0 : 1,nowIso(),target.id),
+      env.DB.prepare("DELETE FROM web_sessions WHERE user_id=?").bind(target.id),
+      env.DB.prepare("DELETE FROM chat_sessions WHERE user_id=?").bind(target.id)
+    ]);
     await audit(env,user,"RESET_PASSWORD","user",target.id,target.unit_code,{mode});
     return success({success:true,message:target.role === "operator" ? "Senha do Operador Master atualizada. A conta continuará usando diretamente a senha definida." : mode === "unit_default" ? "Senha padrão da unidade restaurada. O usuário deverá alterá-la no próximo acesso." : "Senha redefinida. O usuário deverá alterá-la no próximo acesso."});
   }
@@ -1052,8 +1055,12 @@ async function compat(request, env, user, body) {
     if (!target) return fail("Conta não encontrada.",404);
     if (target.role === "super_admin") return fail("A conta Superadministrador é protegida e não pode ser desativada.",403);
     if (!active && target.id === user.id) return fail("Você não pode desativar a própria conta durante a sessão atual.",403);
-    await env.DB.prepare("UPDATE users SET active=?,updated_at=? WHERE id=?").bind(active ? 1 : 0,nowIso(),target.id).run();
-    if (!active) await env.DB.prepare("DELETE FROM web_sessions WHERE user_id=?").bind(target.id).run();
+    const activeStatements = [
+      env.DB.prepare("UPDATE users SET active=?,updated_at=? WHERE id=?").bind(active ? 1 : 0,nowIso(),target.id)
+    ];
+    if (!active) activeStatements.push(env.DB.prepare("DELETE FROM web_sessions WHERE user_id=?").bind(target.id));
+    activeStatements.push(env.DB.prepare("DELETE FROM chat_sessions WHERE user_id=?").bind(target.id));
+    await env.DB.batch(activeStatements);
     await audit(env,user,active ? "ACTIVATE_USER" : "DEACTIVATE_USER","user",target.id,target.unit_code,{});
     return success({success:true,message:active ? "Conta reativada." : "Conta desativada. O acesso foi bloqueado e o histórico foi preservado."});
   }
@@ -1063,8 +1070,11 @@ async function compat(request, env, user, body) {
     if (String(newPassword || "").length < 4) return fail("A nova senha deve ter pelo menos 4 caracteres.");
     if (!(await verifyCurrentPassword(env,user.id,String(currentPassword || "")))) return fail("Senha atual incorreta.",401);
     const salt=randomHex(16), digest=await passwordHash(String(newPassword),salt,PBKDF2_ITERATIONS);
-    await env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,must_change_password=0,updated_at=? WHERE id=?")
-      .bind(digest,salt,PBKDF2_ITERATIONS,nowIso(),user.id).run();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,must_change_password=0,updated_at=? WHERE id=?")
+        .bind(digest,salt,PBKDF2_ITERATIONS,nowIso(),user.id),
+      env.DB.prepare("DELETE FROM chat_sessions WHERE user_id=?").bind(user.id)
+    ]);
     await audit(env,user,"CHANGE_PASSWORD","user",user.id,user.unit_code,{});
     return success({success:true,message:"Senha alterada com sucesso."});
   }

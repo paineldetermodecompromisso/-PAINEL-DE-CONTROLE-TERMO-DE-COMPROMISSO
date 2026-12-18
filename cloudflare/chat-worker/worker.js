@@ -63,7 +63,7 @@ function expectedAppCookie(front) {
   return front === "chat_admin" ? APP_ADMIN_CHAT_COOKIE : APP_SESSION_COOKIE;
 }
 function safeFilename(value) {
-  const name = String(value || "arquivo").replace(/[\\/\\r\\n\\u0000-\\u001f]/g, "_").trim().slice(0, 180);
+  const name = String(value || "arquivo").replace(/[\\/\u0000-\u001f\u007f-\u009f]/g, "_").trim().slice(0, 180);
   return name || "arquivo";
 }
 function diagnostic(request, details = {}) {
@@ -563,6 +563,8 @@ async function sendMessage(request, env, user) {
       VALUES(?,?,?,?,?,?,?,?,?,?)
     `).bind(messageId, conversation.id, user.id, user.role, senderName, type, textBody || null, sticker || null, createdAt, isoAfter(CHAT_RETENTION_DAYS * 86400)),
   ];
+  // The AFTER INSERT D1 trigger consumes each upload ticket atomically. If a claim fails,
+  // the trigger aborts this batch, rolling back the message, every attachment and all claims.
   for (const file of validatedFiles) {
     statements.push(env.DB.prepare(`
       INSERT INTO chat_attachments(id,message_id,conversation_id,object_key,mime_type,filename,size_bytes,created_at,expires_at)
@@ -571,8 +573,6 @@ async function sendMessage(request, env, user) {
       crypto.randomUUID(), messageId, conversation.id, file.object_key, file.mime_type,
       file.filename, file.size_bytes, createdAt, isoAfter(CHAT_RETENTION_DAYS * 86400)
     ));
-    statements.push(env.DB.prepare("UPDATE chat_upload_tickets SET attached_at=? WHERE ticket_hash=? AND attached_at IS NULL")
-      .bind(createdAt, file.ticket_hash));
   }
   statements.push(env.DB.prepare(`
     UPDATE chat_conversations SET updated_at=?,last_message_at=?,last_message_sender_role=? WHERE id=?
