@@ -520,9 +520,9 @@ function updateCreateAvailability(){
     hint.textContent="Consultando as contas existentes para liberar o cadastro...";
   }else if(lockedProfile){
     const label=role==="sme"?"SR. INÁCIO - SME":"SR. RENATO - CME";
-    hint.textContent="Já existe uma conta ativa para "+label+". As unidades ficam bloqueadas e não é possível cadastrar outra conta deste perfil.";
+    hint.textContent="Já existe um cadastro para "+label+". As unidades ficam bloqueadas e não é possível cadastrar outra conta deste perfil.";
   }else if(duplicateUnit){
-    hint.textContent="Já existe uma conta ativa deste perfil para a unidade selecionada.";
+    hint.textContent="Já existe um cadastro deste perfil para a unidade selecionada.";
   }else if(["supervisor","supervisor_cme"].includes(role)){
     hint.textContent="Este perfil permite várias contas de supervisão, cada uma com suas próprias unidades autorizadas.";
   }else{
@@ -1346,11 +1346,11 @@ el("createUserForm").addEventListener("submit",event=>{
   const unitCodes=["sme","cme","supervisor","supervisor_cme"].includes(role)?selectedUnits():[];
   if(["sme","cme"].includes(role)&&existingUsersForRole(role).length){
     const label=role==="sme"?"SR. INÁCIO - SME":"SR. RENATO - CME";
-    feedback("formFeedback","Já existe uma conta ativa para "+label+". Não é permitido cadastrar outra.","error");
+    feedback("formFeedback","Já existe um cadastro para "+label+". Não é permitido cadastrar outra conta deste perfil.","error");
     updateCreateAvailability();return;
   }
   if(["operator","director"].includes(role)&&unitCode&&hasExistingUnitAccount(role,unitCode)){
-    feedback("formFeedback","Já existe uma conta ativa deste perfil para a unidade selecionada.","error");
+    feedback("formFeedback","Já existe um cadastro deste perfil para a unidade selecionada.","error");
     updateCreateAvailability();return;
   }
   if(role==="director"&&["SME","CME-IMPERATRIZ"].includes(String(unitCode||"").toLocaleUpperCase("pt-BR"))){feedback("formFeedback","SME e CME IMPERATRIZ são representadas pelos perfis do Sr. Inácio e do Sr. Renato; não podem receber cadastro de Diretor.","error");return;}
