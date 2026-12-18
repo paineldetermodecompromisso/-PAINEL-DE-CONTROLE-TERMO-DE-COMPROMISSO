@@ -527,12 +527,31 @@
     }
     .clock-weekday { color: #fff; font-size: 9px; font-weight: 800; letter-spacing: .55px; white-space: nowrap; }
     .clock-date { color: rgba(255,255,255,.72); font-size: 9px; font-weight: 600; white-space: nowrap; }
-    .top-bar-info-bloco #passwordSelfServiceStack { gap: 7px; }
+    .top-bar-info-bloco #passwordSelfServiceStack {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex-wrap: nowrap;
+    }
     .top-bar-info-bloco #passwordSelfService {
+      width: auto;
+      height: 38px;
+      min-height: 38px;
+      padding: 0 12px;
+      border-radius: 9px;
       border-color: rgba(255,255,255,.28);
       background: rgba(255,255,255,.13);
       color: #fff;
       box-shadow: none;
+    }
+    .top-bar-info-bloco .auth-nav-logout {
+      height: 38px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 12px;
     }
     .top-bar-info-bloco #passwordSelfService:hover { background: rgba(255,255,255,.23); }
     @media (max-width: 1120px) {
