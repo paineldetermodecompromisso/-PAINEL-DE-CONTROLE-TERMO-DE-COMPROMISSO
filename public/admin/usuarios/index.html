@@ -225,24 +225,9 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
           <div class="hint">Usuários de supervisão/direção só visualizarão as unidades marcadas.</div>
         </div>
 
-        <div class="field">
-          <label for="password">Senha inicial</label>
-          <div class="password-control">
-            <input id="password" type="password" minlength="4" autocomplete="new-password" required>
-            <button class="eye-btn" type="button" data-toggle-password="password" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
-          </div>
-          <div class="hint">Mínimo de 4 caracteres. A troca será obrigatória no primeiro acesso.</div>
-        </div>
-        <div class="field">
-          <label for="passwordConfirm">Repetir senha</label>
-          <div class="password-control">
-            <input id="passwordConfirm" type="password" minlength="4" autocomplete="new-password" required>
-            <button class="eye-btn" type="button" data-toggle-password="passwordConfirm" aria-label="Mostrar confirmação de senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
-          </div>
-          <div id="createPasswordMatch" class="match-message" aria-live="polite"></div>
-        </div>
+        <div class="hint" style="margin:10px 0 14px">A senha inicial será definida automaticamente pelo sistema: senha padrão da unidade para contas operacionais ou SME@1234 para os demais perfis. A troca será obrigatória no primeiro acesso.</div>
         <div id="formFeedback" class="feedback" role="status"></div>
-        <button class="btn primary" id="createButton" type="submit" style="width:100%">CRIAR CONTA</button>
+        <button class="btn primary" id="createButton" type="submit" style="width:100%">CRIAR USUÁRIO</button>
       </form>
     </section>
 
@@ -442,18 +427,6 @@ function roleChanged(){
   el("singleUnitWrap").style.display=singleUnit?"block":"none";
   el("singleUnit").required=singleUnit;
   el("multiUnitWrap").style.display=scoped?"block":"none";
-  const standard=!singleUnit;
-  const usesUnitDefault=["unit","operator"].includes(role);
-  el("password").readOnly=!standard;
-  el("passwordConfirm").readOnly=!standard;
-  el("password").required=standard;
-  el("passwordConfirm").required=standard;
-  if(standard){el("password").value="SME@1234";el("passwordConfirm").value="SME@1234";}
-  else {el("password").value="";el("passwordConfirm").value="";}
-  const passwordLabel=document.querySelector('label[for="password"]');
-  if(passwordLabel)passwordLabel.textContent=standard?"Senha padrão inicial":"Senha padrão da unidade";
-  const hint=document.querySelector('#password').parentElement.parentElement.querySelector('.hint');
-  if(hint)hint.textContent=standard?"Novos usuários deste perfil recebem SME@1234 e deverão criar uma senha pessoal no primeiro acesso.":(usesUnitDefault?"A conta utilizará a senha padrão oficial da unidade, carregada pelo Superadministrador.":"A senha inicial será SME@1234 e o usuário deverá criar uma senha pessoal no primeiro acesso.");
 }
 function selectedUnits(){return Array.from(el("unitList").querySelectorAll("input:checked")).map(x=>x.value);}
 
@@ -1161,8 +1134,6 @@ el("statusConfirmCancel").addEventListener("click",closeStatusConfirm);
 el("statusConfirmButton").addEventListener("click",submitStatusConfirm);
 el("accountStatusOverlay").addEventListener("click",event=>{if(event.target===el("accountStatusOverlay"))closeStatusConfirm();});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&el("accountStatusOverlay").style.display==="flex")closeStatusConfirm();});
-el("password").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
-el("passwordConfirm").addEventListener("input",()=>updateMatch("password","passwordConfirm","createPasswordMatch"));
 el("resetPassword").addEventListener("input",()=>updateMatch("resetPassword","resetPasswordConfirm","resetPasswordMatch"));
 el("resetPasswordConfirm").addEventListener("input",()=>updateMatch("resetPassword","resetPasswordConfirm","resetPasswordMatch"));
 el("cancelReset").addEventListener("click",closeReset);
@@ -1186,24 +1157,21 @@ el("resetForm").addEventListener("submit",event=>{
 el("createUserForm").addEventListener("submit",event=>{
   event.preventDefault();
   const role=el("role").value;
-  const password=el("password").value;
-  const confirmPassword=el("passwordConfirm").value;
-  if(!["unit","operator"].includes(role)&&password.length<4){feedback("formFeedback","A senha padrão SME@1234 precisa ter pelo menos 4 caracteres.","error");return;}
-  if(!["unit","operator"].includes(role)&&password!==confirmPassword){feedback("formFeedback","As senhas não coincidem. Confira os dois campos.","error");return;}
   const unitCode=["unit","operator"].includes(role)?el("singleUnit").value:null;
   const unitCodes=["sme","cme","supervisor","director"].includes(role)?selectedUnits():[];
+  if(!el("username").value.trim()){feedback("formFeedback","Informe o nome de acesso.","error");return;}
   if(["unit","operator"].includes(role)&&!unitCode){feedback("formFeedback","Selecione a unidade vinculada.","error");return;}
   if(["sme","cme","supervisor","director"].includes(role)&&!unitCodes.length){feedback("formFeedback","Selecione pelo menos uma unidade autorizada.","error");return;}
-  const payload={username:el("username").value.trim(),password,role,unitCode,unitCodes};
+  const payload={username:el("username").value.trim(),role,unitCode,unitCodes};
   const btn=el("createButton");btn.disabled=true;btn.textContent="CRIANDO...";
   google.script.run.withSuccessHandler(r=>{
-    btn.disabled=false;btn.textContent="CRIAR CONTA";
+    btn.disabled=false;btn.textContent="CRIAR USUÁRIO";
     if(r&&r.success){
-      feedback("formFeedback",r.message||"Conta criada.","success");
-      el("createUserForm").reset();roleChanged();el("createPasswordMatch").style.display="none";loadUsers();
+      feedback("formFeedback",r.message||"Usuário criado com a senha padrão e troca obrigatória no primeiro acesso.","success");
+      el("createUserForm").reset();roleChanged();loadUsers();
     }else feedback("formFeedback",(r&&r.error)||"Não foi possível criar a conta.","error");
   }).withFailureHandler(()=>{
-    btn.disabled=false;btn.textContent="CRIAR CONTA";
+    btn.disabled=false;btn.textContent="CRIAR USUÁRIO";
     feedback("formFeedback","Falha de comunicação ao criar a conta.","error");
   }).provisionUser(payload);
 });
