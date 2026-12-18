@@ -871,13 +871,7 @@ function startPage(user){
   google.script.run.withSuccessHandler(r=>{
     if(!r||!r.success){feedback("formFeedback",(r&&r.error)||"Falha ao carregar unidades.","error");return;}
     units=r.data||[];renderUnitOptions();roleChanged();
-    if(user.role==="super_admin"){
-      google.script.run.withSuccessHandler(policy=>{
-        if(policy&&policy.success&&policy.updated>0) feedback("listFeedback",policy.message,"success");
-        else if(policy&&!policy.success) feedback("listFeedback",policy.error||"Não foi possível atualizar a política das contas.","error");
-        loadUsers();
-      }).withFailureHandler(()=>{feedback("listFeedback","Não foi possível aplicar a configuração das senhas. Tente atualizar a página.","error");loadUsers();}).applyOperatorPasswordPolicy();
-    }else loadUsers();
+    loadUsers();
   }).withFailureHandler(()=>feedback("formFeedback","Falha ao carregar unidades.","error")).listarUnidades();
 }
 function openReset(user){
