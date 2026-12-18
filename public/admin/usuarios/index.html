@@ -1016,7 +1016,9 @@ function startPage(user){
 function openEditUnits(user){
   if(!user||!["sme","cme","supervisor"].includes(user.role)||user.role==="super_admin")return;
   editUnitsTarget=user;
-  const selected=new Set(authorizedUnitCodes(user));
+  const selectedCodes=authorizedUnitCodes(user);
+  if(!selectedCodes.length&&user.unit_code)selectedCodes.push(user.unit_code);
+  const selected=new Set(selectedCodes);
   el("editUnitsTitle").textContent="EDITAR UNIDADES";
   el("editUnitsDescription").textContent="Marque somente as unidades que esta conta poderá acessar. A alteração vale imediatamente.";
   el("editUnitList").innerHTML=units.map(unit=>'<label><input type="checkbox" value="'+esc(unit.code)+'"'+(selected.has(unit.code)?" checked":"")+'><span>'+esc(unit.name)+'</span></label>').join("");
