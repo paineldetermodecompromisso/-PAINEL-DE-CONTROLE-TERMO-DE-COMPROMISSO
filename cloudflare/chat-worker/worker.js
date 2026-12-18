@@ -868,16 +868,12 @@ async function handleChat(request, env, user, url) {
   }
 
   if (path === "/api/chat/unread" && request.method === "GET") {
+    // Endpoint do contador é somente leitura. A entrega é marcada em
+    // /api/chat/messages, quando a conversa realmente carrega as mensagens.
     let row;
     if (user.role === "super_admin") {
       row = await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_messages WHERE sender_role<>'super_admin' AND read_at IS NULL").first();
     } else {
-      const now = nowIso();
-      await env.DB.prepare(`
-        UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?)
-        WHERE conversation_id IN (SELECT id FROM chat_conversations WHERE user_id=? AND unit_code=?)
-          AND sender_role='super_admin'
-      `).bind(now, user.id, user.unit_code).run();
       row = await env.DB.prepare(`
         SELECT COUNT(*) AS total FROM chat_messages m
         JOIN chat_conversations c ON c.id=m.conversation_id
