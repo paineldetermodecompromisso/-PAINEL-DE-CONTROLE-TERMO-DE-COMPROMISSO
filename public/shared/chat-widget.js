@@ -77,7 +77,7 @@ document.head.appendChild(style);
     }
     return data;
   };
-  let conversation=null,poll=null,unreadPoll=null,unreadInFlight=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false;const audioControls=new Map();let lastDrawSignature="";
+  let conversation=null,poll=null,unreadPoll=null,unreadInFlight=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="";const audioControls=new Map();let lastDrawSignature="";
   const stickers=["🙂","😀","😃","😄","😁","😆","😂","🤣","😊","😉","😍","🥰","😘","😎","🤔","😐","😴","😭","😡","😮","🥳","🤗","🙏","👏","👍","👎","🤝","💪","❤️","🧡","💛","💚","💙","💜","🖤","💯","🔥","✨","🎉","🎊","✅","☑️","❗","⚠️","📌","📄","📷","💬","👋","🙌","🤞","👌","🫡","💐","🌹","☀️","🌟","🚀","🛡️","🏛️","📢","🔔"];
   for(let i=0;i<48;i++){const bar=document.createElement("span");$("tcChatLiveWave").appendChild(bar);}
   stickers.forEach(s=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.setAttribute("aria-label","Inserir "+s);b.addEventListener("click",()=>insertSticker(s));$("tcChatStickerTray").appendChild(b);});
@@ -98,11 +98,50 @@ document.head.appendChild(style);
   async function ensureConversation(){if(conversation&&conversation.id)return conversation;const d=await api("/api/chat/conversation");if(!d.conversation||!d.conversation.id)throw new Error("Não foi possível iniciar a conversa. Atualize a página e tente novamente.");conversation=d.conversation;return conversation;}
   function isAppSessionActive(){const main=document.getElementById("mainContent");return !!main&&getComputedStyle(main).display!=="none"&&localStorage.getItem("sistemaLogado")==="true";}
   function setUnreadBadge(value){const count=Math.max(0,Number(value)||0);const badge=launch.querySelector(".tc-chat-unread-badge");badge.textContent=count>99?"99+":String(count);launch.classList.toggle("has-unread",count>0);launch.setAttribute("aria-label",count>0?"Abrir chat — "+count+" mensagem(ns) não lida(s)":"Abrir chat com o administrador");}
-  async function updateUnread(){if(!isAppSessionActive()||unreadInFlight)return;unreadInFlight=true;try{const d=await api("/api/chat/unread");setUnreadBadge(d.unreadCount);}catch(_){}finally{unreadInFlight=false;}}
-  async function refresh(markRead){await ensureConversation();const d=await api("/api/chat/messages?conversationId="+encodeURIComponent(conversation.id)+"&read="+(markRead?"1":"0"));draw(d.messages||[]);if(markRead)setUnreadBadge(0);}
-  async function open(){overlay.style.display="flex";notice("Carregando conversa...");try{await ensureConversation();known.clear();lastDrawSignature="";await refresh(true);notice("");if(poll)clearInterval(poll);poll=setInterval(()=>refresh(true).catch(e=>notice(e.message)),1500);$("tcChatDraft").focus();}catch(e){notice(e.message);}}
-  function close(){overlay.style.display="none";if(poll)clearInterval(poll);poll=null;clearAudio();clearImages();for(const control of audioControls.values()){control.audio.pause();try{control.audio.currentTime=0;}catch(_){}}updateUnread();}
-  async function send(type,body,attachments,stickerId){if(busy)return false;busy=true;notice("Enviando...");let persisted=false;try{await ensureConversation();await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type,body,attachments,stickerId})});persisted=true;$("tcChatDraft").value="";notice("Mensagem enviada.");try{await refresh(true);notice("");}catch(_){notice("Mensagem enviada, mas a atualização da conversa falhou. Recarregue para conferir.");}return true;}catch(e){notice(persisted?"Mensagem enviada, mas houve falha ao atualizar a conversa.":e.message);return persisted;}finally{busy=false;}}
+  async function updateUnread(){if(document.visibilityState!=="visible"||!isAppSessionActive()||unreadInFlight)return;unreadInFlight=true;try{const d=await api("/api/chat/unread");setUnreadBadge(d.unreadCount);}catch(_){}finally{unreadInFlight=false;}}
+  function mergeMessageBatch(incoming,statusUpdates){
+    const byId=new Map(loadedMessages.map(message=>[message.id,message]));
+    for(const message of incoming||[]){
+      const existing=byId.get(message.id);
+      if(existing)Object.assign(existing,message);
+      else{loadedMessages.push(message);byId.set(message.id,message);}
+    }
+    for(const status of statusUpdates||[]){
+      const message=byId.get(status.id);
+      if(message){message.delivered_at=status.delivered_at;message.read_at=status.read_at;}
+    }
+    loadedMessages.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||String(a.id).localeCompare(String(b.id)));
+  }
+  async function refresh(markRead,incremental=false){
+    await ensureConversation();
+    const params=new URLSearchParams({conversationId:conversation.id,read:markRead?"1":"0"});
+    if(incremental&&messageCursor){params.set("afterAt",messageCursor.createdAt);params.set("afterId",messageCursor.id||"");}
+    if(incremental&&statusCursor)params.set("statusAfter",statusCursor);
+    const d=await api("/api/chat/messages?"+params.toString());
+    if(incremental)mergeMessageBatch(d.messages||[],d.statusUpdates||[]);
+    else loadedMessages=d.messages||[];
+    if(d.messageCursor)messageCursor=d.messageCursor;
+    if(d.statusCursor)statusCursor=d.statusCursor;
+    draw(loadedMessages);
+    if(markRead)setUnreadBadge(0);
+  }
+  async function open(){
+    if(overlay.style.display==="flex")return;
+    overlay.style.display="flex";notice("Carregando conversa...");
+    try{
+      await ensureConversation();known.clear();lastDrawSignature="";loadedMessages=[];messageCursor=null;statusCursor="";
+      await refresh(true,false);notice("");
+      if(poll)clearInterval(poll);
+      poll=setInterval(()=>{if(document.visibilityState==="visible"&&overlay.style.display==="flex")refresh(true,true).catch(e=>notice(e.message));},1500);
+      $("tcChatDraft").focus();
+    }catch(e){notice(e.message);}
+  }
+  function close(){
+    overlay.style.display="none";if(poll)clearInterval(poll);poll=null;
+    clearAudio();clearImages();for(const control of audioControls.values()){control.audio.pause();try{control.audio.currentTime=0;}catch(_){}}
+    loadedMessages=[];messageCursor=null;statusCursor="";updateUnread();
+  }
+  async function send(type,body,attachments,stickerId){if(busy)return false;busy=true;notice("Enviando...");let persisted=false;try{await ensureConversation();await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type,body,attachments,stickerId})});persisted=true;$("tcChatDraft").value="";notice("Mensagem enviada.");try{await refresh(true,true);notice("");}catch(_){notice("Mensagem enviada, mas a atualização da conversa falhou. Recarregue para conferir.");}return true;}catch(e){notice(persisted?"Mensagem enviada, mas houve falha ao atualizar a conversa.":e.message);return persisted;}finally{busy=false;}}
   async function compressImage(file){if(!file.type.startsWith("image/"))throw new Error("Selecione apenas imagens.");const bmp=await createImageBitmap(file),scale=Math.min(1,1800/Math.max(bmp.width,bmp.height)),canvas=document.createElement("canvas");canvas.width=Math.round(bmp.width*scale);canvas.height=Math.round(bmp.height*scale);canvas.getContext("2d").drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.78));if(!blob)throw new Error("Não foi possível preparar a imagem.");return new File([blob],file.name.replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});}
   async function upload(file){
     await ensureConversation();
@@ -169,5 +208,6 @@ document.head.appendChild(style);
   $("tcChatAudioDiscard").addEventListener("click",clearAudio);
   $("tcChatClose").addEventListener("click",close);
   launch.addEventListener("click",open);
-  updateUnread();unreadPoll=setInterval(()=>{if(!isAppSessionActive()){if(overlay.style.display==="flex")close();else if(poll){clearInterval(poll);poll=null;}return;}if(overlay.style.display!=="flex")updateUnread();},15000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")return;if(overlay.style.display==="flex")refresh(true,true).catch(e=>notice(e.message));else updateUnread();});
+  updateUnread();unreadPoll=setInterval(()=>{if(document.visibilityState!=="visible")return;if(!isAppSessionActive()){if(overlay.style.display==="flex")close();else if(poll){clearInterval(poll);poll=null;}return;}if(overlay.style.display!=="flex")updateUnread();},15000);
 })();
