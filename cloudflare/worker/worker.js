@@ -1117,7 +1117,7 @@ async function compat(request, env, user, body) {
     }
     if(existing){
       const duplicateLabel=singleUnitRole?await unitNameFromCode(env,unitCode):profileRoleLabel(role);
-      return fail("Já existe uma conta ativa para "+duplicateLabel+" neste perfil. Desative a conta existente antes de criar outra.",409);
+      return fail("Já existe um cadastro para "+duplicateLabel+" neste perfil. Localize a conta existente e reative-a, se necessário, em vez de criar outra.",409);
     }
 
     let initialPassword="SME@1234";
