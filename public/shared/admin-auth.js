@@ -182,6 +182,7 @@
       document.documentElement.classList.remove("admin-auth-pending");
       overlay.style.display = "none";
       placeHeaderActions(finalUser);
+      if (window.APP_PASSWORD && typeof window.APP_PASSWORD.attachSelfService === "function") window.APP_PASSWORD.attachSelfService();
       if (!window.APP_CHAT_ADMIN_ONLY && finalUser && ["unit", "operator"].includes(finalUser.role) && finalUser.unitCode && !document.getElementById("tcChatLaunch")) {
         const widget = document.createElement("script");
         widget.src = "/shared/chat-widget.js";
