@@ -77,7 +77,7 @@ document.head.appendChild(style);
     }
     return data;
   };
-  let conversation=null,poll=null,unreadPoll=null,unreadInFlight=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="";const audioControls=new Map();let lastDrawSignature="";
+  let conversation=null,poll=null,unreadPoll=null,unreadInFlight=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="",messagesInFlight=false;const audioControls=new Map();let lastDrawSignature="";
   const stickers=["🙂","😀","😃","😄","😁","😆","😂","🤣","😊","😉","😍","🥰","😘","😎","🤔","😐","😴","😭","😡","😮","🥳","🤗","🙏","👏","👍","👎","🤝","💪","❤️","🧡","💛","💚","💙","💜","🖤","💯","🔥","✨","🎉","🎊","✅","☑️","❗","⚠️","📌","📄","📷","💬","👋","🙌","🤞","👌","🫡","💐","🌹","☀️","🌟","🚀","🛡️","🏛️","📢","🔔"];
   for(let i=0;i<48;i++){const bar=document.createElement("span");$("tcChatLiveWave").appendChild(bar);}
   stickers.forEach(s=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.setAttribute("aria-label","Inserir "+s);b.addEventListener("click",()=>insertSticker(s));$("tcChatStickerTray").appendChild(b);});
@@ -111,19 +111,24 @@ document.head.appendChild(style);
       if(message){message.delivered_at=status.delivered_at;message.read_at=status.read_at;}
     }
     loadedMessages.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||String(a.id).localeCompare(String(b.id)));
+    if(loadedMessages.length>200)loadedMessages.splice(0,loadedMessages.length-200);
   }
   async function refresh(markRead,incremental=false){
-    await ensureConversation();
-    const params=new URLSearchParams({conversationId:conversation.id,read:markRead?"1":"0"});
-    if(incremental&&messageCursor){params.set("afterAt",messageCursor.createdAt);params.set("afterId",messageCursor.id||"");}
-    if(incremental&&statusCursor)params.set("statusAfter",statusCursor);
-    const d=await api("/api/chat/messages?"+params.toString());
-    if(incremental)mergeMessageBatch(d.messages||[],d.statusUpdates||[]);
-    else loadedMessages=d.messages||[];
-    if(d.messageCursor)messageCursor=d.messageCursor;
-    if(d.statusCursor)statusCursor=d.statusCursor;
-    draw(loadedMessages);
-    if(markRead)setUnreadBadge(0);
+    if(messagesInFlight)return;
+    messagesInFlight=true;
+    try{
+      await ensureConversation();
+      const params=new URLSearchParams({conversationId:conversation.id,read:markRead?"1":"0"});
+      if(incremental&&messageCursor){params.set("afterAt",messageCursor.createdAt);params.set("afterId",messageCursor.id||"");}
+      if(incremental&&statusCursor)params.set("statusAfter",statusCursor);
+      const d=await api("/api/chat/messages?"+params.toString());
+      if(incremental)mergeMessageBatch(d.messages||[],d.statusUpdates||[]);
+      else loadedMessages=d.messages||[];
+      if(d.messageCursor)messageCursor=d.messageCursor;
+      if(d.statusCursor)statusCursor=d.statusCursor;
+      draw(loadedMessages);
+      if(markRead)setUnreadBadge(0);
+    }finally{messagesInFlight=false;}
   }
   async function open(){
     if(overlay.style.display==="flex")return;
