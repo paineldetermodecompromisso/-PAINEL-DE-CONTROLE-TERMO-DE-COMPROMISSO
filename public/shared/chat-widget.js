@@ -214,5 +214,5 @@ document.head.appendChild(style);
   $("tcChatClose").addEventListener("click",close);
   launch.addEventListener("click",open);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")return;if(overlay.style.display==="flex")refresh(true,true).catch(e=>notice(e.message));else updateUnread();});
-  updateUnread();unreadPoll=setInterval(()=>{if(document.visibilityState!=="visible")return;if(!isAppSessionActive()){if(overlay.style.display==="flex")close();else if(poll){clearInterval(poll);poll=null;}return;}if(overlay.style.display!=="flex")updateUnread();},15000);
+  updateUnread();unreadPoll=setInterval(()=>{if(document.visibilityState!=="visible")return;if(!isAppSessionActive()){if(overlay.style.display==="flex")close();else if(poll){clearInterval(poll);poll=null;}return;}if(overlay.style.display!=="flex")updateUnread();},10000);
 })();
