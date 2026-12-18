@@ -899,11 +899,18 @@ async function handleChat(request, env, user, url) {
     // Primeiro confirma que a leitura da lista terminou. Uma falha nesta consulta não marca nada como entregue.
     const rows = await env.DB.prepare(`
       SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,
+        COALESCE(unread.unread_count,0) AS unread_count,
         CASE WHEN m.sender_role='super_admin' THEN 'respondido' ELSE 'pendente' END AS status
       FROM chat_conversations c
       LEFT JOIN chat_messages m ON m.id=(
         SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1
       )
+      LEFT JOIN (
+        SELECT conversation_id,COUNT(*) AS unread_count
+        FROM chat_messages
+        WHERE sender_role IN ('unit','operator') AND read_at IS NULL
+        GROUP BY conversation_id
+      ) unread ON unread.conversation_id=c.id
       WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL
       ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500
     `).all();
