@@ -324,6 +324,7 @@ async function handleLogin(request,env,body) {
     }
     if(user&&(front==="chat_admin"?user.role!=="super_admin":!ROLE_SUPERVISION.has(user.role)))user=null;
   }
+  if(!user){
     await recordLoginFailure(env,identity);
     return json({success:false,error:"Perfil não cadastrado ou sem permissão para esta área."},401);
   }
