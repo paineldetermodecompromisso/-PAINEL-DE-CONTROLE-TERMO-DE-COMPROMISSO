@@ -758,21 +758,32 @@ for (const count of [100, 500]) {
   console.log(`PASS: SQLite json_each UPDATE changes exactly ${count} eligible rows without altering read_at`);
 }
 
-// The pre-existing administrator -> unit polling/open flow remains intact.
+// The unread badge endpoint is read-only; delivery is recorded only when messages load.
 {
   const db = new AdminD1({ role: 'unit' });
   const unreadResponse = await adminRequest(db, '/api/chat/unread', 'unit');
   assert.equal(unreadResponse.status, 200);
   const adminMessage = db.messages.find((message) => message.id === 'm-admin');
-  assert.ok(adminMessage.delivered_at);
+  assert.equal(db.deliveryUpdates.length, 0, 'unread polling must not write delivery timestamps');
+  assert.equal(adminMessage.delivered_at, null);
   assert.equal(adminMessage.read_at, null);
+
+  const secondUnreadResponse = await adminRequest(db, '/api/chat/unread', 'unit');
+  assert.equal(secondUnreadResponse.status, 200);
+  assert.equal(db.deliveryUpdates.length, 0, 'repeated unread polling must remain read-only');
+
+  const deliveryResponse = await adminRequest(db, '/api/chat/messages?conversationId=conversation-A&read=0', 'unit');
+  assert.equal(deliveryResponse.status, 200);
+  assert.ok(adminMessage.delivered_at, 'loading the conversation records message delivery');
+  assert.equal(adminMessage.read_at, null, 'delivery alone does not mark messages as read');
   const deliveredAtBeforeRead = adminMessage.delivered_at;
-  const openResponse = await adminRequest(db, '/api/chat/messages?conversationId=conversation-A', 'unit');
-  assert.equal(openResponse.status, 200);
-  assert.equal(adminMessage.delivered_at, deliveredAtBeforeRead);
-  assert.ok(adminMessage.read_at);
+
+  const readResponse = await adminRequest(db, '/api/chat/messages?conversationId=conversation-A&read=1', 'unit');
+  assert.equal(readResponse.status, 200);
+  assert.equal(adminMessage.delivered_at, deliveredAtBeforeRead, 'subsequent reads must not rewrite delivery time');
+  assert.ok(adminMessage.read_at, 'opening the conversation as read records the read timestamp');
 }
-console.log('PASS: unit unread polling and subsequent open still mark administrator -> unit delivery then read');
+console.log('PASS: unread badge polling is read-only; opening the chat records delivery/read at the appropriate time');
 
 console.error = originalConsoleError;
 console.warn = originalConsoleWarn;
