@@ -25,7 +25,7 @@ body{margin:0;min-height:100vh;padding:24px;background:linear-gradient(160deg,#d
 .danger{background:#fff0f0;color:#b42318;border:1px solid #fecaca}
 .danger:hover{background:#fee2e2}
 .success-btn{background:#e8f5e9;color:#166534;border:1px solid #bbf7d0}
-.grid{display:grid;grid-template-columns:minmax(320px,.78fr) minmax(680px,1.22fr);gap:18px;align-items:stretch}
+.grid{display:grid;grid-template-columns:minmax(300px,.58fr) minmax(900px,1.82fr);gap:18px;align-items:stretch}
 .card{background:#fff;border-radius:15px;padding:22px;box-shadow:0 5px 20px rgba(11,58,110,.1);min-width:0}
 h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .field{margin-bottom:13px}
@@ -45,10 +45,12 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .table-wrap{width:100%;overflow:visible}
 .table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:10.5px}
 .table th{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white;text-align:left;padding:10px 8px;overflow-wrap:anywhere}
-.table th:nth-child(1){width:15%}.table th:nth-child(2){width:14%}.table th:nth-child(3){width:15%}.table th:nth-child(4){width:20%}.table th:nth-child(5){width:13%}.table th:nth-child(6){width:23%}
+.table th:nth-child(1){width:12%}.table th:nth-child(2){width:12%}.table th:nth-child(3){width:13%}.table th:nth-child(4){width:17%}.table th:nth-child(5){width:12%}.table th:nth-child(6){width:34%}
 .password-default-cell{white-space:normal}
 .password-default-value{display:block;font-weight:800;color:#166534;font-size:11px;overflow-wrap:anywhere;margin-bottom:6px}
 .password-copy-button{padding:5px 8px;font-size:9px}
+.password-default-missing{display:inline-flex;align-items:center;gap:6px;padding:8px 9px;border:1px dashed #e7c77c;border-radius:9px;background:linear-gradient(135deg,#fffaf0,#fff5dc);color:#865b12;font-size:9px;font-weight:800;line-height:1.25;white-space:normal}
+.password-default-missing::before{content:"";width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#d69e27;box-shadow:0 0 0 3px rgba(214,158,39,.13)}
 .table td{padding:9px 8px;border-bottom:1px solid #e4e7ec;vertical-align:middle;overflow-wrap:anywhere;line-height:1.4}
 .table tr:hover td{background:#f8fbff}
 .status{display:inline-block;border-radius:15px;padding:4px 8px;background:#fff4d6;color:#8b5c00;font-size:9px;font-weight:800;white-space:nowrap}
@@ -58,7 +60,9 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .feedback.error{display:block;background:#fff0f0;color:#a61b1b}
 .feedback.success{display:block;background:#e8f5e9;color:#1b6630}
 .empty{padding:20px;text-align:center;color:#98a2b3;font-size:12px}
-.row-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.row-actions{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;width:100%;min-width:0}
+.row-actions .btn-xs,.row-actions .action-eye-button{flex:1 1 0;width:0;min-width:0;height:36px;display:inline-flex;align-items:center;justify-content:center;padding:4px 3px;font-size:8px;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:anywhere;border-radius:8px}
+.row-actions .status.protected{flex:0 0 auto}
 .btn-xs{padding:6px 8px;font-size:9px;border-radius:7px}
 .account-name{font-weight:800;color:#1b2f4a}
 .account-login{color:#667085;font-size:10px;margin-top:3px}
@@ -68,6 +72,26 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .modal-card{width:min(440px,96vw);background:#fff;border-radius:18px;padding:25px;box-shadow:0 25px 60px rgba(0,0,0,.28)}
 .modal-card h2{margin:0 0 8px;color:#12304f;text-align:center}
 .modal-card p{font-size:12px;line-height:1.5;color:#667085;text-align:center;margin:0 0 18px}
+#viewPasswordOverlay{background:rgba(8,32,60,.72)}
+#viewPasswordOverlay .modal-card.password-view-card{width:min(540px,96vw);padding:32px;border:1px solid rgba(255,255,255,.8);border-radius:22px;box-shadow:0 30px 80px rgba(8,32,60,.32)}
+.password-view-head{display:flex;align-items:center;gap:16px;margin-bottom:24px}
+.password-view-icon{width:58px;height:58px;flex:0 0 58px;display:flex;align-items:center;justify-content:center;border-radius:18px;background:linear-gradient(145deg,#e7f0ff,#dceafe);color:#1759a6}
+.password-view-icon svg{width:28px;height:28px}
+.password-view-heading{min-width:0;text-align:left}
+.password-view-kicker{display:block;margin-bottom:4px;color:#4b78ad;font-size:9px;font-weight:800;letter-spacing:1.1px}
+#viewPasswordOverlay .password-view-heading h2{margin:0;color:#12304f;text-align:left;font-size:20px;letter-spacing:-.35px}
+#viewPasswordOverlay #viewPasswordUsername{margin:6px 0 0;color:#667085;text-align:left;font-size:12px;font-weight:600}
+.password-view-field{padding:17px;border:1px solid #e1e9f3;border-radius:16px;background:linear-gradient(145deg,#f8fbff,#f1f6fc)}
+.password-view-field label{display:block;margin:0 0 9px;color:#475467;font-size:10px;font-weight:800;letter-spacing:.65px}
+.password-view-control{height:54px;padding:0 5px 0 13px;border:1px solid #cdd9e8;border-radius:11px;background:#fff;box-shadow:0 3px 12px rgba(25,66,112,.06)}
+.password-view-control input{height:100%;min-width:0;flex:1;border:0;border-radius:9px;background:transparent;color:#12304f;font:700 16px Inter,sans-serif;letter-spacing:.5px;outline:none}
+.password-view-control .password-eye-btn{width:44px;min-width:44px;height:42px;border:0;border-radius:9px;background:#edf4fc;color:#164875;cursor:pointer}
+.password-view-control .password-eye-btn:hover{background:#dfeafa}
+.password-view-control .password-eye-btn:disabled{opacity:.45;cursor:wait}
+.password-view-note{margin:11px 2px 0;color:#75849a;font-size:10px;line-height:1.5}
+#viewPasswordOverlay .modal-actions{justify-content:flex-end;gap:9px;margin-top:23px}
+#viewPasswordOverlay .modal-actions .btn{min-width:112px;height:39px;font-size:10px}
+@media(max-width:560px){#viewPasswordOverlay .modal-card.password-view-card{padding:23px 18px}.password-view-head{align-items:flex-start;gap:12px}.password-view-icon{width:48px;height:48px;flex-basis:48px;border-radius:14px}#viewPasswordOverlay .password-view-heading h2{font-size:17px}}
 .modal-actions{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
 .modal-actions .btn{min-width:100px}
 #resetError{display:none;color:#b42318;background:#fff0f0;border-radius:8px;padding:9px;font-size:11px;margin-top:10px}
@@ -81,7 +105,8 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 #statusConfirmButton.status-danger-btn:hover{background:#921d16}
 #statusConfirmButton:disabled{opacity:.65;cursor:wait}
 
-@media(max-width:1100px){.grid{grid-template-columns:1fr}.table-wrap{overflow-x:auto}.table{min-width:680px}}
+@media(max-width:1280px){.grid{grid-template-columns:minmax(280px,.55fr) minmax(820px,1.45fr)}}
+@media(max-width:1100px){.grid{grid-template-columns:1fr}.table-wrap{overflow-x:auto}.table{min-width:1080px}}
 @media(max-width:800px){body{padding:12px}.grid{grid-template-columns:1fr}.units{grid-template-columns:1fr}.header h1{font-size:18px}.header-actions{margin-left:0}}
 
 /* Excel incremental import and server quota dashboard */
@@ -226,13 +251,29 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     </section>
   </div>
   <div class="modal-overlay" id="viewPasswordOverlay" role="dialog" aria-modal="true" aria-labelledby="viewPasswordTitle">
-    <div class="modal-card">
-      <div style="text-align:center;font-size:28px;margin-bottom:8px">🔐</div>
-      <h2 id="viewPasswordTitle">SENHA DO USUÁRIO</h2>
-      <p id="viewPasswordUsername"></p>
-      <div class="password-control"><input id="viewPasswordValue" type="password" readonly><button class="eye-btn" id="toggleViewPassword" type="button" aria-label="Mostrar senha">◉</button></div>
+    <div class="modal-card password-view-card">
+      <div class="password-view-head">
+        <div class="password-view-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg>
+        </div>
+        <div class="password-view-heading">
+          <span class="password-view-kicker">CONTROLE DE ACESSO</span>
+          <h2 id="viewPasswordTitle">VISUALIZAR SENHA</h2>
+          <p id="viewPasswordUsername"></p>
+        </div>
+      </div>
+      <div class="password-view-field">
+        <label for="viewPasswordValue">SENHA ATUAL DA CONTA</label>
+        <div class="password-control password-view-control">
+          <input id="viewPasswordValue" type="password" readonly autocomplete="off" placeholder="Consultando senha...">
+          <button class="eye-btn password-eye-btn" id="toggleViewPassword" type="button" aria-label="Mostrar senha" aria-pressed="false" disabled>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg>
+          </button>
+        </div>
+        <p class="password-view-note">A senha fica oculta ao abrir. Use o olhinho para mostrar ou esconder e o botão copiar para reutilizá-la.</p>
+      </div>
       <div class="modal-actions">
-        <button class="btn secondary" type="button" id="copyViewedPassword">COPIAR</button>
+        <button class="btn secondary" type="button" id="copyViewedPassword" disabled>COPIAR SENHA</button>
         <button class="btn primary" type="button" id="closeViewPassword">FECHAR</button>
       </div>
     </div>
@@ -412,9 +453,9 @@ function appendActionButton(container,label,className,handler,title){
   container.appendChild(button);
 }
 function appendPasswordEyeButton(container,user){
-  const button=document.createElement("button");button.type="button";button.className="btn btn-xs secondary";
+  const button=document.createElement("button");button.type="button";button.className="btn btn-xs secondary action-eye-button";
   button.title="Visualizar senha atual";button.setAttribute("aria-label","Visualizar senha atual");
-  button.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg>';
+  button.innerHTML=EYE_OFF;
   button.addEventListener("click",()=>viewUserPassword(user));container.appendChild(button);
 }
 function defaultPasswordForUser(user){
@@ -438,7 +479,7 @@ function createPasswordDefaultCell(user){
     button.addEventListener("click",()=>copyText(password));
     cell.append(value,button);
   }else{
-    const missing=document.createElement("span");missing.className="status";missing.textContent=user.role==="super_admin"?"—":"NÃO SINCRONIZADA";cell.appendChild(missing);
+    const missing=document.createElement("span");missing.className="password-default-missing";missing.textContent=user.role==="super_admin"?"CONTA PROTEGIDA":"AGUARDANDO SINCRONIZAÇÃO";cell.appendChild(missing);
   }
   return cell;
 }
@@ -465,8 +506,9 @@ function renderUsers(users){
     if(u.password_updated_at){const changed=document.createElement("div");changed.style.cssText="font-size:9px;color:#667085;margin-top:5px";changed.textContent="Senha atualizada: "+new Date(u.password_updated_at).toLocaleDateString("pt-BR");status.appendChild(changed);}
     const actions=document.createElement("td");const group=document.createElement("div");group.className="row-actions";
     if(u.role==="super_admin"){
-      const protectedTag=document.createElement("span");protectedTag.className="status protected";protectedTag.textContent="PROTEGIDA";actions.appendChild(protectedTag);
-      if(currentAdmin&&currentAdmin.role==="super_admin")appendPasswordEyeButton(actions,u);
+      const protectedTag=document.createElement("span");protectedTag.className="status protected";protectedTag.textContent="PROTEGIDA";group.appendChild(protectedTag);
+      if(currentAdmin&&currentAdmin.role==="super_admin")appendPasswordEyeButton(group,u);
+      actions.appendChild(group);
     } else if(currentAdmin&&u.id===currentAdmin.id){
       const ownTag=document.createElement("span");ownTag.className="status protected";ownTag.textContent="SUA CONTA";actions.appendChild(ownTag);
     } else {
@@ -952,15 +994,34 @@ function restoreStandardDefault(user){
 }
 function viewUserPassword(user){
   if(!currentAdmin||currentAdmin.role!=="super_admin")return;
-  el("viewPasswordTitle").textContent="SENHA DO USUÁRIO";
-  el("viewPasswordUsername").textContent=user.username;
+  el("viewPasswordTitle").textContent="VISUALIZAR SENHA";
+  el("viewPasswordUsername").textContent="Conta: "+user.username;
   el("viewPasswordValue").value="";
+  el("viewPasswordValue").placeholder="Consultando senha...";
   el("viewPasswordValue").type="password";
+  el("toggleViewPassword").innerHTML=EYE_OFF;
+  el("toggleViewPassword").setAttribute("aria-label","Mostrar senha");
+  el("toggleViewPassword").setAttribute("aria-pressed","false");
+  el("toggleViewPassword").disabled=true;
+  el("copyViewedPassword").disabled=true;
+  el("copyViewedPassword").textContent="COPIAR SENHA";
   el("viewPasswordOverlay").style.display="flex";
   google.script.run.withSuccessHandler(r=>{
-    if(r&&r.success)el("viewPasswordValue").value=r.password||"";
-    else{el("viewPasswordValue").value=(r&&r.error)||"Senha indisponível";el("viewPasswordValue").type="text";}
-  }).withFailureHandler(()=>{el("viewPasswordValue").value="Falha ao consultar a senha.";el("viewPasswordValue").type="text";}).getUserPassword(user.id);
+    if(r&&r.success&&r.password){
+      el("viewPasswordValue").value=r.password;
+      el("viewPasswordValue").placeholder="";
+      el("toggleViewPassword").disabled=false;
+      el("copyViewedPassword").disabled=false;
+    }else{
+      el("viewPasswordValue").value=(r&&r.error)||"Senha indisponível";
+      el("viewPasswordValue").type="text";
+      el("viewPasswordValue").placeholder="";
+    }
+  }).withFailureHandler(()=>{
+    el("viewPasswordValue").value="Falha ao consultar a senha.";
+    el("viewPasswordValue").type="text";
+    el("viewPasswordValue").placeholder="";
+  }).getUserPassword(user.id);
 }
 function openStatusConfirm(user,nextActive){
   statusTarget=user;
@@ -1024,8 +1085,22 @@ function toggleActive(user){
 
 el("role").addEventListener("change",roleChanged);
 el("closeViewPassword").addEventListener("click",()=>{el("viewPasswordOverlay").style.display="none";});
-el("toggleViewPassword").addEventListener("click",()=>{el("viewPasswordValue").type=el("viewPasswordValue").type==="password"?"text":"password";});
-el("copyViewedPassword").addEventListener("click",()=>{const value=el("viewPasswordValue").value;if(!value)return;navigator.clipboard.writeText(value).then(()=>{el("copyViewedPassword").textContent="COPIADO";setTimeout(()=>el("copyViewedPassword").textContent="COPIAR",1200);}).catch(()=>alert("Não foi possível copiar a senha."));});
+el("toggleViewPassword").addEventListener("click",()=>{
+  const input=el("viewPasswordValue");
+  const button=el("toggleViewPassword");
+  const visible=input.type==="password";
+  input.type=visible?"text":"password";
+  button.innerHTML=visible?EYE_OPEN:EYE_OFF;
+  button.setAttribute("aria-label",visible?"Ocultar senha":"Mostrar senha");
+  button.setAttribute("aria-pressed",String(visible));
+});
+el("copyViewedPassword").addEventListener("click",()=>{
+  const value=el("viewPasswordValue").value;if(!value||el("copyViewedPassword").disabled)return;
+  navigator.clipboard.writeText(value).then(()=>{
+    el("copyViewedPassword").textContent="COPIADA";
+    setTimeout(()=>el("copyViewedPassword").textContent="COPIAR SENHA",1200);
+  }).catch(()=>alert("Não foi possível copiar a senha."));
+});
 el("viewPasswordOverlay").addEventListener("click",event=>{if(event.target===el("viewPasswordOverlay"))el("viewPasswordOverlay").style.display="none";});
 el("refreshUsers").addEventListener("click",loadUsers);
 el("userListToggle").addEventListener("click",toggleUsersList);
