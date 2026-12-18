@@ -425,10 +425,10 @@ function defaultPasswordForUser(user){
   if(user.role==="super_admin")return "";
   return standardDefaultPassword||"SME@1234";
 }
-function appendPasswordDefaultCell(row,user){
+function createPasswordDefaultCell(user){
   const cell=document.createElement("td");cell.className="password-default-cell";
   if(!currentAdmin||currentAdmin.role!=="super_admin"){
-    cell.style.display="none";row.appendChild(cell);return;
+    cell.style.display="none";return cell;
   }
   const password=defaultPasswordForUser(user);
   if(password){
@@ -440,7 +440,7 @@ function appendPasswordDefaultCell(row,user){
   }else{
     const missing=document.createElement("span");missing.className="status";missing.textContent=user.role==="super_admin"?"—":"NÃO SINCRONIZADA";cell.appendChild(missing);
   }
-  row.appendChild(cell);
+  return cell;
 }
 function renderUsers(users){
   const body=el("usersBody");body.innerHTML="";
@@ -458,7 +458,7 @@ function renderUsers(users){
     const name=document.createElement("div");name.className="account-name";name.textContent=u.username;who.appendChild(name);
     const role=document.createElement("td");role.textContent=roleNames[u.role]||u.role;
     const unit=document.createElement("td");unit.textContent=unitMap[u.unit_code]||"Escopo por unidades";
-    appendPasswordDefaultCell(tr,u);
+    const passwordDefault=createPasswordDefaultCell(u);
     const status=document.createElement("td");
     const badge=document.createElement("span");badge.className="status "+(u.active?"active":"");badge.textContent=u.active?"ATIVO":"INATIVO";status.appendChild(badge);
     if(u.must_change_password){const pending=document.createElement("div");pending.style.marginTop="5px";const tag=document.createElement("span");tag.className="status";tag.textContent="TROCA DE SENHA PENDENTE";pending.appendChild(tag);status.appendChild(pending);}
@@ -480,7 +480,7 @@ function renderUsers(users){
       appendActionButton(group,u.active?"DESATIVAR":"ATIVAR",u.active?"danger":"success-btn",()=>toggleActive(u),u.active?"Bloquear o acesso sem apagar o histórico":"Reativar esta conta");
       actions.appendChild(group);
     }
-    tr.append(who,role,unit,status,actions);body.appendChild(tr);
+    tr.append(who,role,unit,passwordDefault,status,actions);body.appendChild(tr);
   });
   if(orderedUsers.length>9){
     const toggle=el("userListToggle");
