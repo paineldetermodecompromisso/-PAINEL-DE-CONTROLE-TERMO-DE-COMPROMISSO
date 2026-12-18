@@ -941,12 +941,14 @@ async function compat(request, env, user, body) {
     }
     const toCreate = [];
     const alreadyPresent = [];
+    const defaultEntries = [];
     for (const unitRow of unitRows) {
       const imported = suppliedByCode.get(unitRow.code);
       const username = String(imported?.username || "").trim();
       const password = String(imported?.password || "");
       if (username !== unitRow.name) return fail("O nome da unidade " + unitRow.name + " não corresponde ao arquivo importado.",400);
       if (password.length < 4) return fail("A senha de " + unitRow.name + " precisa ter pelo menos 4 caracteres. Nenhuma conta foi criada.",400);
+      defaultEntries.push({unitCode:unitRow.code,password});
       const byUsername = await env.DB.prepare("SELECT id,role,unit_code,active FROM users WHERE username=? COLLATE NOCASE").bind(username).first();
       const byUnit = await env.DB.prepare("SELECT id,username,active FROM users WHERE role='operator' AND unit_code=? LIMIT 1").bind(unitRow.code).first();
       if (byUsername) {
@@ -959,11 +961,20 @@ async function compat(request, env, user, body) {
       if (byUnit) return fail("A unidade " + unitRow.name + " já possui uma conta Operador Master com outro usuário. Nenhuma conta nova foi criada.",409);
       toCreate.push({unitCode:unitRow.code,username,password});
     }
-    if (!toCreate.length) {
-      await audit(env,user,"BULK_PROVISION_CHECK","users",null,null,{created:0,alreadyPresent:alreadyPresent.length,source:"legacy_unit_operators"});
-      return success({success:true,created:0,alreadyPresent:alreadyPresent.length,message:"As 28 contas Operador Master já estavam cadastradas. Nenhuma alteração foi necessária."});
+    const defaultStatements = [];
+    for (const entry of defaultEntries) {
+      const salt=randomHex(16);
+      const digest=await passwordHash(entry.password,salt,PBKDF2_ITERATIONS);
+      const encrypted=await encryptStoredPassword(env,entry.password);
+      defaultStatements.push(env.DB.prepare("UPDATE units SET default_password_hash=?,default_password_salt=?,default_password_iterations=?,default_password_ciphertext=?,default_password_nonce=?,updated_at=? WHERE code=?")
+        .bind(digest,salt,PBKDF2_ITERATIONS,encrypted.password_ciphertext,encrypted.password_nonce,nowIso(),entry.unitCode));
     }
-    const statements = [];
+    if (!toCreate.length) {
+      await env.DB.batch(defaultStatements);
+      await audit(env,user,"SYNC_UNIT_PASSWORD_DEFAULTS","units",null,null,{updated:defaultEntries.length,source:"legacy_unit_operators"});
+      return success({success:true,created:0,alreadyPresent:alreadyPresent.length,message:"As 28 senhas padrão das unidades foram sincronizadas com criptografia. Nenhuma conta existente foi alterada."});
+    }
+    const statements = [...defaultStatements];
     const created = [];
     for (const entry of toCreate) {
       const salt = randomHex(16);
