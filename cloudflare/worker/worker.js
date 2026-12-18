@@ -269,7 +269,7 @@ async function listAdminLoginOptions(env,front="admin") {
     label:row.role==="super_admin"?"SUPERADMINISTRADOR — YURI CRUZ":
       ["supervisor","director"].includes(row.role)?profileRoleLabel(row.role)+" — "+(row.unit_name||"UNIDADE NÃO DEFINIDA"):profileRoleLabel(row.role)
   }));
-  return success({success:true,options});
+  return json({success:true,options});
 }
 
 async function handleLogin(request,env,body) {
