@@ -393,16 +393,17 @@ function roleChanged(){
   el("singleUnit").required=singleUnit;
   el("multiUnitWrap").style.display=scoped?"block":"none";
   const standard=!singleUnit;
-  el("password").readOnly=standard;
-  el("passwordConfirm").readOnly=standard;
+  const usesUnitDefault=["unit","operator"].includes(role);
+  el("password").readOnly=!standard;
+  el("passwordConfirm").readOnly=!standard;
   el("password").required=standard;
   el("passwordConfirm").required=standard;
   if(standard){el("password").value="SME@1234";el("passwordConfirm").value="SME@1234";}
-  else if(el("password").value==="SME@1234"){el("password").value="";el("passwordConfirm").value="";}
+  else {el("password").value="";el("passwordConfirm").value="";}
   const passwordLabel=document.querySelector('label[for="password"]');
-  if(passwordLabel)passwordLabel.textContent=standard?"Senha padrão inicial":"Senha inicial da unidade";
+  if(passwordLabel)passwordLabel.textContent=standard?"Senha padrão inicial":"Senha padrão da unidade";
   const hint=document.querySelector('#password').parentElement.parentElement.querySelector('.hint');
-  if(hint)hint.textContent=standard?"Novos usuários deste perfil recebem SME@1234 e deverão criar uma senha pessoal no primeiro acesso.":"A conta operacional utilizará a senha padrão cadastrada para a unidade.";
+  if(hint)hint.textContent=standard?"Novos usuários deste perfil recebem SME@1234 e deverão criar uma senha pessoal no primeiro acesso.":(usesUnitDefault?"A conta utilizará a senha padrão oficial da unidade, carregada pelo Superadministrador.":"A senha inicial será SME@1234 e o usuário deverá criar uma senha pessoal no primeiro acesso.");
 }
 function selectedUnits(){return Array.from(el("unitList").querySelectorAll("input:checked")).map(x=>x.value);}
 
