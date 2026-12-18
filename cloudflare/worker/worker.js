@@ -234,65 +234,122 @@ async function createLoginSession(env, request, user) {
     .bind(nowIso(), nowIso(), user.id).run();
   return token;
 }
-async function handleLogin(request, env, body) {
-  const front = body.front === "chat_admin" ? "chat_admin" : body.front === "admin" ? "admin" : "units";
-  const unitName = body.unit || "";
-  const password = String(body.password || body.senha || "");
-  const username = String(body.username || "");
-  let unitCode = null;
-  let user = null;
-  let identity = "";
-  if (!password) return json({ success:false, error:"Informe a senha." }, 400);
-  if (front === "units") {
-    unitCode = await unitCodeFromName(env, unitName);
-    if (!unitCode) return json({ success:false, error:"Unidade não reconhecida." }, 403);
-    identity = `${unitCode}:${unitCode}`;
-    user = await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role IN ('unit','operator') ORDER BY CASE role WHEN 'unit' THEN 0 ELSE 1 END LIMIT 1").bind(unitCode).first();
-  } else {
-    identity = `admin:${username}`;
-    user = await env.DB.prepare("SELECT * FROM users WHERE username=? COLLATE NOCASE AND active=1 LIMIT 1").bind(username).first();
-    if (user && (front === "chat_admin" ? user.role !== "super_admin" : !ROLE_SUPERVISION.has(user.role))) user = null;
+function profileRoleLabel(role) {
+  return ({
+    super_admin:"SUPERADMINISTRADOR",admin:"ADMINISTRADOR",
+    sme:"SUPERVISÃO DE MONITORAMENTO — SME",cme:"CENTRAL DE MONITORAMENTO — CME",
+    supervisor:"SUPERVISOR",director:"DIRETOR",operator:"OPERADOR MASTER",unit:"CONTA OPERACIONAL"
+  })[role] || String(role || "").toUpperCase();
+}
+async function profileDisplayName(env,user) {
+  const unitName=user.unit_code?await unitNameFromCode(env,user.unit_code):"";
+  if(user.role==="super_admin")return "Yuri Cruz";
+  if(user.role==="admin")return "Administrador";
+  if(user.role==="sme")return "Supervisão de Monitoramento — SME";
+  if(user.role==="cme")return "Central de Monitoramento — CME";
+  if(user.role==="supervisor")return "Supervisor"+(unitName?" — "+unitName:"");
+  if(user.role==="director")return "Diretor"+(unitName?" — "+unitName:"");
+  if(["unit","operator"].includes(user.role))return (user.role==="operator"?"Operador Master":"Conta operacional")+(unitName?" — "+unitName:"");
+  return user.display_name||profileRoleLabel(user.role);
+}
+async function listAdminLoginOptions(env,front="admin") {
+  const chatOnly=front==="chat_admin";
+  const rows=await env.DB.prepare(`
+    SELECT u.role,u.unit_code,un.name AS unit_name
+    FROM users u LEFT JOIN units un ON un.code=u.unit_code
+    WHERE u.active=1 AND u.role IN (${chatOnly?"'super_admin'":"'super_admin','admin','sme','cme','supervisor','director'"})
+    ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 WHEN 'sme' THEN 2
+      WHEN 'cme' THEN 3 WHEN 'supervisor' THEN 4 WHEN 'director' THEN 5 ELSE 99 END,
+      COALESCE(un.name,'')
+  `).all();
+  const options=(rows.results||[]).map(row=>({
+    key:row.role+"::"+(row.unit_code||""),
+    role:row.role,
+    unitCode:row.unit_code||null,
+    label:row.role==="super_admin"?"SUPERADMINISTRADOR — YURI CRUZ":
+      ["supervisor","director"].includes(row.role)?profileRoleLabel(row.role)+" — "+(row.unit_name||"UNIDADE NÃO DEFINIDA"):profileRoleLabel(row.role)
+  }));
+  return success({success:true,options});
+}
+
+async function handleLogin(request,env,body) {
+  const front=body.front==="chat_admin"?"chat_admin":body.front==="admin"?"admin":"units";
+  const unitName=body.unit||"";
+  const password=String(body.password||body.senha||"");
+  let unitCode=null;
+  let user=null;
+  let identity="";
+  if(!password)return json({success:false,error:"Informe a senha."},400);
+
+  if(front==="units"){
+    unitCode=await unitCodeFromName(env,unitName);
+    if(!unitCode)return json({success:false,error:"Unidade não reconhecida."},403);
+    identity="unit:"+unitCode;
+    user=await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role IN ('unit','operator') ORDER BY CASE role WHEN 'unit' THEN 0 ELSE 1 END LIMIT 1").bind(unitCode).first();
+  }else{
+    const role=String(body.role||"").trim();
+    unitCode=String(body.unitCode||"").trim()||null;
+    const allowedLoginRoles=new Set(["super_admin","admin","sme","cme","supervisor","director"]);
+    const unitRequired=["supervisor","director"].includes(role);
+    if(!allowedLoginRoles.has(role)||(unitRequired&&!unitCode)||(!unitRequired&&unitCode)){
+      return json({success:false,error:"Selecione um perfil e uma unidade válidos."},400);
+    }
+    if(front==="chat_admin"&&(role!=="super_admin"||unitCode)){
+      return json({success:false,error:"Acesso exclusivo ao superadministrador."},403);
+    }
+    identity="admin:"+role+":"+(unitCode||"global");
+    user=await env.DB.prepare("SELECT * FROM users WHERE role=? AND unit_code IS ? AND active=1 LIMIT 1").bind(role,unitCode).first();
+    if(user&&(front==="chat_admin"?user.role!=="super_admin":!ROLE_SUPERVISION.has(user.role)))user=null;
   }
-  if (!user) { await recordLoginFailure(env, identity); return json({ success:false, error:"Usuário não provisionado ou sem permissão para esta área." }, 401); }
-  const key = await sha256(identity.toLowerCase());
-  const attempts = await env.DB.prepare("SELECT locked_until FROM login_attempts WHERE identifier_hash=?").bind(key).first();
-  if (attempts?.locked_until && Date.parse(attempts.locked_until) > Date.now()) {
-    return json({ success:false, error:"Acesso temporariamente bloqueado. Tente novamente mais tarde." }, 429);
+
+  if(!user){
+    await recordLoginFailure(env,identity);
+    return json({success:false,error:"Perfil não cadastrado ou sem permissão para esta área."},401);
   }
-  let passwordValid = await constantTimeEqual(await passwordHash(password, user.password_salt, user.password_iterations || PBKDF2_ITERATIONS), user.password_hash);
-  if (!passwordValid && front === "units" && user.role === "unit") {
-    const operator = await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role='operator' LIMIT 1").bind(unitCode).first();
-    if (operator && await constantTimeEqual(await passwordHash(password, operator.password_salt, operator.password_iterations || PBKDF2_ITERATIONS), operator.password_hash)) { user = operator; passwordValid = true; }
+  const key=await sha256(identity.toLowerCase());
+  const attempts=await env.DB.prepare("SELECT locked_until FROM login_attempts WHERE identifier_hash=?").bind(key).first();
+  if(attempts?.locked_until&&Date.parse(attempts.locked_until)>Date.now()){
+    return json({success:false,error:"Acesso temporariamente bloqueado. Tente novamente mais tarde."},429);
   }
-  if (!passwordValid) {
-    await recordLoginFailure(env, identity);
-    return json({ success:false, error:"Senha incorreta." }, 401);
+  let passwordValid=await constantTimeEqual(await passwordHash(password,user.password_salt,user.password_iterations||PBKDF2_ITERATIONS),user.password_hash);
+  if(!passwordValid&&front==="units"&&user.role==="unit"){
+    const operator=await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role='operator' LIMIT 1").bind(unitCode).first();
+    if(operator&&await constantTimeEqual(await passwordHash(password,operator.password_salt,operator.password_iterations||PBKDF2_ITERATIONS),operator.password_hash)){
+      user=operator;passwordValid=true;
+    }
   }
-  if (front === "units" && user.unit_code !== unitCode && !ROLE_ADMIN.has(user.role)) {
-    return json({ success:false, error:"Esta conta não está autorizada para a unidade selecionada." }, 403);
+  if(!passwordValid){
+    await recordLoginFailure(env,identity);
+    return json({success:false,error:"Senha incorreta."},401);
   }
-  if (front === "admin" && !ROLE_SUPERVISION.has(user.role)) return json({ success:false, error:"Acesso não autorizado ao Controle Geral." }, 403);
-  if (front === "chat_admin" && user.role !== "super_admin") return json({ success:false, error:"Acesso exclusivo ao superadministrador." }, 403);
-  // Guarda uma cópia recuperável apenas sob AES-GCM para a consulta exclusiva do superadministrador.
-  // A autenticação continua validando exclusivamente o hash PBKDF2.
-  try {
-    const encryptedPassword = await encryptStoredPassword(env,password);
+  if(front==="units"&&user.unit_code!==unitCode&&!ROLE_ADMIN.has(user.role)){
+    return json({success:false,error:"Esta conta não está autorizada para a unidade selecionada."},403);
+  }
+  if(front==="admin"&&!ROLE_SUPERVISION.has(user.role))return json({success:false,error:"Acesso não autorizado ao Controle Geral."},403);
+  if(front==="chat_admin"&&user.role!=="super_admin")return json({success:false,error:"Acesso exclusivo ao superadministrador."},403);
+
+  try{
+    const encryptedPassword=await encryptStoredPassword(env,password);
     await env.DB.prepare("UPDATE users SET password_ciphertext=?,password_nonce=?,password_changed_at=COALESCE(password_changed_at,?) WHERE id=?")
       .bind(encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),user.id).run();
-    if (user.unit_code && ["unit","operator"].includes(user.role)) {
-      const baseline = await env.DB.prepare("SELECT default_password_hash,default_password_salt,default_password_iterations FROM units WHERE code=?").bind(user.unit_code).first();
-      if (baseline && await constantTimeEqual(await passwordHash(password,baseline.default_password_salt,baseline.default_password_iterations || PBKDF2_ITERATIONS),baseline.default_password_hash)) {
+    if(user.unit_code&&["unit","operator"].includes(user.role)){
+      const baseline=await env.DB.prepare("SELECT default_password_hash,default_password_salt,default_password_iterations FROM units WHERE code=?").bind(user.unit_code).first();
+      if(baseline&&await constantTimeEqual(await passwordHash(password,baseline.default_password_salt,baseline.default_password_iterations||PBKDF2_ITERATIONS),baseline.default_password_hash)){
         await env.DB.prepare("UPDATE units SET default_password_ciphertext=?,default_password_nonce=?,updated_at=? WHERE code=?")
           .bind(encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),user.unit_code).run();
       }
     }
-  } catch (error) {
+  }catch(error){
     console.error("Password recovery encryption unavailable:",error instanceof Error?error.message:"encryption error");
   }
-  const token = await createLoginSession(env, request, user);
-  await audit(env, user, "LOGIN", "session", null, user.unit_code, { front });
-  const userInfo = { id:user.id, username:user.username, displayName:user.username, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password };
-  return json({ success:true, user:userInfo }, 200, { "set-cookie":sessionCookie(token, SESSION_HOURS * 3600, front) });
+  const token=await createLoginSession(env,request,user);
+  await audit(env,user,"LOGIN","session",null,user.unit_code,{front,role:user.role,unitCode:user.unit_code});
+  const unitDisplayName=await unitNameFromCode(env,user.unit_code);
+  const userInfo={
+    id:user.id,username:user.username,displayName:await profileDisplayName(env,user),role:user.role,
+    unitCode:user.unit_code,unitName:unitDisplayName,mustChangePassword:!!user.must_change_password
+  };
+  return json({success:true,user:userInfo},200,{"set-cookie":sessionCookie(token,SESSION_HOURS*3600,front)});
 }
 async function logout(request, env, frontOverride = "") {
   const front = frontOverride || request.headers.get("x-app-front") || "";
@@ -1003,59 +1060,91 @@ async function compat(request, env, user, body) {
     return success({success:true,created:created.length,alreadyPresent:alreadyPresent.length,message:created.length + " conta(s) Operador Master criada(s); " + alreadyPresent.length + " já existia(m). As senhas padrão foram sincronizadas e novos acessos exigirão senha pessoal."});
   }
   if (method === "provisionUser") {
-    if (user.role !== "super_admin" && user.role !== "admin") return fail("Somente administradores podem cadastrar usuários.",403);
-    const d = args[0] || {};
-    const role = String(d.role || "");
-    const username = String(d.username || "").trim();
-    const displayName = username;
-    const requestedPassword = String(d.password || "");
-    const unitCode = d.unitCode || d.unit_code || null;
-    const allowedRoles = new Set(["unit","operator","sme","cme","supervisor","director","admin","super_admin"]);
-    if (!username || !allowedRoles.has(role)) return fail("Informe usuário e perfil válido.");
-    if (user.role !== "super_admin" && ["admin","super_admin"].includes(role)) return fail("Somente o superadministrador pode criar administradores.",403);
-    if (["unit","operator"].includes(role) && !unitCode) return fail("Conta operacional exige uma unidade vinculada.");
-    if (["unit","operator"].includes(role)) {
-      const existingUnitUser = await env.DB.prepare("SELECT id FROM users WHERE role=? AND unit_code=? AND active=1 LIMIT 1").bind(role,unitCode).first();
-      if (existingUnitUser) return fail("Esta unidade já possui uma conta ativa deste perfil. Desative a conta existente antes de criar outra.",409);
+    if(user.role!=="super_admin"&&user.role!=="admin")return fail("Somente administradores podem cadastrar contas.",403);
+    const d=args[0]||{};
+    const role=String(d.role||"").trim();
+    const allowedRoles=new Set(["operator","sme","cme","supervisor","director","admin"]);
+    if(!allowedRoles.has(role))return fail("Selecione um perfil válido.");
+    if(role==="admin"&&user.role!=="super_admin")return fail("Somente o superadministrador pode criar contas de administrador.",403);
+
+    const singleUnitRole=["operator","supervisor","director"].includes(role);
+    const multiUnitRole=["sme","cme"].includes(role);
+    let unitCode=null;
+    let requestedUnits=[];
+    if(singleUnitRole){
+      unitCode=String(d.unitCode||d.unit_code||"").trim();
+      if(!unitCode)return fail("Selecione a unidade vinculada ao perfil.");
+      requestedUnits=[unitCode];
+    }else if(multiUnitRole){
+      requestedUnits=Array.isArray(d.unitCodes)?[...new Set(d.unitCodes.map(code=>String(code||"").trim()).filter(Boolean))]:[];
+      if(!requestedUnits.length)return fail("Selecione ao menos uma unidade autorizada.");
     }
-    if (unitCode && !(await env.DB.prepare("SELECT code FROM units WHERE code=? AND active=1").bind(unitCode).first())) return fail("Unidade não encontrada.");
-    const requestedUnits = Array.isArray(d.unitCodes) ? [...new Set(d.unitCodes)] : [];
-    if (["unit","operator"].includes(role) && !requestedUnits.includes(unitCode)) requestedUnits.push(unitCode);
-    if (["sme","cme","supervisor","director"].includes(role) && !requestedUnits.length && !unitCode) return fail("Associe ao menos uma unidade ou conceda escopo explicitamente.");
-    for (const code of requestedUnits) {
-      if (!(await env.DB.prepare("SELECT code FROM units WHERE code=? AND active=1").bind(code).first())) return fail("Uma das unidades informadas não foi encontrada.");
-    }
-    let initialPassword = "SME@1234";
-    if (["unit","operator"].includes(role)) {
-      const baseline = await env.DB.prepare("SELECT default_password_ciphertext,default_password_nonce FROM units WHERE code=?").bind(unitCode).first();
-      if (baseline?.default_password_ciphertext && baseline?.default_password_nonce) {
-        try { initialPassword = await decryptStoredPassword(env,baseline); }
-        catch { return fail("Não foi possível recuperar a senha padrão desta unidade. Reimporte a lista oficial de senhas antes de criar a conta.",500); }
-      } else {
-        return fail("A senha padrão desta unidade ainda não foi sincronizada. O Superadministrador deve carregar a lista oficial de senhas no menu de usuários antes de criar ou redefinir esta conta.");
+    for(const code of requestedUnits){
+      if(!(await env.DB.prepare("SELECT code FROM units WHERE code=? AND active=1").bind(code).first())){
+        return fail("Uma das unidades informadas não foi encontrada ou está inativa.");
       }
     }
-    const salt = randomHex(16);
-    const digest = await passwordHash(initialPassword,salt,PBKDF2_ITERATIONS);
-    const encryptedPassword = await encryptStoredPassword(env,initialPassword);
-    const id = crypto.randomUUID();
-    try {
-      const statements = [env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,password_hash,password_salt,password_iterations,password_ciphertext,password_nonce,password_changed_at,must_change_password,active) VALUES(?,?,?,?,?,?,?,?,?,?,?,1,1)")
-        .bind(id,username,displayName,role,unitCode,digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso())];
-      if (["unit","operator"].includes(role)) {
+    const existing=await env.DB.prepare("SELECT id FROM users WHERE role=? AND unit_code IS ? AND active=1 LIMIT 1").bind(role,unitCode).first();
+    if(existing){
+      const duplicateLabel=singleUnitRole?await unitNameFromCode(env,unitCode):profileRoleLabel(role);
+      return fail("Já existe uma conta ativa para "+duplicateLabel+" neste perfil. Desative a conta existente antes de criar outra.",409);
+    }
+
+    let initialPassword="SME@1234";
+    if(role==="operator"){
+      const baseline=await env.DB.prepare("SELECT default_password_ciphertext,default_password_nonce FROM units WHERE code=?").bind(unitCode).first();
+      if(baseline?.default_password_ciphertext&&baseline?.default_password_nonce){
+        try{initialPassword=await decryptStoredPassword(env,baseline);}
+        catch{return fail("Não foi possível recuperar a senha padrão desta unidade. Reimporte a lista oficial de senhas antes de criar a conta.",500);}
+      }else{
+        return fail("A senha padrão desta unidade ainda não foi sincronizada. O Superadministrador deve carregar a lista oficial de senhas antes de criar ou redefinir esta conta.");
+      }
+    }
+
+    const salt=randomHex(16);
+    const digest=await passwordHash(initialPassword,salt,PBKDF2_ITERATIONS);
+    const encryptedPassword=await encryptStoredPassword(env,initialPassword);
+    const id=crypto.randomUUID();
+    const internalUsername="account_"+role+"_"+id.replace(/-/g,"");
+    const unitName=unitCode?await unitNameFromCode(env,unitCode):"";
+    let displayName=profileRoleLabel(role);
+    if(singleUnitRole)displayName+=" — "+(unitName||unitCode);
+    try{
+      const statements=[
+        env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,password_hash,password_salt,password_iterations,password_ciphertext,password_nonce,password_changed_at,must_change_password,active) VALUES(?,?,?,?,?,?,?,?,?,?,?,1,1)")
+          .bind(id,internalUsername,displayName,role,unitCode,digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso())
+      ];
+      if(role==="operator"){
         statements.push(env.DB.prepare("UPDATE units SET default_password_hash=?,default_password_salt=?,default_password_iterations=?,default_password_ciphertext=?,default_password_nonce=?,updated_at=? WHERE code=?")
           .bind(digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),unitCode));
       }
-      for (const code of requestedUnits) statements.push(env.DB.prepare("INSERT INTO user_unit_access(user_id,unit_code) VALUES(?,?)").bind(id,code));
+      for(const code of requestedUnits){
+        statements.push(env.DB.prepare("INSERT INTO user_unit_access(user_id,unit_code) VALUES(?,?)").bind(id,code));
+      }
       await env.DB.batch(statements);
-    } catch (e) { return fail("Não foi possível cadastrar. Verifique usuário e permissões das unidades.",409); }
-    await audit(env,user,"CREATE","user",id,unitCode,{role,username,unitCodes:requestedUnits});
-    return success({success:true,message:"Usuário cadastrado com a senha padrão correspondente. No primeiro acesso, deverá criar uma senha pessoal.",userId:id});
+    }catch(error){
+      return fail("Não foi possível cadastrar. Já pode existir uma conta ativa para esse perfil/unidade; atualize a lista e confira as contas cadastradas.",409);
+    }
+    await audit(env,user,"CREATE","user",id,unitCode,{role,unitCodes:requestedUnits,identityMode:"profile_and_unit"});
+    const label=singleUnitRole?profileRoleLabel(role)+" — "+(unitName||unitCode):profileRoleLabel(role);
+    return success({success:true,message:"Conta "+label+" criada com a senha padrão correspondente. No primeiro acesso, deverá criar uma senha pessoal.",userId:id});
   }
   if (method === "listUsers") {
-    if (user.role !== "super_admin" && user.role !== "admin") return fail("Sem permissão.",403);
-    const rows = await env.DB.prepare("SELECT u.id,u.username,u.username AS display_name,u.role,u.unit_code,u.active,u.must_change_password,u.last_login_at,u.password_changed_at AS password_updated_at,CASE WHEN un.default_password_hash IS NOT NULL THEN 1 ELSE 0 END AS has_default_password,CASE WHEN u.password_ciphertext IS NOT NULL THEN 1 ELSE 0 END AS has_recoverable_password FROM users u LEFT JOIN units un ON un.code=u.unit_code ORDER BY u.username").all();
-    return success({success:true,users:rows.results || []});
+    if(user.role!=="super_admin"&&user.role!=="admin")return fail("Sem permissão.",403);
+    const rows=await env.DB.prepare(`
+      SELECT u.id,u.role,u.unit_code,u.active,u.must_change_password,u.last_login_at,
+        u.password_changed_at AS password_updated_at,
+        CASE WHEN un.default_password_hash IS NOT NULL THEN 1 ELSE 0 END AS has_default_password,
+        CASE WHEN u.password_ciphertext IS NOT NULL THEN 1 ELSE 0 END AS has_recoverable_password,
+        (SELECT GROUP_CONCAT(un2.name,' · ')
+          FROM user_unit_access ua JOIN units un2 ON un2.code=ua.unit_code
+          WHERE ua.user_id=u.id) AS authorized_units
+      FROM users u LEFT JOIN units un ON un.code=u.unit_code
+      ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 WHEN 'sme' THEN 2
+        WHEN 'cme' THEN 3 WHEN 'supervisor' THEN 4 WHEN 'director' THEN 5
+        WHEN 'operator' THEN 6 ELSE 7 END,COALESCE(un.name,'')
+    `).all();
+    return success({success:true,users:rows.results||[]});
   }
   if (method === "applyOperatorPasswordPolicy") {
     if (user.role !== "super_admin") return fail("Somente o superadministrador pode aplicar esta configuração.",403);
@@ -1164,7 +1253,7 @@ async function compat(request, env, user, body) {
     return success({success:true,message:"Senha alterada com sucesso."});
   }
   if (method === "authMe") {
-    return success({ success:true, user:{ id:user.id, username:user.username, displayName:user.username, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password } });
+    return success({ success:true, user:{ id:user.id, username:user.username, displayName:await profileDisplayName(env,user), role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password } });
   }
   if (method === "logoutSession") return await logout(request,env,front);
   if (method === "loginAdmin") return json({ success:false, error:"Use a tela de autenticação administrativa para iniciar sessão." }, 400);
@@ -1368,7 +1457,7 @@ export default {
       if (url.pathname === "/api/auth/me" && request.method === "GET") {
         const user=await getSession(request,env);
         if (!user) return json({success:false,error:"Sessão expirada."},401);
-        return json({success:true,user:{id:user.id,username:user.username,displayName:user.username,role:user.role,unitCode:user.unit_code,unitName:await unitNameFromCode(env,user.unit_code),mustChangePassword:!!user.must_change_password}});
+        return json({success:true,user:{id:user.id,username:user.username,displayName:await profileDisplayName(env,user),role:user.role,unitCode:user.unit_code,unitName:await unitNameFromCode(env,user.unit_code),mustChangePassword:!!user.must_change_password}});
       }
       if (url.pathname.startsWith("/api/chat/")) {
         return json({success:false,error:"O chat utiliza o serviço independente.",code:"CHAT_SERVICE_MOVED"},410);
@@ -1376,13 +1465,20 @@ export default {
       if (url.pathname.startsWith("/api/compat/") && request.method === "POST") {
         const method=url.pathname.slice("/api/compat/".length);
         const body=await readJson(request);
+        if (method === "listarOpcoesLoginAdmin") {
+          return await listAdminLoginOptions(env,body.front || "admin");
+        }
         if (method === "validarLogin") {
           const [unit,password]=body.args || [];
           return await handleLogin(request,env,{front:"units",unit,password});
         }
         if (method === "loginAdmin") {
-          const [username,password]=body.args || [];
-          return await handleLogin(request,env,{front:body.front === "chat_admin" ? "chat_admin" : "admin",username,password});
+          const [selection,password]=body.args || [];
+          const account=selection&&typeof selection==="object"?selection:{};
+          return await handleLogin(request,env,{
+            front:body.front === "chat_admin" ? "chat_admin" : "admin",
+            role:account.role,unitCode:account.unitCode||null,password
+          });
         }
         const cookieName=body.front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
         const user=await getSession(request,env,cookieName);

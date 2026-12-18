@@ -66,7 +66,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .table thead th{position:sticky;top:0;z-index:3;box-shadow:0 1px 0 rgba(11,58,110,.12)}
 .table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:10.5px}
 .table th{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white;text-align:left;padding:10px 8px;overflow-wrap:anywhere}
-.table th:nth-child(1){width:12%}.table th:nth-child(2){width:12%}.table th:nth-child(3){width:13%}.table th:nth-child(4){width:17%}.table th:nth-child(5){width:16%}.table th:nth-child(6){width:30%}
+.table th:nth-child(1){width:18%}.table th:nth-child(2){width:22%}.table th:nth-child(3){width:15%}.table th:nth-child(4){width:15%}.table th:nth-child(5){width:30%}
 .password-default-cell{white-space:normal}
 .password-default-value{display:block;font-weight:800;color:#166534;font-size:11px;overflow-wrap:anywhere;margin-bottom:6px}
 .password-copy-button{padding:5px 8px;font-size:9px}
@@ -217,20 +217,14 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
       <h2>CADASTRAR USUÁRIO</h2>
       <form id="createUserForm" autocomplete="off">
         <div class="field">
-          <label for="username">Usuário de acesso</label>
-          <input id="username" autocomplete="off" required>
-        </div>
-        <div class="field">
           <label for="role">Perfil</label>
           <select id="role" required>
-            <option value="unit">Conta operacional da unidade</option>
-            <option value="operator">Operador Master individual (unidade)</option>
+            <option value="operator">Operador Master (unidade)</option>
             <option value="sme">Supervisão de Monitoramento (SME)</option>
             <option value="cme">Central de Monitoramento (CME)</option>
             <option value="supervisor">Supervisor</option>
-            <option value="director">Diretor / Responsável</option>
-            <option value="admin">Administrador</option>
-            <option value="super_admin">Superadministrador</option>
+            <option value="director">Diretor</option>
+            <option id="adminRoleOption" value="admin">Administrador</option>
           </select>
         </div>
         <div id="singleUnitWrap" class="field">
@@ -240,12 +234,12 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
         <div id="multiUnitWrap" class="field" style="display:none">
           <label>Unidades autorizadas</label>
           <div id="unitList" class="units"><div class="empty">Carregando unidades...</div></div>
-          <div class="hint">Usuários de supervisão/direção só visualizarão as unidades marcadas.</div>
+          <div class="hint">A SME e a CME poderão visualizar somente as unidades marcadas.</div>
         </div>
 
         <div class="hint" style="margin:10px 0 14px">A senha inicial será definida automaticamente pelo sistema: senha padrão da unidade para contas operacionais ou SME@1234 para os demais perfis. A troca será obrigatória no primeiro acesso.</div>
         <div id="formFeedback" class="feedback" role="status"></div>
-        <button class="btn primary" id="createButton" type="submit" style="width:100%">CRIAR USUÁRIO</button>
+        <button class="btn primary" id="createButton" type="submit" style="width:100%">CRIAR CONTA</button>
       </form>
     </section>
 
@@ -288,8 +282,8 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
       <div id="listFeedback" class="feedback" role="status"></div>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>USUÁRIO</th><th>PERFIL</th><th>UNIDADE</th><th id="passwordDefaultHeading" style="display:none">SENHA PADRÃO</th><th>STATUS</th><th>AÇÕES</th></tr></thead>
-          <tbody id="usersBody"><tr><td colspan="6" class="empty">Carregando usuários...</td></tr></tbody>
+          <thead><tr><th>PERFIL</th><th>UNIDADE</th><th id="passwordDefaultHeading">SENHA PADRÃO</th><th>STATUS</th><th>AÇÕES</th></tr></thead>
+          <tbody id="usersBody"><tr><td colspan="5" class="empty">Carregando contas...</td></tr></tbody>
         </table>
       </div>
       <div class="hint" style="margin-top:10px">Contas desativadas perdem o acesso imediatamente, mas seus registros e histórico de auditoria permanecem preservados.</div>
@@ -449,7 +443,7 @@ let resetTarget=null;
 let statusTarget=null;
 let statusNextActive=null;
 const el=id=>document.getElementById(id);
-const roleNames={unit:"Conta operacional",operator:"Operador Master individual",sme:"Supervisão SME",cme:"Central CME",supervisor:"Supervisor",director:"Diretor / Responsável",admin:"Administrador",super_admin:"Superadministrador"};
+const roleNames={unit:"Conta operacional",operator:"Operador Master",sme:"Supervisão de Monitoramento (SME)",cme:"Central de Monitoramento (CME)",supervisor:"Supervisor",director:"Diretor",admin:"Administrador",super_admin:"Superadministrador"};
 
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function feedback(id,message,type){const box=el(id);box.textContent=message;box.className="feedback "+type;}
@@ -471,11 +465,13 @@ function renderUnitOptions(){
 }
 function roleChanged(){
   const role=el("role").value;
-  const singleUnit=["unit","operator"].includes(role);
-  const scoped=["sme","cme","supervisor","director"].includes(role);
+  const singleUnit=["operator","supervisor","director"].includes(role);
+  const scoped=["sme","cme"].includes(role);
   el("singleUnitWrap").style.display=singleUnit?"block":"none";
   el("singleUnit").required=singleUnit;
   el("multiUnitWrap").style.display=scoped?"block":"none";
+  const label=el("singleUnitWrap").querySelector("label");
+  if(label)label.textContent=role==="supervisor"?"UNIDADE DO SUPERVISOR":role==="director"?"UNIDADE DO DIRETOR":"UNIDADE DO OPERADOR MASTER";
 }
 function selectedUnits(){return Array.from(el("unitList").querySelectorAll("input:checked")).map(x=>x.value);}
 
@@ -492,6 +488,16 @@ function appendPasswordEyeButton(container,user){
   button.innerHTML=EYE_OFF;
   button.addEventListener("click",()=>viewUserPassword(user));container.appendChild(button);
 }
+function accountLabel(user){
+  const role=roleNames[user.role]||String(user.role||"Conta");
+  const unitMap=Object.fromEntries(units.map(item=>[item.code,item.name]));
+  if(user.role==="super_admin")return "Superadministrador — Yuri Cruz";
+  if(user.role==="sme")return "Supervisão de Monitoramento — SME";
+  if(user.role==="cme")return "Central de Monitoramento — CME";
+  if(user.role==="admin")return "Administrador";
+  const unit=unitMap[user.unit_code]||user.authorized_units||"Unidade não definida";
+  return role+" — "+unit;
+}
 function defaultPasswordForUser(user){
   if(["unit","operator"].includes(user.role)){
     const entry=passwordDefaultsByUnit.get(user.unit_code);
@@ -503,7 +509,11 @@ function defaultPasswordForUser(user){
 function createPasswordDefaultCell(user){
   const cell=document.createElement("td");cell.className="password-default-cell";
   if(!currentAdmin||currentAdmin.role!=="super_admin"){
-    cell.style.display="none";return cell;
+    const restricted=document.createElement("span");
+    restricted.className="password-default-missing";
+    restricted.textContent="RESTRITA";
+    cell.appendChild(restricted);
+    return cell;
   }
   const password=defaultPasswordForUser(user);
   if(password){
@@ -519,15 +529,15 @@ function createPasswordDefaultCell(user){
 }
 function renderUsers(users){
   const body=el("usersBody");body.innerHTML="";
-  if(!users.length){body.innerHTML='<tr><td colspan="6" class="empty">Nenhuma conta cadastrada.</td></tr>';return;}
+  if(!users.length){body.innerHTML='<tr><td colspan="5" class="empty">Nenhuma conta cadastrada.</td></tr>';return;}
   const unitMap=Object.fromEntries(units.map(u=>[u.code,u.name]));
-  const orderedUsers=[...users].sort((a,b)=>Number(b.role==="super_admin")-Number(a.role==="super_admin"));
-  orderedUsers.forEach((u,index)=>{
+  const order={super_admin:0,admin:1,sme:2,cme:3,supervisor:4,director:5,operator:6,unit:7};
+  const orderedUsers=[...users].sort((a,b)=>(order[a.role]??99)-(order[b.role]??99)||String(unitMap[a.unit_code]||"").localeCompare(String(unitMap[b.unit_code]||""),"pt-BR"));
+  orderedUsers.forEach(u=>{
     const tr=document.createElement("tr");
-    const who=document.createElement("td");
-    const name=document.createElement("div");name.className="account-name";name.textContent=u.username;who.appendChild(name);
     const role=document.createElement("td");role.textContent=roleNames[u.role]||u.role;
-    const unit=document.createElement("td");unit.textContent=unitMap[u.unit_code]||"Escopo por unidades";
+    const unit=document.createElement("td");
+    unit.textContent=["sme","cme"].includes(u.role)?(u.authorized_units||"Nenhuma unidade"):["admin","super_admin"].includes(u.role)?"Todas as unidades":(unitMap[u.unit_code]||"Unidade não definida");
     const passwordDefault=createPasswordDefaultCell(u);
     const status=document.createElement("td");
     const badge=document.createElement("span");badge.className="status "+(u.active?"active":"");badge.textContent=u.active?"ATIVO":"INATIVO";status.appendChild(badge);
@@ -550,7 +560,7 @@ function renderUsers(users){
       appendActionButton(group,u.active?"DESATIVAR":"ATIVAR",u.active?"danger":"success-btn",()=>toggleActive(u),u.active?"Bloquear o acesso sem apagar o histórico":"Reativar esta conta");
       actions.appendChild(group);
     }
-    tr.append(who,role,unit,passwordDefault,status,actions);body.appendChild(tr);
+    tr.append(role,unit,passwordDefault,status,actions);body.appendChild(tr);
   });
 }
 
@@ -950,7 +960,9 @@ function startPage(user){
   }
   currentAdmin=user;
   el("userPage").style.display="block";
-  el("passwordDefaultHeading").style.display=user.role==="super_admin"?"table-cell":"none";
+  el("passwordDefaultHeading").style.display="table-cell";
+  const adminRoleOption=el("adminRoleOption");
+  if(adminRoleOption)adminRoleOption.hidden=user.role!=="super_admin";
   if(user.role==="super_admin"){
     el("excelSyncCard").style.display="block";
     el("quotaCard").style.display="block";
@@ -966,14 +978,14 @@ function startPage(user){
 function openReset(user){
   resetTarget=user;
   el("resetTitle").textContent="REDEFINIR SENHA";
-  el("resetDescription").textContent="Nova senha para "+(user.username)+". A sessão atual desta conta será encerrada.";
+  el("resetDescription").textContent="Nova senha para "+accountLabel(user)+". A sessão atual desta conta será encerrada.";
   el("resetPassword").value="";el("resetPasswordConfirm").value="";el("resetError").style.display="none";el("resetPasswordMatch").style.display="none";
   el("resetOverlay").style.display="flex";el("resetPassword").focus();
 }
 function closeReset(){el("resetOverlay").style.display="none";resetTarget=null;}
 function restoreUnitDefault(user){
   if(!user.has_default_password)return;
-  const label=user.username;
+  const label=accountLabel(user);
   if(!confirm("Restaurar a senha padrão da unidade para a conta "+label+"? A sessão atual será encerrada e o usuário precisará trocar a senha no próximo acesso."))return;
   google.script.run.withSuccessHandler(r=>{
     if(r&&r.success){feedback("listFeedback",r.message||"Senha padrão restaurada.","success");loadUsers();}
@@ -998,7 +1010,7 @@ function loadPasswordDefaults(){
   }).withFailureHandler(()=>feedback("listFeedback","Falha ao consultar as senhas padrão.","error")).listPasswordDefaults();
 }
 function restoreStandardDefault(user){
-  if(!confirm("Restaurar SME@1234 para "+user.username+"? No próximo login, o usuário será obrigado a criar uma senha pessoal."))return;
+  if(!confirm("Restaurar SME@1234 para "+accountLabel(user)+"? No próximo login, será obrigatório criar uma senha pessoal."))return;
   google.script.run.withSuccessHandler(r=>{
     if(r&&r.success){feedback("listFeedback",r.message||"Senha padrão SME restaurada.","success");loadUsers();}
     else feedback("listFeedback",(r&&r.error)||"Não foi possível restaurar a senha.","error");
@@ -1034,7 +1046,7 @@ function viewUserPassword(user){
   const overlay=el("viewPasswordOverlay");
   overlay.classList.remove("is-visible","is-closing");
   el("viewPasswordTitle").textContent="VISUALIZAR SENHA";
-  el("viewPasswordUsername").textContent="Conta: "+user.username;
+  el("viewPasswordUsername").textContent="Conta: "+accountLabel(user);
   el("viewPasswordValue").value="";
   el("viewPasswordValue").type="password";
   el("viewPasswordValue").placeholder="Consultando senha...";
@@ -1083,8 +1095,8 @@ function openStatusConfirm(user,nextActive){
   el("statusConfirmIcon").textContent=deactivating?"!":"✓";
   el("statusConfirmTitle").textContent=deactivating?"DESATIVAR CONTA?":"REATIVAR CONTA?";
   el("statusConfirmDescription").textContent=deactivating
-    ?"A conta "+user.username+" será desativada e o acesso será bloqueado imediatamente. Os registros e o histórico de auditoria serão preservados."
-    :"A conta "+user.username+" será reativada e poderá voltar a acessar o sistema.";
+    ?"A conta "+accountLabel(user)+" será desativada e o acesso será bloqueado imediatamente. Os registros e o histórico de auditoria serão preservados."
+    :"A conta "+accountLabel(user)+" será reativada e poderá voltar a acessar o sistema.";
   el("statusConfirmError").style.display="none";
   el("statusConfirmError").textContent="";
   confirmButton.textContent=deactivating?"DESATIVAR CONTA":"REATIVAR CONTA";
@@ -1206,26 +1218,27 @@ el("resetForm").addEventListener("submit",event=>{
 el("createUserForm").addEventListener("submit",event=>{
   event.preventDefault();
   const role=el("role").value;
-  const unitCode=["unit","operator"].includes(role)?el("singleUnit").value:null;
-  const unitCodes=["sme","cme","supervisor","director"].includes(role)?selectedUnits():[];
-  if(!el("username").value.trim()){feedback("formFeedback","Informe o nome de acesso.","error");return;}
-  if(["unit","operator"].includes(role)&&!unitCode){feedback("formFeedback","Selecione a unidade vinculada.","error");return;}
-  if(["sme","cme","supervisor","director"].includes(role)&&!unitCodes.length){feedback("formFeedback","Selecione pelo menos uma unidade autorizada.","error");return;}
-  const payload={username:el("username").value.trim(),role,unitCode,unitCodes};
+  const unitCode=["operator","supervisor","director"].includes(role)?el("singleUnit").value:null;
+  const unitCodes=["sme","cme"].includes(role)?selectedUnits():[];
+  if(["operator","supervisor","director"].includes(role)&&!unitCode){
+    feedback("formFeedback","Selecione a unidade vinculada ao perfil.","error");return;
+  }
+  if(["sme","cme"].includes(role)&&!unitCodes.length){
+    feedback("formFeedback","Selecione pelo menos uma unidade autorizada.","error");return;
+  }
+  const payload={role,unitCode,unitCodes};
   const btn=el("createButton");btn.disabled=true;btn.textContent="CRIANDO...";
   google.script.run.withSuccessHandler(r=>{
-    btn.disabled=false;btn.textContent="CRIAR USUÁRIO";
+    btn.disabled=false;btn.textContent="CRIAR CONTA";
     if(r&&r.success){
-      feedback("formFeedback",r.message||"Usuário criado com a senha padrão e troca obrigatória no primeiro acesso.","success");
+      feedback("formFeedback",r.message||"Conta criada com senha padrão e troca obrigatória no primeiro acesso.","success");
       el("createUserForm").reset();roleChanged();loadUsers();
     }else feedback("formFeedback",(r&&r.error)||"Não foi possível criar a conta.","error");
   }).withFailureHandler(()=>{
-    btn.disabled=false;btn.textContent="CRIAR USUÁRIO";
+    btn.disabled=false;btn.textContent="CRIAR CONTA";
     feedback("formFeedback","Falha de comunicação ao criar a conta.","error");
   }).provisionUser(payload);
 });
-
-
 
 window.APP_AUTH.guard(startPage);
 </script>

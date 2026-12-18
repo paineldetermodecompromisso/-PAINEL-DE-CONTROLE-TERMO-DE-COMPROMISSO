@@ -10,7 +10,7 @@
     "#adminAuthCard h1{font-size:22px;color:#183657;margin:0 0 8px;font-weight:800}" +
     "#adminAuthCard p{color:#667085;font-size:13px;line-height:1.5;margin:0 0 24px}" +
     "#adminAuthCard label{display:block;text-align:left;font-size:11px;font-weight:700;color:#344054;margin:14px 0 6px;text-transform:uppercase}" +
-    "#adminAuthCard input{width:100%;height:44px;border:1px solid #d0d5dd;border-radius:9px;padding:0 12px;font-size:14px;box-sizing:border-box}" +
+    "#adminAuthCard input,#adminAuthCard select{width:100%;height:44px;border:1px solid #d0d5dd;border-radius:9px;padding:0 12px;font-size:14px;box-sizing:border-box;background:#fff;color:#1d2939}" +
     "#adminAuthSubmit{width:100%;height:46px;margin-top:22px;border:0;border-radius:9px;background:linear-gradient(135deg,#1f6fd0 0%,#0b3a6e 100%);color:#fff;font-weight:800;font-size:14px;cursor:pointer}" +
     "#adminAuthError{display:none;margin-top:14px;padding:10px;border-radius:8px;background:#fff0f0;color:#b42318;font-size:12px}" +
     "#adminAuthFoot{margin-top:20px!important;margin-bottom:0!important;font-size:10px!important}" +
@@ -34,7 +34,7 @@
 
   const overlay = document.createElement("div");
   overlay.id = "adminAuthOverlay";
-  overlay.innerHTML = '<form id="adminAuthCard" autocomplete="off"><img class="admin-auth-brand" src="https://logo-seap.vercel.app/logo.png" alt="Brasão do Sistema Penitenciário do Maranhão" draggable="false"><h1>CONTROLE GERAL — ADMIN</h1><p>Acesso restrito a diretores e responsáveis autorizados pela supervisão e monitoramento eletrônico.</p><label for="adminAuthUser">Usuário</label><input id="adminAuthUser" autocomplete="off" autocapitalize="none" spellcheck="false" required><div class="admin-auth-remember"><label><input type="checkbox" id="adminRememberUser"> <span>Salvar usuário neste dispositivo</span></label></div><label for="adminAuthPassword">Senha</label><div class="admin-password-control"><input id="adminAuthPassword" type="password" autocomplete="off" required><button class="admin-password-eye" type="button" id="toggleAdminPassword" aria-label="Mostrar senha" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button></div><div class="admin-auth-remember"><label><input type="checkbox" id="adminRememberPassword"> <span>Salvar senha neste dispositivo</span></label></div><button id="adminAuthSubmit" type="submit">ACESSAR PAINEL</button><div id="adminAuthError" role="alert"></div><p id="adminAuthFoot">SEAP · MARANHÃO · SESSÃO SEGURA</p></form>';
+  overlay.innerHTML = '<form id="adminAuthCard" autocomplete="off"><img class="admin-auth-brand" src="https://logo-seap.vercel.app/logo.png" alt="Brasão do Sistema Penitenciário do Maranhão" draggable="false"><h1>CONTROLE GERAL — ADMIN</h1><p>Acesso restrito aos perfis autorizados do Controle Geral.</p><label for="adminAuthAccount">PERFIL / UNIDADE</label><select id="adminAuthAccount" required disabled><option value="">Carregando perfis disponíveis...</option></select><div class="admin-auth-remember"><label><input type="checkbox" id="adminRememberAccount"> <span>Salvar perfil neste dispositivo</span></label></div><label for="adminAuthPassword">Senha</label><div class="admin-password-control"><input id="adminAuthPassword" type="password" autocomplete="off" required><button class="admin-password-eye" type="button" id="toggleAdminPassword" aria-label="Mostrar senha" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button></div><div class="admin-auth-remember"><label><input type="checkbox" id="adminRememberPassword"> <span>Salvar senha neste dispositivo</span></label></div><button id="adminAuthSubmit" type="submit">ACESSAR PAINEL</button><div id="adminAuthError" role="alert"></div><p id="adminAuthFoot">SEAP · MARANHÃO · SESSÃO SEGURA</p></form>';
   document.body.appendChild(overlay);
   if (window.APP_CHAT_ADMIN_ONLY) { overlay.querySelector("h1").textContent = "CENTRAL DO CHAT — SUPERADMIN"; overlay.querySelector("p").textContent = "Acesso exclusivo à conta superadministradora."; }
 
@@ -51,25 +51,23 @@
   logout.title = "Encerrar sessão";
 
 
-  const ADMIN_USER_KEY = "painel_tc_admin_usuario_v1";
+  const ADMIN_ACCOUNT_KEY = "painel_tc_admin_perfil_unidade_v1";
   const ADMIN_PASSWORD_KEY = "painel_tc_admin_senha_v1";
-  const ADMIN_REMEMBER_USER_KEY = "painel_tc_admin_lembrar_usuario_v1";
+  const ADMIN_REMEMBER_ACCOUNT_KEY = "painel_tc_admin_lembrar_perfil_unidade_v1";
   const ADMIN_REMEMBER_PASSWORD_KEY = "painel_tc_admin_lembrar_senha_v1";
-  const adminUserInput = document.getElementById("adminAuthUser");
+  const adminAccountSelect = document.getElementById("adminAuthAccount");
   const adminPasswordInput = document.getElementById("adminAuthPassword");
-  const rememberUserCheckbox = document.getElementById("adminRememberUser");
+  const rememberAccountCheckbox = document.getElementById("adminRememberAccount");
   const rememberPasswordCheckbox = document.getElementById("adminRememberPassword");
 
-  function persistRememberedUser() {
+  function persistRememberedAccount() {
     try {
-      if (rememberUserCheckbox.checked) {
-        localStorage.setItem(ADMIN_REMEMBER_USER_KEY, "1");
-        const value = adminUserInput.value.trim();
-        if (value) localStorage.setItem(ADMIN_USER_KEY, value);
-        else localStorage.removeItem(ADMIN_USER_KEY);
+      if (rememberAccountCheckbox.checked && adminAccountSelect.value) {
+        localStorage.setItem(ADMIN_REMEMBER_ACCOUNT_KEY,"1");
+        localStorage.setItem(ADMIN_ACCOUNT_KEY,adminAccountSelect.value);
       } else {
-        localStorage.removeItem(ADMIN_REMEMBER_USER_KEY);
-        localStorage.removeItem(ADMIN_USER_KEY);
+        localStorage.removeItem(ADMIN_REMEMBER_ACCOUNT_KEY);
+        localStorage.removeItem(ADMIN_ACCOUNT_KEY);
       }
     } catch (_) {}
   }
@@ -77,10 +75,10 @@
   function persistRememberedPassword() {
     try {
       if (rememberPasswordCheckbox.checked) {
-        localStorage.setItem(ADMIN_REMEMBER_PASSWORD_KEY, "1");
-        const value = adminPasswordInput.value;
-        if (value) localStorage.setItem(ADMIN_PASSWORD_KEY, value);
+        const value=adminPasswordInput.value;
+        if(value) localStorage.setItem(ADMIN_PASSWORD_KEY,value);
         else localStorage.removeItem(ADMIN_PASSWORD_KEY);
+        localStorage.setItem(ADMIN_REMEMBER_PASSWORD_KEY,"1");
       } else {
         localStorage.removeItem(ADMIN_REMEMBER_PASSWORD_KEY);
         localStorage.removeItem(ADMIN_PASSWORD_KEY);
@@ -90,28 +88,51 @@
 
   function restoreAdminCredentials() {
     try {
-      const savedUser = localStorage.getItem(ADMIN_USER_KEY) || "";
-      const savedPassword = localStorage.getItem(ADMIN_PASSWORD_KEY) || "";
-      const rememberUser = localStorage.getItem(ADMIN_REMEMBER_USER_KEY) === "1" || !!savedUser;
-      const rememberPassword = localStorage.getItem(ADMIN_REMEMBER_PASSWORD_KEY) === "1" || !!savedPassword;
-
-      rememberUserCheckbox.checked = rememberUser;
-      rememberPasswordCheckbox.checked = rememberPassword;
-      if (rememberUser && savedUser) adminUserInput.value = savedUser;
-      if (rememberPassword && savedPassword) adminPasswordInput.value = savedPassword;
-
-      // Migra os valores gravados por versões anteriores para as preferências independentes.
-      if (rememberUser) localStorage.setItem(ADMIN_REMEMBER_USER_KEY, "1");
-      if (rememberPassword) localStorage.setItem(ADMIN_REMEMBER_PASSWORD_KEY, "1");
+      // Remove any username saved by the previous login model.
+      localStorage.removeItem("painel_tc_admin_usuario_v1");
+      localStorage.removeItem("painel_tc_admin_lembrar_usuario_v1");
+      const savedAccount=localStorage.getItem(ADMIN_ACCOUNT_KEY)||"";
+      const savedPassword=localStorage.getItem(ADMIN_PASSWORD_KEY)||"";
+      rememberAccountCheckbox.checked=localStorage.getItem(ADMIN_REMEMBER_ACCOUNT_KEY)==="1"||!!savedAccount;
+      rememberPasswordCheckbox.checked=localStorage.getItem(ADMIN_REMEMBER_PASSWORD_KEY)==="1"||!!savedPassword;
+      if(rememberPasswordCheckbox.checked&&savedPassword)adminPasswordInput.value=savedPassword;
     } catch (_) {}
   }
 
-  restoreAdminCredentials();
+  function loadLoginAccounts() {
+    const savedAccount=rememberAccountCheckbox.checked?(localStorage.getItem(ADMIN_ACCOUNT_KEY)||""):"";
+    adminAccountSelect.disabled=true;
+    adminAccountSelect.innerHTML='<option value="">Carregando perfis disponíveis...</option>';
+    google.script.run
+      .withSuccessHandler(result=>{
+        const options=result&&result.success&&Array.isArray(result.options)?result.options:[];
+        adminAccountSelect.innerHTML='<option value="">Selecione seu perfil...</option>';
+        options.forEach(item=>{
+          const option=document.createElement("option");
+          option.value=item.key;
+          option.textContent=item.label;
+          option.dataset.role=item.role;
+          option.dataset.unitCode=item.unitCode||"";
+          adminAccountSelect.appendChild(option);
+        });
+        adminAccountSelect.disabled=options.length===0;
+        if(savedAccount&&options.some(item=>item.key===savedAccount))adminAccountSelect.value=savedAccount;
+        if(!options.length)setError("Não há perfis administrativos ativos disponíveis para acesso.");
+        else adminAccountSelect.focus();
+      })
+      .withFailureHandler(error=>{
+        adminAccountSelect.innerHTML='<option value="">Não foi possível carregar os perfis</option>';
+        adminAccountSelect.disabled=true;
+        setError(error&&error.message?error.message:"Falha ao carregar os perfis de acesso.");
+      })
+      .listarOpcoesLoginAdmin();
+  }
 
-  rememberUserCheckbox.addEventListener("change", persistRememberedUser);
-  rememberPasswordCheckbox.addEventListener("change", persistRememberedPassword);
-  adminUserInput.addEventListener("input", persistRememberedUser);
-  adminPasswordInput.addEventListener("input", persistRememberedPassword);
+  restoreAdminCredentials();
+  rememberAccountCheckbox.addEventListener("change",persistRememberedAccount);
+  rememberPasswordCheckbox.addEventListener("change",persistRememberedPassword);
+  adminAccountSelect.addEventListener("change",persistRememberedAccount);
+  adminPasswordInput.addEventListener("input",persistRememberedPassword);
 
   let readyCallback = null;
   let loginStarted = false;
@@ -127,7 +148,7 @@
     overlay.style.display = "flex";
     usersLink.style.display = "none";
     logout.style.display = "none";
-    document.getElementById("adminAuthUser").focus();
+    loadLoginAccounts();
   }
 
   function setAdminControlsVisible(canManage) {
@@ -261,7 +282,15 @@
     button.textContent = "VERIFICANDO...";
     document.getElementById("adminAuthError").style.display = "none";
 
-    const username = document.getElementById("adminAuthUser").value.trim();
+    const selectedOption=adminAccountSelect.selectedOptions[0];
+    if(!selectedOption||!selectedOption.dataset.role){
+      loginStarted=false;
+      button.disabled=false;
+      button.textContent="ACESSAR PAINEL";
+      setError("Selecione seu perfil de acesso.");
+      return;
+    }
+    const account={role:selectedOption.dataset.role,unitCode:selectedOption.dataset.unitCode||null};
     const password = document.getElementById("adminAuthPassword").value;
 
     google.script.run
@@ -275,7 +304,7 @@
           document.getElementById("adminAuthPassword").value = "";
           setError("Acesso exclusivo à conta superadministradora.");
         } else if (result && result.success) {
-          persistRememberedUser();
+          persistRememberedAccount();
           persistRememberedPassword();
           document.getElementById("adminAuthPassword").value = "";
           authenticated(result.user);
@@ -289,7 +318,7 @@
         button.textContent = "ACESSAR PAINEL";
         setError(error && error.message ? error.message : "Falha de comunicação.");
       })
-      .loginAdmin(username, password);
+      .loginAdmin(account, password);
   });
 
   usersLink.addEventListener("click", () => {
