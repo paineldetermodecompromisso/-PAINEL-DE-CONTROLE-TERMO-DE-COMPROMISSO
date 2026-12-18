@@ -73,7 +73,7 @@ function diagnostic(request, details = {}) {
     .replace(new RegExp("^/api/chat/media/[a-f0-9]{64}$", "i"), "/api/chat/media/[ticket]");
   const appFront = request.headers.get("x-app-front") || null;
   const chatFront = request.headers.get("x-chat-front") || url.searchParams.get("front") || null;
-  console.warn(JSON.stringify({
+  const record = {
     event: "chat_diagnostic",
     endpoint: safePath,
     method: request.method,
@@ -87,7 +87,63 @@ function diagnostic(request, details = {}) {
     status: details.status || 0,
     code: details.code || null,
     rayId: request.headers.get("cf-ray") || null,
-  }));
+    requestId: details.requestId || request.headers.get("cf-ray") || null,
+    r2Outcome: details.r2Outcome || null,
+    d1Outcome: details.d1Outcome || null,
+    cleanupOutcome: details.cleanupOutcome || null,
+    errorName: details.errorName || null,
+    errorMessage: details.errorMessage || null,
+    d1ErrorName: details.d1ErrorName || null,
+    d1ErrorMessage: details.d1ErrorMessage || null,
+    cleanupErrorName: details.cleanupErrorName || null,
+    cleanupErrorMessage: details.cleanupErrorMessage || null,
+    bytesReceived: Number.isFinite(details.bytesReceived) ? details.bytesReceived : null,
+    expectedBytes: Number.isFinite(details.expectedBytes) ? details.expectedBytes : null,
+  };
+  const line = JSON.stringify(record);
+  if (details.level === "error") console.error(line);
+  else if (details.level === "info") console.info(line);
+  else console.warn(line);
+}
+
+function safeUploadError(error, ticket = null) {
+  const errorName = String(error && error.name || "Error").slice(0, 120);
+  let errorMessage = String(error && error.message || error || "Erro desconhecido");
+  if (ticket && ticket.object_key) errorMessage = errorMessage.split(ticket.object_key).join("[object_key]");
+  errorMessage = errorMessage
+    .replace(/[a-f0-9]{64}/gi, "[redacted]")
+    .replace(/[\r\n\t]+/g, " ")
+    .slice(0, 500);
+  return { errorName, errorMessage };
+}
+
+async function markUploadTicketFailed(env, tokenHash) {
+  try {
+    const result = await env.DB.prepare(`
+      UPDATE chat_upload_tickets SET failed_at=COALESCE(failed_at,?)
+      WHERE ticket_hash=? AND consumed_at IS NOT NULL AND uploaded_at IS NULL AND failed_at IS NULL
+    `).bind(nowIso(), tokenHash).run();
+    const changes = Number(result.meta?.changes || 0);
+    return { outcome: changes === 1 ? "marked_failed" : "no_row_changed", changes };
+  } catch (error) {
+    return { outcome: "update_failed", ...safeUploadError(error) };
+  }
+}
+
+async function cleanupTicketObject(env, ticket, tokenHash) {
+  try {
+    const object = await env.CHAT_MEDIA.head(ticket.object_key);
+    if (!object) return { outcome: "not_present" };
+    const metadata = object.customMetadata || {};
+    const belongsToTicket = metadata.uploadTicketHash === tokenHash &&
+      metadata.conversationId === ticket.conversation_id &&
+      metadata.uploaderId === ticket.user_id;
+    if (!belongsToTicket) return { outcome: "ownership_not_confirmed" };
+    await env.CHAT_MEDIA.delete(ticket.object_key);
+    return { outcome: "deleted" };
+  } catch (error) {
+    return { outcome: "cleanup_failed", ...safeUploadError(error, ticket) };
+  }
 }
 function fail(status, code, message, phase, request, details = {}) {
   diagnostic(request, { ...details, step: phase, status, code });
@@ -296,17 +352,17 @@ async function listMessages(env, conversationId, afterId) {
 async function markDeliveryAndRead(env, user, conversation, markRead) {
   const now = nowIso();
   if (user.role === "super_admin") {
-    await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role<>'super_admin'")
+    await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role<>'super_admin' AND delivered_at IS NULL")
       .bind(now, conversation.id).run();
     if (markRead) {
-      await env.DB.prepare("UPDATE chat_messages SET read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role<>'super_admin'")
+      await env.DB.prepare("UPDATE chat_messages SET read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role<>'super_admin' AND read_at IS NULL")
         .bind(now, conversation.id).run();
     }
   } else {
-    await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role='super_admin'")
+    await env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?) WHERE conversation_id=? AND sender_role='super_admin' AND delivered_at IS NULL")
       .bind(now, conversation.id).run();
     if (markRead) {
-      await env.DB.prepare("UPDATE chat_messages SET read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role='super_admin'")
+      await env.DB.prepare("UPDATE chat_messages SET read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role='super_admin' AND read_at IS NULL")
         .bind(now, conversation.id).run();
     }
   }
@@ -369,68 +425,287 @@ function directCorsHeaders(origin) {
     "access-control-allow-methods": "GET, HEAD, PUT, OPTIONS",
     "access-control-allow-headers": "Content-Type, Range",
     "access-control-max-age": "600",
-    "access-control-expose-headers": "Content-Length, Content-Range, Accept-Ranges",
+    "access-control-expose-headers": "Content-Length, Content-Range, Accept-Ranges, X-Chat-Request-Id",
     "vary": "Origin",
   };
 }
 async function receiveDirectUpload(request, env, token) {
   const origin = request.headers.get("origin") || "";
   const cors = directCorsHeaders(origin);
-  if (!allowedOrigin(origin)) return json({ success: false, error: "Origem não autorizada.", code: "CHAT_UPLOAD_ORIGIN_FORBIDDEN" }, 403, cors);
+  const requestId = request.headers.get("cf-ray") || crypto.randomUUID();
+  const responseHeaders = { ...cors, "x-chat-request-id": requestId };
+  const respond = (body, status) => json(body, status, responseHeaders);
+  if (!allowedOrigin(origin)) return respond({ success: false, error: "Origem não autorizada.", code: "CHAT_UPLOAD_ORIGIN_FORBIDDEN" }, 403);
+
   const tokenHash = await sha256(token);
   const ticket = await env.DB.prepare(`
     SELECT * FROM chat_upload_tickets
     WHERE ticket_hash=? AND consumed_at IS NULL AND uploaded_at IS NULL AND upload_expires_at>?
   `).bind(tokenHash, nowIso()).first();
-  if (!ticket) return json({ success: false, error: "Autorização de upload inválida, expirada ou já utilizada.", code: "CHAT_UPLOAD_TICKET_INVALID" }, 410, cors);
+  if (!ticket) return respond({ success: false, error: "Autorização de upload inválida, expirada ou já utilizada.", code: "CHAT_UPLOAD_TICKET_INVALID" }, 410);
   const receivedType = String(request.headers.get("content-type") || "").split(";")[0].toLowerCase();
-  if (receivedType !== ticket.mime_type) return json({ success: false, error: "O tipo do arquivo não corresponde à autorização emitida.", code: "CHAT_UPLOAD_MIME_MISMATCH" }, 415, cors);
-  if (!request.body) return json({ success: false, error: "O corpo do arquivo não foi recebido.", code: "CHAT_UPLOAD_BODY_MISSING" }, 400, cors);
+  if (receivedType !== ticket.mime_type) return respond({ success: false, error: "O tipo do arquivo não corresponde à autorização emitida.", code: "CHAT_UPLOAD_MIME_MISMATCH" }, 415);
+  if (!request.body) return respond({ success: false, error: "O corpo do arquivo não foi recebido.", code: "CHAT_UPLOAD_BODY_MISSING" }, 400);
   const declaredLength = Number(request.headers.get("content-length") || 0);
   if (declaredLength && declaredLength !== Number(ticket.size_bytes)) {
-    return json({ success: false, error: "O tamanho recebido não corresponde ao tamanho autorizado.", code: "CHAT_UPLOAD_SIZE_MISMATCH" }, 400, cors);
+    return respond({ success: false, error: "O tamanho recebido não corresponde ao tamanho autorizado.", code: "CHAT_UPLOAD_SIZE_MISMATCH" }, 400);
   }
-  const consumed = await env.DB.prepare(`
-    UPDATE chat_upload_tickets SET consumed_at=?
-    WHERE ticket_hash=? AND consumed_at IS NULL AND uploaded_at IS NULL AND upload_expires_at>?
-  `).bind(nowIso(), tokenHash, nowIso()).run();
+
+  let consumed;
+  try {
+    consumed = await env.DB.prepare(`
+      UPDATE chat_upload_tickets SET consumed_at=?
+      WHERE ticket_hash=? AND consumed_at IS NULL AND uploaded_at IS NULL AND upload_expires_at>?
+    `).bind(nowIso(), tokenHash, nowIso()).run();
+  } catch (error) {
+    const info = safeUploadError(error, ticket);
+    diagnostic(request, {
+      requestId, step: "ticket_consume", status: 502, code: "CHAT_UPLOAD_TICKET_CONSUME_FAILED",
+      r2Outcome: "not_started", d1Outcome: "consume_failed", errorName: info.errorName,
+      errorMessage: info.errorMessage, level: "error",
+    });
+    return respond({ success: false, error: "Não foi possível reservar a autorização de envio. Gere uma nova autorização e tente novamente.", code: "CHAT_UPLOAD_TICKET_CONSUME_FAILED", phase: "ticket_consume" }, 502);
+  }
   if (Number(consumed.meta?.changes || 0) !== 1) {
-    return json({ success: false, error: "Esta autorização de upload já foi utilizada.", code: "CHAT_UPLOAD_TICKET_REPLAY" }, 409, cors);
+    return respond({ success: false, error: "Esta autorização de upload já foi utilizada.", code: "CHAT_UPLOAD_TICKET_REPLAY" }, 409);
   }
 
   let total = 0;
+  const expectedSize = Number(ticket.size_bytes);
+  let streamFailure = null;
   const counter = new TransformStream({
     transform(chunk, controller) {
       total += chunk.byteLength;
-      if (total > Number(ticket.size_bytes)) throw new ChatError(413, "CHAT_UPLOAD_SIZE_LIMIT", "Arquivo excede o tamanho autorizado.", "upload_stream");
+      if (total > expectedSize) {
+        streamFailure = new ChatError(413, "CHAT_UPLOAD_SIZE_LIMIT", "Arquivo excede o tamanho autorizado.", "upload_stream");
+        throw streamFailure;
+      }
       controller.enqueue(chunk);
     },
     flush() {
-      if (total !== Number(ticket.size_bytes)) throw new ChatError(400, "CHAT_UPLOAD_SIZE_MISMATCH", "O arquivo recebido está incompleto.", "upload_stream");
+      if (total !== expectedSize) {
+        streamFailure = new ChatError(400, "CHAT_UPLOAD_SIZE_MISMATCH", "O arquivo recebido está incompleto.", "upload_stream");
+        throw streamFailure;
+      }
     },
   });
-  try {
-    await env.CHAT_MEDIA.put(ticket.object_key, request.body.pipeThrough(counter), {
-      httpMetadata: { contentType: ticket.mime_type },
-      customMetadata: { conversationId: ticket.conversation_id, uploaderId: ticket.user_id },
-    });
-    await env.DB.prepare("UPDATE chat_upload_tickets SET uploaded_at=? WHERE ticket_hash=? AND consumed_at IS NOT NULL")
-      .bind(nowIso(), tokenHash).run();
-    return json({ success: true, uploaded: true, size: total }, 200, cors);
-  } catch (error) {
-    await env.DB.prepare("UPDATE chat_upload_tickets SET failed_at=? WHERE ticket_hash=?")
-      .bind(nowIso(), tokenHash).run().catch(() => {});
-    const isChatError = error instanceof ChatError;
-    diagnostic(request, { profile: null, step: "r2_upload", status: isChatError ? error.status : 502, code: isChatError ? error.code : "CHAT_R2_UPLOAD_FAILED" });
-    return json({
-      success: false,
-      error: isChatError ? error.message : "O armazenamento recusou o arquivo. Gere uma nova autorização e tente novamente.",
-      code: isChatError ? error.code : "CHAT_R2_UPLOAD_FAILED",
-      phase: "r2_upload",
-    }, isChatError ? error.status : 502, cors);
-  }
-}
 
+  let fixedLength = null;
+  let sourceStream = null;
+  let sourceReader = null;
+  let fixedWriter = null;
+  let putStarted = false;
+  let putResult = null;
+  let pipeResult = null;
+  let primaryFailure = null;
+  let streamsSettlement = null;
+  let locksReleased = false;
+
+  const rememberFailure = (kind, error) => {
+    if (!primaryFailure) primaryFailure = { kind, error };
+    return primaryFailure;
+  };
+
+  const releaseLocks = () => {
+    if (locksReleased) return;
+    locksReleased = true;
+    try { sourceReader?.releaseLock(); } catch (_) {}
+    try { fixedWriter?.releaseLock(); } catch (_) {}
+  };
+
+  const settleStreams = (error) => {
+    if (streamsSettlement) return streamsSettlement;
+    streamsSettlement = (async () => {
+      // Quando R2 rejeita antes de adquirir um leitor, cancelar o readable libera o backpressure
+      // do writer. Se R2 já o bloqueou, o próprio consumidor receberá o abort do writer.
+      if (fixedLength?.readable && !fixedLength.readable.locked) {
+        await Promise.resolve().then(() => fixedLength.readable.cancel(error)).catch(() => {});
+      }
+      const operations = [];
+      if (sourceReader) {
+        operations.push(Promise.resolve().then(() => sourceReader.cancel(error)));
+      } else if (sourceStream && !sourceStream.locked) {
+        operations.push(Promise.resolve().then(() => sourceStream.cancel(error)));
+      } else if (!sourceStream && request.body && !request.body.locked) {
+        operations.push(Promise.resolve().then(() => request.body.cancel(error)));
+      }
+      if (fixedWriter) {
+        operations.push(Promise.resolve().then(() => fixedWriter.abort(error)));
+      }
+      await Promise.allSettled(operations);
+    })();
+    return streamsSettlement;
+  };
+
+  try {
+    // A preparação ocorre integralmente antes de iniciar a operação de escrita no R2.
+    fixedLength = new FixedLengthStream(expectedSize);
+    if (!fixedLength?.readable?.getReader || !fixedLength?.writable?.getWriter) {
+      throw new TypeError("FixedLengthStream não expôs readable/writable válidos.");
+    }
+    sourceStream = request.body.pipeThrough(counter);
+    sourceReader = sourceStream.getReader();
+    if (typeof sourceReader.read !== "function") throw new TypeError("Leitor do corpo inválido.");
+    fixedWriter = fixedLength.writable.getWriter();
+    if (typeof fixedWriter.write !== "function" || typeof fixedWriter.close !== "function") {
+      throw new TypeError("Writer do FixedLengthStream inválido.");
+    }
+
+    // O runner e o cancelamento já estão preparados; nenhuma promessa externa foi iniciada.
+    const transferRequestBody = async () => {
+      try {
+        while (true) {
+          let next;
+          try {
+            next = await sourceReader.read();
+          } catch (error) {
+            const first = rememberFailure("pipe", streamFailure || error);
+            throw first.error;
+          }
+          if (next.done) break;
+          try {
+            await fixedWriter.write(next.value);
+          } catch (error) {
+            const first = rememberFailure("pipe", error);
+            throw first.error;
+          }
+        }
+        try {
+          await fixedWriter.close();
+        } catch (error) {
+          const first = rememberFailure("pipe", streamFailure || error);
+          throw first.error;
+        }
+      } catch (error) {
+        // Registra a falha original antes de qualquer abort/cancelamento que possa gerar erros secundários.
+        const original = rememberFailure("pipe", streamFailure || error).error;
+        await settleStreams(original);
+        throw original;
+      } finally {
+        releaseLocks();
+      }
+    };
+
+    putStarted = true;
+    const putPromise = Promise.resolve()
+      .then(() => env.CHAT_MEDIA.put(ticket.object_key, fixedLength.readable, {
+        httpMetadata: { contentType: ticket.mime_type },
+        customMetadata: {
+          conversationId: ticket.conversation_id,
+          uploaderId: ticket.user_id,
+          uploadTicketHash: tokenHash,
+        },
+      }))
+      .catch(async (error) => {
+        // Só define a causa primária se a transferência ainda não registrou uma causa própria.
+        const original = rememberFailure("r2_put", error).error;
+        await settleStreams(original);
+        throw original;
+      });
+    const pipePromise = transferRequestBody();
+    [putResult, pipeResult] = await Promise.allSettled([putPromise, pipePromise]);
+
+    if (primaryFailure) throw primaryFailure.error;
+    if (pipeResult.status === "rejected") throw pipeResult.reason;
+    if (putResult.status === "rejected") throw putResult.reason;
+    if (!putResult.value || Number(putResult.value.size) !== expectedSize) {
+      throw new Error("R2_PUT_SIZE_VERIFICATION_FAILED");
+    }
+  } catch (error) {
+    const selectedFailure = primaryFailure || { kind: putStarted ? "r2_put" : "stream_setup", error: streamFailure || error };
+    const actualError = streamFailure && selectedFailure.kind === "pipe" ? streamFailure : selectedFailure.error;
+    // Também cobre falhas durante a preparação, quando R2 ainda não foi iniciado.
+    await settleStreams(actualError);
+    releaseLocks();
+
+    const phase = actualError instanceof ChatError
+      ? "stream_validation"
+      : selectedFailure.kind === "pipe" ? "upload_stream"
+        : selectedFailure.kind === "r2_put" ? "r2_put" : "stream_setup";
+    const info = safeUploadError(actualError, ticket);
+    const failed = await markUploadTicketFailed(env, tokenHash);
+    let cleanup = { outcome: "skipped_ticket_state_unconfirmed" };
+    if (failed.outcome === "marked_failed") cleanup = await cleanupTicketObject(env, ticket, tokenHash);
+    const isChatError = actualError instanceof ChatError;
+    const status = isChatError ? actualError.status : 502;
+    const code = isChatError ? actualError.code :
+      (phase === "upload_stream" || phase === "stream_setup" ? "CHAT_UPLOAD_STREAM_FAILED" : "CHAT_R2_PUT_FAILED");
+    const message = isChatError ? actualError.message :
+      (phase === "r2_put"
+        ? "Não foi possível gravar a mídia no armazenamento. Gere uma nova autorização e tente novamente."
+        : "A transferência da mídia foi interrompida. Gere uma nova autorização e tente novamente.");
+    diagnostic(request, {
+      profile: null, requestId, step: phase, status, code, level: "error",
+      r2Outcome: putResult && putResult.status === "fulfilled" ? "write_succeeded" : (putStarted ? "write_failed" : "not_started"),
+      d1Outcome: failed.outcome, cleanupOutcome: cleanup.outcome,
+      errorName: info.errorName, errorMessage: info.errorMessage,
+      d1ErrorName: failed.errorName || null, d1ErrorMessage: failed.errorMessage || null,
+      cleanupErrorName: cleanup.errorName || null, cleanupErrorMessage: cleanup.errorMessage || null,
+      bytesReceived: total, expectedBytes: expectedSize,
+    });
+    return respond({ success: false, error: message, code, phase }, status);
+  }
+
+  try {
+    const finalized = await env.DB.prepare(`
+      UPDATE chat_upload_tickets SET uploaded_at=?
+      WHERE ticket_hash=? AND consumed_at IS NOT NULL AND uploaded_at IS NULL AND failed_at IS NULL
+    `).bind(nowIso(), tokenHash).run();
+    if (Number(finalized.meta?.changes || 0) !== 1) throw new Error("CHAT_UPLOAD_TICKET_FINALIZE_NO_ROW");
+  } catch (error) {
+    const info = safeUploadError(error, ticket);
+    const failed = await markUploadTicketFailed(env, tokenHash);
+    let cleanup = { outcome: "skipped_ticket_state_unconfirmed" };
+    let d1Outcome = failed.outcome;
+    let reconciliationError = null;
+    if (failed.outcome === "marked_failed") {
+      cleanup = await cleanupTicketObject(env, ticket, tokenHash);
+    } else {
+      try {
+        const state = await env.DB.prepare("SELECT consumed_at,uploaded_at,failed_at FROM chat_upload_tickets WHERE ticket_hash=?")
+          .bind(tokenHash).first();
+        if (state && state.uploaded_at) {
+          diagnostic(request, {
+            requestId, step: "ticket_finalize_reconciled", status: 200, code: null, level: "info",
+            r2Outcome: "write_succeeded", d1Outcome: "uploaded_at_confirmed", cleanupOutcome: "not_needed",
+            errorName: info.errorName, errorMessage: info.errorMessage,
+            d1ErrorName: failed.errorName || null, d1ErrorMessage: failed.errorMessage || null,
+            bytesReceived: total, expectedBytes: expectedSize,
+          });
+          return respond({ success: true, uploaded: true, size: total }, 200);
+        }
+        if (state && state.consumed_at && state.uploaded_at === null) {
+          d1Outcome = state.failed_at ? "already_marked_failed" : "confirmed_not_finalized";
+          cleanup = await cleanupTicketObject(env, ticket, tokenHash);
+        }
+      } catch (reconcileFailure) {
+        reconciliationError = safeUploadError(reconcileFailure, ticket);
+      }
+    }
+    diagnostic(request, {
+      requestId, step: "ticket_finalize", status: 502, code: "CHAT_UPLOAD_TICKET_FINALIZE_FAILED", level: "error",
+      r2Outcome: "write_succeeded", d1Outcome, cleanupOutcome: cleanup.outcome,
+      errorName: info.errorName, errorMessage: info.errorMessage,
+      d1ErrorName: failed.errorName || (reconciliationError && reconciliationError.errorName) || null,
+      d1ErrorMessage: failed.errorMessage || (reconciliationError && reconciliationError.errorMessage) || null,
+      cleanupErrorName: cleanup.errorName || null, cleanupErrorMessage: cleanup.errorMessage || null,
+      bytesReceived: total, expectedBytes: expectedSize,
+    });
+    return respond({
+      success: false,
+      error: "Não foi possível finalizar o registro da mídia. Gere uma nova autorização e tente novamente.",
+      code: "CHAT_UPLOAD_TICKET_FINALIZE_FAILED",
+      phase: "ticket_finalize",
+    }, 502);
+  }
+
+  diagnostic(request, {
+    requestId, step: "upload_complete", status: 200, code: null, level: "info",
+    r2Outcome: "write_succeeded", d1Outcome: "ticket_finalized", cleanupOutcome: "not_needed",
+    bytesReceived: total, expectedBytes: expectedSize,
+  });
+  return respond({ success: true, uploaded: true, size: total }, 200);
+}
 async function issueMediaUrl(request, env, user, url) {
   const attachmentId = url.searchParams.get("attachmentId") || "";
   if (!/^[a-f0-9-]{36}$/i.test(attachmentId)) throw new ChatError(400, "CHAT_MEDIA_ID_INVALID", "Identificador de mídia inválido.", "media_authorization");
@@ -621,6 +896,7 @@ async function handleChat(request, env, user, url) {
 
   if (path === "/api/chat/admin/conversations" && request.method === "GET") {
     if (user.role !== "super_admin") throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "Acesso exclusivo ao superadministrador.", "authorization");
+    // Primeiro confirma que a leitura da lista terminou. Uma falha nesta consulta não marca nada como entregue.
     const rows = await env.DB.prepare(`
       SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,
         CASE WHEN m.sender_role='super_admin' THEN 'respondido' ELSE 'pendente' END AS status
@@ -631,7 +907,33 @@ async function handleChat(request, env, user, url) {
       WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL
       ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500
     `).all();
-    return json({ success: true, conversations: rows.results || [] });
+    const conversations = rows.results || [];
+    const conversationIds = conversations
+      .map((conversation) => conversation.id)
+      .filter((id) => typeof id === "string" && id.length > 0);
+    if (conversationIds.length) {
+      try {
+        await env.DB.prepare(`
+          UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?1)
+          WHERE delivered_at IS NULL AND sender_role IN ('unit','operator')
+            AND conversation_id IN (SELECT value FROM json_each(?2))
+        `).bind(nowIso(), JSON.stringify(conversationIds)).run();
+      } catch (error) {
+        // Delivery indicators are best-effort for the inbox list. Keep the already-read
+        // conversation list available; a later list poll can retry this idempotent UPDATE.
+        const info = safeUploadError(error);
+        diagnostic(request, {
+          step: "admin_delivery_update",
+          status: 500,
+          code: "CHAT_ADMIN_DELIVERY_UPDATE_FAILED",
+          d1Outcome: "delivery_update_failed",
+          d1ErrorName: info.errorName,
+          d1ErrorMessage: info.errorMessage,
+          level: "error",
+        });
+      }
+    }
+    return json({ success: true, conversations });
   }
 
   if (path === "/api/chat/messages" && request.method === "GET") {
@@ -672,7 +974,28 @@ async function cleanupChat(env) {
     WHERE expires_at<=? AND uploaded_at IS NOT NULL AND attached_at IS NULL LIMIT 500
   `).bind(nowIso()).all();
   for (const row of unattached.results || []) await env.CHAT_MEDIA.delete(row.object_key);
-  await env.DB.prepare("DELETE FROM chat_upload_tickets WHERE expires_at<=?").bind(nowIso()).run();
+
+  // Tickets consumidos sem uploaded_at podem ter deixado um objeto se o D1 falhou após o R2.
+  // Só removemos o objeto quando os metadados provam que ele pertence ao ticket; nunca apagamos
+  // objetos legados ou arquivos de outras mensagens.
+  const expiredConsumed = await env.DB.prepare(`
+    SELECT ticket_hash,object_key,conversation_id,user_id
+    FROM chat_upload_tickets
+    WHERE expires_at<=? AND consumed_at IS NOT NULL AND uploaded_at IS NULL LIMIT 500
+  `).bind(nowIso()).all();
+  for (const ticket of expiredConsumed.results || []) {
+    const cleanup = await cleanupTicketObject(env, ticket, ticket.ticket_hash);
+    if (cleanup.outcome === "not_present" || cleanup.outcome === "deleted") {
+      await env.DB.prepare(`
+        DELETE FROM chat_upload_tickets
+        WHERE ticket_hash=? AND expires_at<=? AND consumed_at IS NOT NULL AND uploaded_at IS NULL
+      `).bind(ticket.ticket_hash, nowIso()).run();
+    }
+  }
+  await env.DB.prepare(`
+    DELETE FROM chat_upload_tickets
+    WHERE expires_at<=? AND (consumed_at IS NULL OR uploaded_at IS NOT NULL)
+  `).bind(nowIso()).run();
   await env.DB.prepare("DELETE FROM chat_media_tickets WHERE expires_at<=?").bind(nowIso()).run();
   await env.DB.prepare("DELETE FROM chat_sessions WHERE expires_at<=?").bind(nowIso()).run();
 
