@@ -14,7 +14,10 @@
   #forcePasswordHint{font-size:10px;color:#667085;margin:8px 0 0}.force-password-match{display:none;margin-top:6px;color:#b42318;font-size:11px;font-weight:700}.force-password-match.ok{color:#15803d}
   .force-password-actions{display:flex;gap:10px;margin-top:18px}.force-password-actions button{flex:1;height:44px;border:0;border-radius:9px;font-weight:800;cursor:pointer}
   #forcePasswordSubmit{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:#fff}.forcePasswordExit{background:#e7eef8;color:#164875}
-  #passwordSelfServiceStack{display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:max-content}\n  #passwordSelfService{position:static;display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:42px;padding:0 14px;border:1px solid #c7d4e2;border-radius:10px;background:linear-gradient(180deg,#fff,#edf4f9);color:#17466b;font:800 11px Inter,sans-serif;box-shadow:0 3px 9px rgba(18,55,82,.10);cursor:pointer;white-space:nowrap}\n  #passwordSelfService:hover{background:#e4eef8;box-shadow:0 5px 13px rgba(18,55,82,.16)}\n  #passwordSelfService:focus-visible{outline:3px solid rgba(31,111,208,.35);outline-offset:2px}
+  #passwordSelfServiceStack{display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:max-content}
+  #passwordSelfService{position:static;display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:42px;padding:0 14px;border:1px solid #c7d4e2;border-radius:10px;background:linear-gradient(180deg,#fff,#edf4f9);color:#17466b;font:800 11px Inter,sans-serif;box-shadow:0 3px 9px rgba(18,55,82,.10);cursor:pointer;white-space:nowrap}
+  #passwordSelfService:hover{background:#e4eef8;box-shadow:0 5px 13px rgba(18,55,82,.16)}
+  #passwordSelfService:focus-visible{outline:3px solid rgba(31,111,208,.35);outline-offset:2px}
   `;
   document.head.appendChild(style);
   const overlay=document.createElement("div");overlay.id="forcePasswordOverlay";
