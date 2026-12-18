@@ -273,6 +273,22 @@ async function handleLogin(request, env, body) {
   }
   if (front === "admin" && !ROLE_SUPERVISION.has(user.role)) return json({ success:false, error:"Acesso não autorizado ao Controle Geral." }, 403);
   if (front === "chat_admin" && user.role !== "super_admin") return json({ success:false, error:"Acesso exclusivo ao superadministrador." }, 403);
+  // Guarda uma cópia recuperável apenas sob AES-GCM para a consulta exclusiva do superadministrador.
+  // A autenticação continua validando exclusivamente o hash PBKDF2.
+  try {
+    const encryptedPassword = await encryptStoredPassword(env,password);
+    await env.DB.prepare("UPDATE users SET password_ciphertext=?,password_nonce=? WHERE id=?")
+      .bind(encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,user.id).run();
+    if (user.unit_code && ["unit","operator"].includes(user.role)) {
+      const baseline = await env.DB.prepare("SELECT default_password_hash,default_password_salt,default_password_iterations FROM units WHERE code=?").bind(user.unit_code).first();
+      if (baseline && await constantTimeEqual(await passwordHash(password,baseline.default_password_salt,baseline.default_password_iterations || PBKDF2_ITERATIONS),baseline.default_password_hash)) {
+        await env.DB.prepare("UPDATE units SET default_password_ciphertext=?,default_password_nonce=?,updated_at=? WHERE code=?")
+          .bind(encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),user.unit_code).run();
+      }
+    }
+  } catch (error) {
+    console.error("Password recovery encryption unavailable:",error instanceof Error?error.message:"encryption error");
+  }
   const token = await createLoginSession(env, request, user);
   await audit(env, user, "LOGIN", "session", null, user.unit_code, { front });
   const userInfo = { id:user.id, username:user.username, displayName:user.username, role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password };
@@ -433,6 +449,15 @@ async function sensitiveDecrypt(env, row) {
   const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["decrypt"]);
   const plaintext = await crypto.subtle.decrypt({ name:"AES-GCM", iv:fromBase64(row.payload_nonce) }, key, fromBase64(row.payload_ciphertext));
   return JSON.parse(new TextDecoder().decode(plaintext));
+}
+async function encryptStoredPassword(env, password) {
+  const encrypted = await sensitiveEncrypt(env,{password:String(password)});
+  return {password_ciphertext:encrypted.payload_ciphertext,password_nonce:encrypted.payload_nonce};
+}
+async function decryptStoredPassword(env, row) {
+  if (!row || !row.password_ciphertext || !row.password_nonce) return null;
+  const value = await sensitiveDecrypt(env,{payload_ciphertext:row.password_ciphertext,payload_nonce:row.password_nonce});
+  return typeof value.password === "string" ? value.password : null;
 }
 
 function normalizeLegacyText(value) {
@@ -943,9 +968,12 @@ async function compat(request, env, user, body) {
     for (const entry of toCreate) {
       const salt = randomHex(16);
       const digest = await passwordHash(entry.password,salt,PBKDF2_ITERATIONS);
+      const encryptedPassword = await encryptStoredPassword(env,entry.password);
       const id = crypto.randomUUID();
-      statements.push(env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,password_hash,password_salt,password_iterations,must_change_password,active) VALUES(?,?,?,?,?,?,?,?,0,1)")
-        .bind(id,entry.username,entry.username,"operator",entry.unitCode,digest,salt,PBKDF2_ITERATIONS));
+      statements.push(env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,password_hash,password_salt,password_iterations,password_ciphertext,password_nonce,must_change_password,active) VALUES(?,?,?,?,?,?,?,?,?,?,1,1)")
+        .bind(id,entry.username,entry.username,"operator",entry.unitCode,digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce));
+      statements.push(env.DB.prepare("UPDATE units SET default_password_hash=?,default_password_salt=?,default_password_iterations=?,default_password_ciphertext=?,default_password_nonce=?,updated_at=? WHERE code=?")
+        .bind(digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),entry.unitCode));
       statements.push(env.DB.prepare("INSERT INTO user_unit_access(user_id,unit_code) VALUES(?,?)").bind(id,entry.unitCode));
       statements.push(env.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id,unit_code,metadata_json) VALUES(?,?,?,?,?,?,?)")
         .bind(crypto.randomUUID(),user.id,"CREATE","user",id,entry.unitCode,JSON.stringify({role:"operator",username:entry.username,unitCodes:[entry.unitCode],source:"legacy_unit_operators"})));
@@ -962,10 +990,10 @@ async function compat(request, env, user, body) {
     const role = String(d.role || "");
     const username = String(d.username || "").trim();
     const displayName = username;
-    const password = String(d.password || "");
+    const requestedPassword = String(d.password || "");
     const unitCode = d.unitCode || d.unit_code || null;
     const allowedRoles = new Set(["unit","operator","sme","cme","supervisor","director","admin","super_admin"]);
-    if (!username || password.length < 4 || !allowedRoles.has(role)) return fail("Informe usuário, perfil válido e senha com pelo menos 4 caracteres.");
+    if (!username || !allowedRoles.has(role)) return fail("Informe usuário e perfil válido.");
     if (user.role !== "super_admin" && ["admin","super_admin"].includes(role)) return fail("Somente o superadministrador pode criar administradores.",403);
     if (["unit","operator"].includes(role) && !unitCode) return fail("Conta operacional exige uma unidade vinculada.");
     if (["unit","operator"].includes(role)) {
@@ -979,27 +1007,38 @@ async function compat(request, env, user, body) {
     for (const code of requestedUnits) {
       if (!(await env.DB.prepare("SELECT code FROM units WHERE code=? AND active=1").bind(code).first())) return fail("Uma das unidades informadas não foi encontrada.");
     }
+    let initialPassword = "SME@1234";
+    if (["unit","operator"].includes(role)) {
+      const baseline = await env.DB.prepare("SELECT default_password_ciphertext,default_password_nonce FROM units WHERE code=?").bind(unitCode).first();
+      if (baseline?.default_password_ciphertext && baseline?.default_password_nonce) {
+        try { initialPassword = await decryptStoredPassword(env,baseline); }
+        catch { return fail("Não foi possível recuperar a senha padrão desta unidade. Reimporte a lista oficial de senhas antes de criar a conta.",500); }
+      } else if (requestedPassword.length >= 4) {
+        initialPassword = requestedPassword;
+      } else {
+        return fail("A senha padrão desta unidade ainda não foi carregada. Importe a lista oficial de senhas ou informe a senha inicial.");
+      }
+    }
     const salt = randomHex(16);
-    const digest = await passwordHash(password,salt,PBKDF2_ITERATIONS);
+    const digest = await passwordHash(initialPassword,salt,PBKDF2_ITERATIONS);
+    const encryptedPassword = await encryptStoredPassword(env,initialPassword);
     const id = crypto.randomUUID();
     try {
-      const statements = [env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,password_hash,password_salt,password_iterations,must_change_password,active) VALUES(?,?,?,?,?,?,?,?,?,1)")
-        .bind(id,username,displayName,role,unitCode,digest,salt,PBKDF2_ITERATIONS,role === "operator" ? 0 : 1)];
-      // A senha inicial da conta principal da unidade vira referência de recuperação.
-      // Ela permanece protegida por hash e nunca pode ser consultada em texto puro.
-      if (role === "unit") {
-        statements.push(env.DB.prepare("UPDATE units SET default_password_hash=?,default_password_salt=?,default_password_iterations=?,updated_at=? WHERE code=?")
-          .bind(digest,salt,PBKDF2_ITERATIONS,nowIso(),unitCode));
+      const statements = [env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,password_hash,password_salt,password_iterations,password_ciphertext,password_nonce,must_change_password,active) VALUES(?,?,?,?,?,?,?,?,?,?,1,1)")
+        .bind(id,username,displayName,role,unitCode,digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce)];
+      if (["unit","operator"].includes(role)) {
+        statements.push(env.DB.prepare("UPDATE units SET default_password_hash=?,default_password_salt=?,default_password_iterations=?,default_password_ciphertext=?,default_password_nonce=?,updated_at=? WHERE code=?")
+          .bind(digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),unitCode));
       }
       for (const code of requestedUnits) statements.push(env.DB.prepare("INSERT INTO user_unit_access(user_id,unit_code) VALUES(?,?)").bind(id,code));
       await env.DB.batch(statements);
     } catch (e) { return fail("Não foi possível cadastrar. Verifique usuário e permissões das unidades.",409); }
     await audit(env,user,"CREATE","user",id,unitCode,{role,username,unitCodes:requestedUnits});
-    return success({success:true,message:role === "operator" ? "Operador Master cadastrado. A senha padrão já está liberada para acesso." : "Usuário cadastrado. No primeiro acesso, deverá trocar a senha.",userId:id});
+    return success({success:true,message:"Usuário cadastrado com a senha padrão correspondente. No primeiro acesso, deverá criar uma senha pessoal.",userId:id});
   }
   if (method === "listUsers") {
     if (user.role !== "super_admin" && user.role !== "admin") return fail("Sem permissão.",403);
-    const rows = await env.DB.prepare("SELECT u.id,u.username,u.username AS display_name,u.role,u.unit_code,u.active,u.must_change_password,u.last_login_at,CASE WHEN un.default_password_hash IS NOT NULL THEN 1 ELSE 0 END AS has_default_password FROM users u LEFT JOIN units un ON un.code=u.unit_code ORDER BY u.username").all();
+    const rows = await env.DB.prepare("SELECT u.id,u.username,u.username AS display_name,u.role,u.unit_code,u.active,u.must_change_password,u.last_login_at,u.updated_at AS password_updated_at,CASE WHEN un.default_password_hash IS NOT NULL THEN 1 ELSE 0 END AS has_default_password,CASE WHEN u.password_ciphertext IS NOT NULL THEN 1 ELSE 0 END AS has_recoverable_password FROM users u LEFT JOIN units un ON un.code=u.unit_code ORDER BY u.username").all();
     return success({success:true,users:rows.results || []});
   }
   if (method === "applyOperatorPasswordPolicy") {
@@ -1019,33 +1058,63 @@ async function compat(request, env, user, body) {
     if (target.role === "super_admin") return fail("A conta Superadministrador é protegida e não pode ser redefinida por esta rotina.",403);
     if (target.id === user.id) return fail("Para alterar sua própria senha, utilize a opção de troca de senha da conta.",403);
 
-    let digest, salt, iterations;
+    let digest, salt, iterations, passwordCiphertext, passwordNonce, resetPassword;
     if (mode === "unit_default") {
       if (!target.unit_code) return fail("Esta conta não está vinculada a uma unidade e não possui senha padrão de unidade.");
-      const baseline = await env.DB.prepare("SELECT default_password_hash,default_password_salt,default_password_iterations FROM units WHERE code=?")
+      const baseline = await env.DB.prepare("SELECT default_password_hash,default_password_salt,default_password_iterations,default_password_ciphertext,default_password_nonce FROM units WHERE code=?")
         .bind(target.unit_code).first();
-      if (!baseline || !baseline.default_password_hash || !baseline.default_password_salt) {
-        return fail("Ainda não existe senha padrão de recuperação cadastrada para esta unidade. Redefina a senha manualmente ou cadastre a conta operacional da unidade com a senha padrão.");
-      }
+      if (!baseline || !baseline.default_password_hash || !baseline.default_password_salt) return fail("Ainda não existe senha padrão cadastrada para esta unidade.");
+      if (!baseline.default_password_ciphertext || !baseline.default_password_nonce) return fail("A senha padrão desta unidade ainda não está disponível para recuperação. Reimporte a lista oficial de senhas.");
+      resetPassword = await decryptStoredPassword(env,baseline);
       digest = baseline.default_password_hash;
       salt = baseline.default_password_salt;
       iterations = baseline.default_password_iterations || PBKDF2_ITERATIONS;
+      passwordCiphertext = baseline.default_password_ciphertext;
+      passwordNonce = baseline.default_password_nonce;
     } else {
-      const newPassword = String(args[2] || "");
-      if (newPassword.length < 4) return fail("A nova senha deve ter pelo menos 4 caracteres.");
+      resetPassword = mode === "standard_default" ? "SME@1234" : String(args[2] || "");
+      if (resetPassword.length < 4) return fail("A nova senha deve ter pelo menos 4 caracteres.");
       salt = randomHex(16);
-      digest = await passwordHash(newPassword,salt,PBKDF2_ITERATIONS);
+      digest = await passwordHash(resetPassword,salt,PBKDF2_ITERATIONS);
       iterations = PBKDF2_ITERATIONS;
+      const encryptedPassword = await encryptStoredPassword(env,resetPassword);
+      passwordCiphertext = encryptedPassword.password_ciphertext;
+      passwordNonce = encryptedPassword.password_nonce;
     }
 
     await env.DB.batch([
-      env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,must_change_password=?,failed_attempts=0,locked_until=NULL,updated_at=? WHERE id=?")
-        .bind(digest,salt,iterations,target.role === "operator" ? 0 : 1,nowIso(),target.id),
+      env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,password_ciphertext=?,password_nonce=?,must_change_password=1,failed_attempts=0,locked_until=NULL,updated_at=? WHERE id=?")
+        .bind(digest,salt,iterations,passwordCiphertext,passwordNonce,nowIso(),target.id),
       env.DB.prepare("DELETE FROM web_sessions WHERE user_id=?").bind(target.id),
       env.DB.prepare("DELETE FROM chat_sessions WHERE user_id=?").bind(target.id)
     ]);
     await audit(env,user,"RESET_PASSWORD","user",target.id,target.unit_code,{mode});
-    return success({success:true,message:target.role === "operator" ? "Senha do Operador Master atualizada. A conta continuará usando diretamente a senha definida." : mode === "unit_default" ? "Senha padrão da unidade restaurada. O usuário deverá alterá-la no próximo acesso." : "Senha redefinida. O usuário deverá alterá-la no próximo acesso."});
+    return success({success:true,message:mode === "unit_default" ? "Senha padrão da unidade restaurada. O usuário deverá criar uma nova senha no próximo acesso." : mode === "standard_default" ? "Senha padrão SME restaurada. O usuário deverá criar uma nova senha no próximo acesso." : "Senha redefinida. O usuário deverá criar uma nova senha no próximo acesso."});
+  }
+  if (method === "getUserPassword") {
+    if (user.role !== "super_admin") return fail("Somente o superadministrador pode visualizar senhas.",403);
+    const targetId=String(args[0] || "");
+    const target=await env.DB.prepare("SELECT id,username,role,unit_code,password_ciphertext,password_nonce FROM users WHERE id=?").bind(targetId).first();
+    if (!target) return fail("Conta não encontrada.",404);
+    if (!target.password_ciphertext || !target.password_nonce) return fail("Esta senha ainda não foi sincronizada para visualização. Quando o usuário entrar novamente, o sistema fará o registro criptografado.");
+    let password;
+    try { password=await decryptStoredPassword(env,target); }
+    catch { return fail("Não foi possível descriptografar a senha. Confira a chave APP_ENCRYPTION_KEY.",500); }
+    await audit(env,user,"VIEW_USER_PASSWORD","user",target.id,target.unit_code,{username:target.username});
+    return success({success:true,password});
+  }
+  if (method === "listPasswordDefaults") {
+    if (user.role !== "super_admin") return fail("Somente o superadministrador pode consultar as senhas padrão.",403);
+    const rows=await env.DB.prepare("SELECT code,name,default_password_ciphertext,default_password_nonce FROM units WHERE active=1 ORDER BY name").all();
+    const defaults=[];
+    for (const row of rows.results || []) {
+      let password=null;
+      if (row.default_password_ciphertext && row.default_password_nonce) {
+        try { password=await decryptStoredPassword(env,{password_ciphertext:row.default_password_ciphertext,password_nonce:row.default_password_nonce}); } catch {}
+      }
+      defaults.push({unitCode:row.code,unitName:row.name,password,available:!!password});
+    }
+    return success({success:true,standard:{label:"SME",password:"SME@1234"},units:defaults});
   }
   if (method === "setUserActive") {
     if (!admin) return fail("Somente administradores podem alterar o acesso de usuários.",403);
@@ -1065,14 +1134,14 @@ async function compat(request, env, user, body) {
     return success({success:true,message:active ? "Conta reativada." : "Conta desativada. O acesso foi bloqueado e o histórico foi preservado."});
   }
   if (method === "changePassword") {
-    if (user.role === "operator") return fail("A conta Operador Master utiliza a senha padrão da unidade e não permite alteração pelo próprio usuário.",403);
     const [currentPassword,newPassword] = args;
     if (String(newPassword || "").length < 4) return fail("A nova senha deve ter pelo menos 4 caracteres.");
-    if (!(await verifyCurrentPassword(env,user.id,String(currentPassword || "")))) return fail("Senha atual incorreta.",401);
+    if (!user.must_change_password && !(await verifyCurrentPassword(env,user.id,String(currentPassword || "")))) return fail("Senha atual incorreta.",401);
     const salt=randomHex(16), digest=await passwordHash(String(newPassword),salt,PBKDF2_ITERATIONS);
+    const encryptedPassword=await encryptStoredPassword(env,String(newPassword));
     await env.DB.batch([
-      env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,must_change_password=0,updated_at=? WHERE id=?")
-        .bind(digest,salt,PBKDF2_ITERATIONS,nowIso(),user.id),
+      env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,password_ciphertext=?,password_nonce=?,must_change_password=0,updated_at=? WHERE id=?")
+        .bind(digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),user.id),
       env.DB.prepare("DELETE FROM chat_sessions WHERE user_id=?").bind(user.id)
     ]);
     await audit(env,user,"CHANGE_PASSWORD","user",user.id,user.unit_code,{});
