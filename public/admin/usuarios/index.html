@@ -42,7 +42,12 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:240px;overflow:auto;padding:10px;border:1px solid #e4e7ec;border-radius:9px}
 .units label{display:flex;gap:7px;font-size:11px;font-weight:600;text-transform:none;margin:0}
 .units input{width:auto;height:auto}
-.table-wrap{width:100%;overflow:visible}
+.table-wrap{width:100%;max-height:470px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#9bbbdc #f2eee5;border:1px solid #e6edf5;border-radius:11px;background:#fff;box-shadow:inset 0 1px 3px rgba(20,55,90,.035)}
+.table-wrap::-webkit-scrollbar{width:11px;height:11px}
+.table-wrap::-webkit-scrollbar-track{background:#f2eee5;border-radius:20px}
+.table-wrap::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#c6d9ec,#91b6da);border:3px solid #f2eee5;border-radius:20px}
+.table-wrap::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#a9c8e6,#729fce)}
+.table thead th{position:sticky;top:0;z-index:3;box-shadow:0 1px 0 rgba(11,58,110,.12)}
 .table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:10.5px}
 .table th{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white;text-align:left;padding:10px 8px;overflow-wrap:anywhere}
 .table th:nth-child(1){width:12%}.table th:nth-child(2){width:12%}.table th:nth-child(3){width:13%}.table th:nth-child(4){width:17%}.table th:nth-child(5){width:12%}.table th:nth-child(6){width:34%}
@@ -56,6 +61,9 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .status{display:inline-block;border-radius:15px;padding:4px 8px;background:#fff4d6;color:#8b5c00;font-size:9px;font-weight:800;white-space:nowrap}
 .status.active{background:#e8f5e9;color:#166534}
 .status.protected{background:#e7eef8;color:#164875}
+.row-actions .super-admin-protected{height:36px;min-width:126px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border:1px solid #b8cfe8;border-radius:9px;background:linear-gradient(135deg,#f4f8fd 0%,#e3eefb 100%);color:#174d7d;font-size:9px;font-weight:900;letter-spacing:.55px;line-height:1;box-shadow:0 2px 7px rgba(28,76,124,.10),inset 0 1px 0 rgba(255,255,255,.95)}
+.row-actions .super-admin-protected svg{width:16px;height:16px;flex:0 0 16px;stroke:#2c6da8;filter:drop-shadow(0 1px 1px rgba(23,77,125,.10))}
+.row-actions .super-admin-protected::after{content:"";width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#6da98b;box-shadow:0 0 0 3px rgba(109,169,139,.14)}
 .feedback{display:none;margin:12px 0;padding:10px;border-radius:8px;font-size:12px;line-height:1.5}
 .feedback.error{display:block;background:#fff0f0;color:#a61b1b}
 .feedback.success{display:block;background:#e8f5e9;color:#1b6630}
@@ -106,7 +114,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 #statusConfirmButton:disabled{opacity:.65;cursor:wait}
 
 @media(max-width:1280px){.grid{grid-template-columns:minmax(280px,.55fr) minmax(820px,1.45fr)}}
-@media(max-width:1100px){.grid{grid-template-columns:1fr}.table-wrap{overflow-x:auto}.table{min-width:1080px}}
+@media(max-width:1100px){.grid{grid-template-columns:1fr}.table-wrap{max-height:470px;overflow:auto}.table{min-width:1080px}}
 @media(max-width:800px){body{padding:12px}.grid{grid-template-columns:1fr}.units{grid-template-columns:1fr}.header h1{font-size:18px}.header-actions{margin-left:0}}
 
 /* Excel incremental import and server quota dashboard */
@@ -243,9 +251,6 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
           <thead><tr><th>USUÁRIO</th><th>PERFIL</th><th>UNIDADE</th><th id="passwordDefaultHeading" style="display:none">SENHA PADRÃO</th><th>STATUS</th><th>AÇÕES</th></tr></thead>
           <tbody id="usersBody"><tr><td colspan="6" class="empty">Carregando usuários...</td></tr></tbody>
         </table>
-      </div>
-      <div class="list-controls" id="userListControls" style="display:none">
-        <button class="btn secondary" type="button" id="userListToggle" aria-expanded="false">VER TODAS AS CONTAS</button>
       </div>
       <div class="hint" style="margin-top:10px">Contas desativadas perdem o acesso imediatamente, mas seus registros e histórico de auditoria permanecem preservados.</div>
     </section>
@@ -483,19 +488,13 @@ function createPasswordDefaultCell(user){
   }
   return cell;
 }
-const MAX_VISIBLE_USERS=6;
 function renderUsers(users){
   const body=el("usersBody");body.innerHTML="";
-  usersExpanded=false;
-  el("userListControls").style.display="none";
-  el("userListToggle").setAttribute("aria-expanded","false");
   if(!users.length){body.innerHTML='<tr><td colspan="6" class="empty">Nenhuma conta cadastrada.</td></tr>';return;}
   const unitMap=Object.fromEntries(units.map(u=>[u.code,u.name]));
   const orderedUsers=[...users].sort((a,b)=>Number(b.role==="super_admin")-Number(a.role==="super_admin"));
   orderedUsers.forEach((u,index)=>{
     const tr=document.createElement("tr");
-    tr.dataset.accountIndex=String(index);
-    tr.hidden=index>=MAX_VISIBLE_USERS;
     const who=document.createElement("td");
     const name=document.createElement("div");name.className="account-name";name.textContent=u.username;who.appendChild(name);
     const role=document.createElement("td");role.textContent=roleNames[u.role]||u.role;
@@ -507,7 +506,7 @@ function renderUsers(users){
     if(u.password_updated_at){const changed=document.createElement("div");changed.style.cssText="font-size:9px;color:#667085;margin-top:5px";changed.textContent="Senha atualizada: "+new Date(u.password_updated_at).toLocaleDateString("pt-BR");status.appendChild(changed);}
     const actions=document.createElement("td");const group=document.createElement("div");group.className="row-actions";
     if(u.role==="super_admin"){
-      const protectedTag=document.createElement("span");protectedTag.className="status protected";protectedTag.textContent="PROTEGIDA";group.appendChild(protectedTag);
+      const protectedTag=document.createElement("span");protectedTag.className="status protected super-admin-protected";protectedTag.title="Conta principal do sistema protegida";protectedTag.setAttribute("aria-label","Conta do Superadministrador protegida");protectedTag.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg><span>PROTEGIDA</span>';group.appendChild(protectedTag);
       actions.appendChild(group);
     } else if(currentAdmin&&u.id===currentAdmin.id){
       const ownTag=document.createElement("span");ownTag.className="status protected";ownTag.textContent="SUA CONTA";actions.appendChild(ownTag);
@@ -524,23 +523,8 @@ function renderUsers(users){
     }
     tr.append(who,role,unit,passwordDefault,status,actions);body.appendChild(tr);
   });
-  if(orderedUsers.length>MAX_VISIBLE_USERS){
-    const toggle=el("userListToggle");
-    toggle.textContent="VER TODAS AS CONTAS ("+orderedUsers.length+")";
-    el("userListControls").style.display="flex";
-  }
-}
-function toggleUsersList(){
-  const rows=[...el("usersBody").querySelectorAll("tr[data-account-index]")];
-  if(rows.length<=MAX_VISIBLE_USERS)return;
-  usersExpanded=!usersExpanded;
-  rows.forEach((row,index)=>{row.hidden=!usersExpanded&&index>=MAX_VISIBLE_USERS;});
-  const toggle=el("userListToggle");
-  toggle.textContent=usersExpanded?"MOSTRAR MENOS":"VER TODAS AS CONTAS ("+rows.length+")";
-  toggle.setAttribute("aria-expanded",String(usersExpanded));
 }
 
-let usersExpanded=false;
 let pendingExcelPayload=null;
 let quotaAnalyticsData=null;
 let quotaActivePeriod="current";
@@ -1103,7 +1087,6 @@ el("copyViewedPassword").addEventListener("click",()=>{
 });
 el("viewPasswordOverlay").addEventListener("click",event=>{if(event.target===el("viewPasswordOverlay"))el("viewPasswordOverlay").style.display="none";});
 el("refreshUsers").addEventListener("click",loadUsers);
-el("userListToggle").addEventListener("click",toggleUsersList);
 el("chooseExcelFile").addEventListener("click",()=>el("excelWorkbookFile").click());
 el("excelWorkbookFile").addEventListener("change",event=>{
   const file=event.target.files&&event.target.files[0];
