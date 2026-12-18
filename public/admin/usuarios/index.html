@@ -146,7 +146,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
     <div class="header-actions">
       <button class="btn secondary" type="button" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button>
       <input id="legacyOperatorSource" type="file" accept=".txt,.gs,.js,text/plain" style="display:none">
-      <button class="btn primary" type="button" id="selectLegacyOperators" style="display:none">IMPORTAR TXT E CADASTRAR 28 CONTAS</button>
+      <button class="btn primary" type="button" id="selectLegacyOperators" style="display:none">SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES</button>
       <span id="legacyOperatorImportStatus" style="display:none;font-size:10px;font-weight:700;color:#667085"></span>
 
     </div>
@@ -865,6 +865,7 @@ function startPage(user){
   if(user.role==="super_admin"){
     el("excelSyncCard").style.display="block";
     el("quotaCard").style.display="block";
+    el("selectLegacyOperators").style.display="inline-flex";
     loadQuotaAnalytics();
     loadPasswordDefaults();
   }
@@ -1035,7 +1036,7 @@ function submitLegacyOperatorAccounts(entries){
   btn.disabled=true;btn.textContent="CADASTRANDO AS 28 CONTAS...";
   feedback("listFeedback","Arquivo validado. Enviando as 28 contas para o cadastro seguro...","success");
   google.script.run.withSuccessHandler(r=>{
-    btn.disabled=false;btn.textContent="IMPORTAR TXT E CADASTRAR 28 CONTAS";
+    btn.disabled=false;btn.textContent="SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES";
     if(r&&r.success){
       el("legacyOperatorSource").value="";
       legacyImportStatus(r.message||"Cadastro concluído.",false);
@@ -1046,7 +1047,7 @@ function submitLegacyOperatorAccounts(entries){
       feedback("listFeedback",(r&&r.error)||"Não foi possível cadastrar as contas.","error");
     }
   }).withFailureHandler(error=>{
-    btn.disabled=false;btn.textContent="IMPORTAR TXT E CADASTRAR 28 CONTAS";
+    btn.disabled=false;btn.textContent="SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES";
     const message=error&&error.message?error.message:"Falha de comunicação. Nenhuma confirmação foi recebida.";
     legacyImportStatus(message,true);
     feedback("listFeedback",message,"error");
