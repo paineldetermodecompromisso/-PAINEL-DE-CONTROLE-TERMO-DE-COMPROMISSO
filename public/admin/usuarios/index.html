@@ -227,12 +227,12 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
         <div class="field">
           <label for="role">Perfil</label>
           <select id="role" required>
-            <option value="operator">Operador Master (unidade)</option>
-            <option value="sme">Supervisão de Monitoramento (SME)</option>
-            <option value="cme">Central de Monitoramento (CME)</option>
+            <option value="operator">OPERADOR MASTER (UNIDADE)</option>
+            <option value="sme">SUPERVISÃO DE MONITORAMENTO (SR. INÁCIO - SME)</option>
+            <option value="cme">CENTRAL DE MONITORAMENTO (SR. RENATO - CME)</option>
             <option value="supervisor">SUPERVISÃO</option>
-            <option value="director">Diretor</option>
-            <option id="adminRoleOption" value="admin">Administrador</option>
+            <option value="director">DIRETOR</option>
+            <option id="adminRoleOption" value="admin">ADMINISTRADOR</option>
           </select>
         </div>
         <div id="singleUnitWrap" class="field">
@@ -465,7 +465,7 @@ let editUnitsTarget=null;
 let statusTarget=null;
 let statusNextActive=null;
 const el=id=>document.getElementById(id);
-const roleNames={unit:"CONTA OPERACIONAL",operator:"OPERADOR MASTER",sme:"SR. INÁCIO - SME",cme:"SR. RENATO - CME",supervisor:"SUPERVISÃO",director:"DIRETOR",admin:"ADMINISTRADOR",super_admin:"ADMINISTRADOR MASTER - YURI CRUZ"};
+const roleNames={unit:"UNIDADE",operator:"OPERADOR MASTER",sme:"SUPERVISÃO DE MONITORAMENTO (SR. INÁCIO - SME)",cme:"CENTRAL DE MONITORAMENTO (SR. RENATO - CME)",supervisor:"SUPERVISÃO",director:"DIRETOR",admin:"ADMINISTRADOR",super_admin:"ADMINISTRADOR MASTER - YURI CRUZ"};
 
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function feedback(id,message,type){const box=el(id);box.textContent=message;box.className="feedback "+type;}
@@ -482,11 +482,14 @@ function updateMatch(firstId,secondId,messageId){
   box.textContent="As senhas não coincidem.";box.classList.remove("ok");return false;
 }
 function renderUnitOptions(){
-  el("singleUnit").innerHTML='<option value="">Selecione...</option>'+units.map(u=>'<option value="'+esc(u.code)+'">'+esc(String(u.name||"").toLocaleUpperCase("pt-BR"))+'</option>').join("");
+  const role=el("role").value;
+  const directorUnits=role==="director"?units.filter(u=>!["SME","CME-IMPERATRIZ"].includes(String(u.code||"").toLocaleUpperCase("pt-BR"))):units;
+  el("singleUnit").innerHTML='<option value="">SELECIONE...</option>'+directorUnits.map(u=>'<option value="'+esc(u.code)+'">'+esc(String(u.name||"").toLocaleUpperCase("pt-BR"))+'</option>').join("");
   el("unitList").innerHTML=units.map(u=>'<label><input type="checkbox" value="'+esc(u.code)+'"><span>'+esc(String(u.name||"").toLocaleUpperCase("pt-BR"))+'</span></label>').join("");
 }
 function roleChanged(){
   const role=el("role").value;
+  renderUnitOptions();
   const singleUnit=["operator","director"].includes(role);
   const scoped=["sme","cme","supervisor"].includes(role);
   el("singleUnitWrap").style.display=singleUnit?"block":"none";
@@ -1292,6 +1295,7 @@ el("createUserForm").addEventListener("submit",event=>{
   const role=el("role").value;
   const unitCode=["operator","director"].includes(role)?el("singleUnit").value:null;
   const unitCodes=["sme","cme","supervisor"].includes(role)?selectedUnits():[];
+  if(role==="director"&&["SME","CME-IMPERATRIZ"].includes(String(unitCode||"").toLocaleUpperCase("pt-BR"))){feedback("formFeedback","SME e CME IMPERATRIZ são representadas pelos perfis do Sr. Inácio e do Sr. Renato; não podem receber cadastro de Diretor.","error");return;}
   if(["operator","director"].includes(role)&&!unitCode){
     feedback("formFeedback","Selecione a unidade vinculada ao perfil.","error");return;
   }
