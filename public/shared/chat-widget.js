@@ -21,6 +21,25 @@ document.head.appendChild(style);
   const lightbox=document.createElement("div");lightbox.id="tcChatLightbox";lightbox.innerHTML='<button type="button" aria-label="Fechar imagem">×</button><img alt="Pré-visualização da imagem">';document.body.appendChild(lightbox);
   const $=id=>document.getElementById(id),chatFront="units";
   let chatSessionReady=false,chatSessionPromise=null;
+  let webmDurationFixerPromise=null,audioPreparationToken=0,recordingStartedAt=0,recordingEndedAt=0;
+  function ensureWebmDurationFixer(){
+    if(typeof window.ysFixWebmDuration==="function")return Promise.resolve(true);
+    if(webmDurationFixerPromise)return webmDurationFixerPromise;
+    webmDurationFixerPromise=new Promise(resolve=>{
+      const script=document.createElement("script");script.src="/shared/fix-webm-duration.js";script.async=true;
+      script.onload=()=>resolve(typeof window.ysFixWebmDuration==="function");
+      script.onerror=()=>resolve(false);document.head.appendChild(script);
+    }).finally(()=>{webmDurationFixerPromise=null;});
+    return webmDurationFixerPromise;
+  }
+  async function normalizeRecordedAudio(blob,durationMs){
+    if(!blob||!blob.type.toLowerCase().includes("webm")||!Number.isFinite(durationMs)||durationMs<=0)return blob;
+    try{
+      if(!await ensureWebmDurationFixer())return blob;
+      const fixed=await window.ysFixWebmDuration(blob,durationMs,{logger:false});
+      return fixed instanceof Blob&&fixed.size>=blob.size?fixed:blob;
+    }catch(error){console.warn("Não foi possível completar os metadados de duração do áudio; usando o arquivo original.",error);return blob;}
+  }
   async function bootstrapChatSession(){
     if(!chatSessionPromise){
       chatSessionPromise=fetch("/api/chat/auth",{method:"GET",credentials:"same-origin",cache:"no-store",headers:{"x-app-front":chatFront}})
@@ -63,7 +82,7 @@ document.head.appendChild(style);
   for(let i=0;i<48;i++){const bar=document.createElement("span");$("tcChatLiveWave").appendChild(bar);}
   stickers.forEach((s,i)=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.addEventListener("click",()=>sendSticker(String(i)));$("tcChatStickerTray").appendChild(b);});
   function notice(t){$("tcChatNotice").textContent=t||"";}
-  function makeAudioControl(url){if(audioControls.has(url))return audioControls.get(url);const box=document.createElement("div");box.className="tc-chat-audio-control";const btn=document.createElement("button");btn.type="button";btn.textContent="▶";btn.setAttribute("aria-label","Reproduzir áudio");const time=document.createElement("span");time.textContent="Áudio";const audio=new Audio(url);audio.preload="metadata";const fmt=n=>{if(!Number.isFinite(n))return "0:00";return Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");};const sync=()=>{btn.textContent=audio.paused?"▶":"Ⅱ";btn.setAttribute("aria-label",audio.paused?"Reproduzir áudio":"Pausar áudio");time.textContent=fmt(audio.currentTime)+" / "+fmt(audio.duration);};btn.addEventListener("click",()=>{if(audio.paused)audio.play().catch(()=>{time.textContent="Não foi possível reproduzir";});else audio.pause();});audio.addEventListener("loadedmetadata",sync);audio.addEventListener("timeupdate",sync);audio.addEventListener("play",sync);audio.addEventListener("pause",sync);audio.addEventListener("ended",sync);box.append(btn,time);const control={element:box,audio};audioControls.set(url,control);return control;}
+  function makeAudioControl(url){if(audioControls.has(url))return audioControls.get(url);const box=document.createElement("div");box.className="tc-chat-audio-control";const btn=document.createElement("button");btn.type="button";btn.textContent="▶";btn.setAttribute("aria-label","Reproduzir áudio");const time=document.createElement("span");time.textContent="Áudio";const audio=new Audio(url);audio.preload="metadata";const fmt=n=>{if(!Number.isFinite(n))return "0:00";return Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");};const sync=()=>{btn.textContent=audio.paused?"▶":"Ⅱ";btn.setAttribute("aria-label",audio.paused?"Reproduzir áudio":"Pausar áudio");time.textContent=fmt(audio.currentTime)+" / "+fmt(audio.duration);};btn.addEventListener("click",()=>{if(audio.paused)audio.play().catch(()=>{time.textContent="Não foi possível reproduzir";});else audio.pause();});audio.addEventListener("loadedmetadata",sync);audio.addEventListener("durationchange",sync);audio.addEventListener("loadeddata",sync);audio.addEventListener("timeupdate",sync);audio.addEventListener("play",sync);audio.addEventListener("pause",sync);audio.addEventListener("ended",sync);box.append(btn,time);const control={element:box,audio};audioControls.set(url,control);return control;}
   function imageZoom(url){$("tcChatLightbox").querySelector("img").src=url;$("tcChatLightbox").style.display="flex";}
   function closeZoom(){$("tcChatLightbox").style.display="none";$("tcChatLightbox").querySelector("img").src="";}
   $("tcChatLightbox").querySelector("button").addEventListener("click",closeZoom);
@@ -105,9 +124,9 @@ document.head.appendChild(style);
   function resetWave(){for(const bar of $("tcChatLiveWave").children)bar.style.transform="scaleY(.12)";}
   function stopWave(){if(animFrame)cancelAnimationFrame(animFrame);animFrame=0;if(sourceNode){try{sourceNode.disconnect();}catch(_){}sourceNode=null;}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;analyser=null;if(audioContext){const ctx=audioContext;audioContext=null;ctx.close().catch(()=>{});}resetWave();}
   function animateWave(){if(!analyser)return;const data=new Uint8Array(analyser.frequencyBinCount);analyser.getByteFrequencyData(data);const bars=$("tcChatLiveWave").children;for(let i=0;i<bars.length;i++){const bin=Math.min(data.length-1,Math.max(1,Math.floor(Math.pow(i/(bars.length-1),1.65)*(data.length-1))));const level=data[bin]/255;bars[i].style.transform="scaleY("+Math.max(.10,Math.min(1.65,.10+level*2.8))+")";}animFrame=requestAnimationFrame(animateWave);}
-  function clearAudio(){if(recorder&&recorder.state==="recording"){cancelRecording=true;try{recorder.stop();}catch(_){}}stopWave();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;audioBlob=null;$("tcChatAudioPlayer").pause();$("tcChatAudioPlayer").removeAttribute("src");$("tcChatAudioPlayer").load();$("tcChatAudioPreview").style.display="none";$("tcChatRecording").style.display="none";$("tcChatAudio").classList.remove("recording");$("tcChatAudio").textContent="● Gravar áudio";}
+  function clearAudio(){audioPreparationToken++;if(recorder&&recorder.state==="recording"){cancelRecording=true;try{recorder.stop();}catch(_){}}stopWave();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;audioBlob=null;$("tcChatAudioPlayer").pause();$("tcChatAudioPlayer").removeAttribute("src");$("tcChatAudioPlayer").load();$("tcChatAudioPreview").style.display="none";$("tcChatRecording").style.display="none";$("tcChatAudio").classList.remove("recording");$("tcChatAudio").textContent="● Gravar áudio";}
   $("tcChatAudio").addEventListener("click",async()=>{
-    if(recorder&&recorder.state==="recording"){ $("tcChatAudio").disabled=true;try{recorder.stop();notice("Finalizando gravação...");}catch(e){stopWave();notice("Não foi possível finalizar a gravação.");}return; }
+    if(recorder&&recorder.state==="recording"){ $("tcChatAudio").disabled=true;try{recordingEndedAt=performance.now();recorder.stop();notice("Finalizando gravação...");}catch(e){stopWave();notice("Não foi possível finalizar a gravação.");}return; }
     clearAudio();cancelRecording=false;
     try{
       if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error("Gravação de áudio não disponível neste navegador.");
@@ -118,8 +137,30 @@ document.head.appendChild(style);
       recorder=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream);chunks=[];
       recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
       recorder.onerror=()=>{stopWave();$("tcChatRecording").style.display="none";$("tcChatAudio").disabled=false;notice("Falha durante a gravação.");};
-      recorder.onstop=()=>{stopWave();$("tcChatRecording").style.display="none";$("tcChatAudio").disabled=false;$("tcChatAudio").classList.remove("recording");$("tcChatAudio").textContent="● Gravar áudio";if(cancelRecording){cancelRecording=false;return;}audioBlob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});if(!audioBlob.size){notice("A gravação ficou vazia. Verifique o microfone e tente novamente.");return;}audioUrl=URL.createObjectURL(audioBlob);$("tcChatAudioPlayer").src=audioUrl;$("tcChatAudioPlayer").load();$("tcChatAudioPreview").style.display="flex";notice("Gravação pronta. Ouça antes de enviar ou descarte.");};
-      $("tcChatRecording").style.display="flex";$("tcChatAudio").classList.add("recording");$("tcChatAudio").textContent="■ Parar gravação";notice("Gravando áudio...");recorder.start(200);animateWave();
+      recorder.onstop=async()=>{
+        const stoppedAt=recordingEndedAt||performance.now();
+        const durationMs=recordingStartedAt?Math.max(0,stoppedAt-recordingStartedAt):0;
+        const mimeType=recorder.mimeType||"audio/webm";
+        const originalBlob=new Blob(chunks,{type:mimeType});
+        stopWave();$("tcChatRecording").style.display="none";$("tcChatAudio").classList.remove("recording");
+        if(cancelRecording){cancelRecording=false;$("tcChatAudio").textContent="● Gravar áudio";return;}
+        if(!originalBlob.size){$("tcChatAudio").textContent="● Gravar áudio";notice("A gravação ficou vazia. Verifique o microfone e tente novamente.");return;}
+        const preparationToken=++audioPreparationToken;
+        $("tcChatAudio").disabled=true;$("tcChatAudio").textContent="Preparando áudio...";notice("Preparando a duração do áudio...");
+        try{
+          const preparedBlob=await normalizeRecordedAudio(originalBlob,durationMs);
+          if(preparationToken!==audioPreparationToken)return;
+          audioBlob=preparedBlob;audioUrl=URL.createObjectURL(audioBlob);$("tcChatAudioPlayer").src=audioUrl;$("tcChatAudioPlayer").load();
+          $("tcChatAudioPreview").style.display="flex";notice("Gravação pronta. A duração já deve aparecer antes da reprodução.");
+        }catch(error){
+          if(preparationToken!==audioPreparationToken)return;
+          audioBlob=originalBlob;audioUrl=URL.createObjectURL(audioBlob);$("tcChatAudioPlayer").src=audioUrl;$("tcChatAudioPlayer").load();
+          $("tcChatAudioPreview").style.display="flex";notice("Gravação pronta. O navegador calculará a duração ao carregar o áudio.");
+        }finally{
+          if(preparationToken===audioPreparationToken){recordingStartedAt=0;recordingEndedAt=0;$("tcChatAudio").disabled=false;$("tcChatAudio").textContent="● Gravar áudio";}
+        }
+      };
+      $("tcChatRecording").style.display="flex";$("tcChatAudio").classList.add("recording");$("tcChatAudio").textContent="■ Parar gravação";notice("Gravando áudio...");recordingStartedAt=performance.now();recordingEndedAt=0;recorder.start(200);animateWave();
     }catch(e){stopWave();$("tcChatRecording").style.display="none";$("tcChatAudio").classList.remove("recording");$("tcChatAudio").textContent="● Gravar áudio";notice(e.message||"Permita o acesso ao microfone para gravar áudio.");}
   });
   $("tcChatAudioSend").addEventListener("click",async()=>{if(!audioBlob)return;try{const ext=(audioBlob.type.split("/")[1]||"webm").split(";")[0],file=new File([audioBlob],"mensagem."+ext,{type:audioBlob.type||"audio/webm"}),item=await upload(file);const sent=await send("audio","",[item]);if(sent)clearAudio();}catch(e){notice(e.message);}});

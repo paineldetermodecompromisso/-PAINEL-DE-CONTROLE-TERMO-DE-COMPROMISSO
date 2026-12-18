@@ -62,10 +62,29 @@
   return d;
  };
  let conversations=[],selected=null,filter="pendente",poll=null,pollBusy=false,recorder=null,chunks=[],busy=false,seen=new Set(),images=[],audioBlob=null,audioUrl=null,stream=null,analyser=null,audioContext=null,sourceNode=null,raf=0,cancelRecording=false;const audioControls=new Map();let lastDrawSignature="",stickerIdleTimer=null;
+ let webmDurationFixerPromise=null,audioPreparationToken=0,recordingStartedAt=0,recordingEndedAt=0;
+ function ensureWebmDurationFixer(){
+  if(typeof window.ysFixWebmDuration==="function")return Promise.resolve(true);
+  if(webmDurationFixerPromise)return webmDurationFixerPromise;
+  webmDurationFixerPromise=new Promise(resolve=>{
+   const script=document.createElement("script");script.src="/shared/fix-webm-duration.js";script.async=true;
+   script.onload=()=>resolve(typeof window.ysFixWebmDuration==="function");
+   script.onerror=()=>resolve(false);document.head.appendChild(script);
+  }).finally(()=>{webmDurationFixerPromise=null;});
+  return webmDurationFixerPromise;
+ }
+ async function normalizeRecordedAudio(blob,durationMs){
+  if(!blob||!blob.type.toLowerCase().includes("webm")||!Number.isFinite(durationMs)||durationMs<=0)return blob;
+  try{
+   if(!await ensureWebmDurationFixer())return blob;
+   const fixed=await window.ysFixWebmDuration(blob,durationMs,{logger:false});
+   return fixed instanceof Blob&&fixed.size>=blob.size?fixed:blob;
+  }catch(error){console.warn("Não foi possível completar os metadados de duração do áudio; usando o arquivo original.",error);return blob;}
+ }
  const stickers=["🙂","😀","😃","😄","😁","😆","😂","🤣","😊","😉","😍","🥰","😘","😎","🤔","😐","😴","😭","😡","😮","🥳","🤗","🙏","👏","👍","👎","🤝","💪","❤️","🧡","💛","💚","💙","💜","🖤","💯","🔥","✨","🎉","🎊","✅","☑️","❗","⚠️","📌","📄","📷","💬","👋","🙌","🤞","👌","🫡","💐","🌹","☀️","🌟","🚀","🛡️","🏛️","📢","🔔"];
  const lightbox=document.createElement("div");lightbox.id="imageLightbox";lightbox.innerHTML='<button type="button" aria-label="Fechar imagem">×</button><img alt="Pré-visualização">';document.body.appendChild(lightbox);
  lightbox.querySelector("button").onclick=()=>{lightbox.style.display="none";lightbox.querySelector("img").src="";};
-function makeAudioControl(url){if(audioControls.has(url))return audioControls.get(url);const box=document.createElement("div");box.className="admin-audio-control";const btn=document.createElement("button");btn.type="button";btn.textContent="▶";btn.setAttribute("aria-label","Reproduzir áudio");const time=document.createElement("span");time.textContent="Áudio";const audio=new Audio(url);audio.preload="metadata";const fmt=n=>{if(!Number.isFinite(n))return "0:00";return Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");};const sync=()=>{btn.textContent=audio.paused?"▶":"Ⅱ";btn.setAttribute("aria-label",audio.paused?"Reproduzir áudio":"Pausar áudio");time.textContent=fmt(audio.currentTime)+" / "+fmt(audio.duration);};btn.addEventListener("click",()=>{if(audio.paused)audio.play().catch(()=>{time.textContent="Não foi possível reproduzir";});else audio.pause();});audio.addEventListener("loadedmetadata",sync);audio.addEventListener("timeupdate",sync);audio.addEventListener("play",sync);audio.addEventListener("pause",sync);audio.addEventListener("ended",sync);box.append(btn,time);const control={element:box,audio};audioControls.set(url,control);return control;}
+function makeAudioControl(url){if(audioControls.has(url))return audioControls.get(url);const box=document.createElement("div");box.className="admin-audio-control";const btn=document.createElement("button");btn.type="button";btn.textContent="▶";btn.setAttribute("aria-label","Reproduzir áudio");const time=document.createElement("span");time.textContent="Áudio";const audio=new Audio(url);audio.preload="metadata";const fmt=n=>{if(!Number.isFinite(n))return "0:00";return Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");};const sync=()=>{btn.textContent=audio.paused?"▶":"Ⅱ";btn.setAttribute("aria-label",audio.paused?"Reproduzir áudio":"Pausar áudio");time.textContent=fmt(audio.currentTime)+" / "+fmt(audio.duration);};btn.addEventListener("click",()=>{if(audio.paused)audio.play().catch(()=>{time.textContent="Não foi possível reproduzir";});else audio.pause();});audio.addEventListener("loadedmetadata",sync);audio.addEventListener("durationchange",sync);audio.addEventListener("loadeddata",sync);audio.addEventListener("timeupdate",sync);audio.addEventListener("play",sync);audio.addEventListener("pause",sync);audio.addEventListener("ended",sync);box.append(btn,time);const control={element:box,audio};audioControls.set(url,control);return control;}
  function pauseAudioControls(){for(const control of audioControls.values()){control.audio.pause();try{control.audio.currentTime=0;}catch(_){}}}
  function zoom(url){lightbox.querySelector("img").src=url;lightbox.style.display="flex";}
  for(let i=0;i<48;i++){const s=document.createElement("span");$("audioLiveWave").appendChild(s);}
@@ -124,7 +143,7 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
  function resetWave(){for(const bar of $("audioLiveWave").children)bar.style.transform="scaleY(.12)";}
  function stopWave(){if(raf)cancelAnimationFrame(raf);raf=0;if(sourceNode){try{sourceNode.disconnect();}catch(_){}sourceNode=null;}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;analyser=null;if(audioContext){const ctx=audioContext;audioContext=null;ctx.close().catch(()=>{});}resetWave();}
  function wave(){if(!analyser)return;const data=new Uint8Array(analyser.frequencyBinCount);analyser.getByteFrequencyData(data);const bars=$("audioLiveWave").children;for(let i=0;i<bars.length;i++){const bin=Math.min(data.length-1,Math.max(1,Math.floor(Math.pow(i/(bars.length-1),1.65)*(data.length-1))));const level=data[bin]/255;bars[i].style.transform="scaleY("+Math.max(.10,Math.min(1.65,.10+level*2.8))+")";}raf=requestAnimationFrame(wave);}
- function clearAudio(){if(recorder&&recorder.state==="recording"){cancelRecording=true;try{recorder.stop();}catch(_){}}stopWave();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;audioBlob=null;$("audioPlayer").pause();$("audioPlayer").removeAttribute("src");$("audioPlayer").load();$("audioPreview").style.display="none";$("audioRecording").style.display="none";$("audioBtn").classList.remove("recording");$("audioBtn").textContent="● Gravar áudio";}
+ function clearAudio(){audioPreparationToken++;if(recorder&&recorder.state==="recording"){cancelRecording=true;try{recorder.stop();}catch(_){}}stopWave();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;audioBlob=null;$("audioPlayer").pause();$("audioPlayer").removeAttribute("src");$("audioPlayer").load();$("audioPreview").style.display="none";$("audioRecording").style.display="none";$("audioBtn").classList.remove("recording");$("audioBtn").textContent="● Gravar áudio";}
  stickers.forEach(s=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.setAttribute("aria-label","Inserir "+s);b.onclick=()=>insertSticker(s);$("stickerTray").appendChild(b);});$("stickerTray").addEventListener("pointerdown",resetStickerIdleTimer);$("stickerTray").addEventListener("pointermove",resetStickerIdleTimer);$("stickerTray").addEventListener("keydown",resetStickerIdleTimer);$("stickerTray").addEventListener("click",()=>{if($("stickerTray").style.display==="flex")resetStickerIdleTimer();});document.addEventListener("click",e=>{if($("stickerTray").style.display==="flex"&&!$("stickerTray").contains(e.target)&&e.target!==$("stickers"))closeStickerTray();});
  $("send").onclick=async()=>{if(images.length){if(busy)return;busy=true;try{notice("Enviando imagens...");const out=[];for(const x of images)out.push(await upload(x.file));busy=false;const ok=await send("image","",out);if(ok)clearImages();}catch(e){notice(e.message);busy=false;}return;}const v=$("draft").value.trim();if(v)send("text",v,[]);};
  $("draft").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("send").click();}};
@@ -132,7 +151,7 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
  $("images").onclick=()=>{closeStickerTray();$("files").click();};
  $("files").onchange=async e=>{try{const chosen=Array.from(e.target.files||[]);if(images.length+chosen.length>3)throw new Error("É possível enviar no máximo 3 imagens por mensagem.");for(const f of chosen){const file=await compress(f);images.push({file,url:URL.createObjectURL(file)});}renderPreview();notice(images.length+" imagem(ns) pronta(s) para envio.");}catch(err){notice(err.message);}finally{e.target.value="";}};
   $("audioBtn").onclick=async()=>{closeStickerTray();
-    if(recorder&&recorder.state==="recording"){$("audioBtn").disabled=true;try{recorder.stop();notice("Finalizando gravação...");}catch(e){stopWave();notice("Não foi possível finalizar a gravação.");}return;}
+    if(recorder&&recorder.state==="recording"){$("audioBtn").disabled=true;try{recordingEndedAt=performance.now();recorder.stop();notice("Finalizando gravação...");}catch(e){stopWave();notice("Não foi possível finalizar a gravação.");}return;}
     clearAudio();cancelRecording=false;
     try{
       if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error("Gravação de áudio não disponível neste navegador.");
@@ -143,8 +162,30 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
       recorder=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream);chunks=[];
       recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
       recorder.onerror=()=>{stopWave();$("audioRecording").style.display="none";$("audioBtn").disabled=false;notice("Falha durante a gravação.");};
-      recorder.onstop=()=>{stopWave();$("audioRecording").style.display="none";$("audioBtn").disabled=false;$("audioBtn").classList.remove("recording");$("audioBtn").textContent="● Gravar áudio";if(cancelRecording){cancelRecording=false;return;}audioBlob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});if(!audioBlob.size){notice("A gravação ficou vazia. Verifique o microfone e tente novamente.");return;}audioUrl=URL.createObjectURL(audioBlob);$("audioPlayer").src=audioUrl;$("audioPlayer").load();$("audioPreview").style.display="flex";notice("Gravação pronta. Ouça antes de enviar ou descarte.");};
-      $("audioRecording").style.display="flex";$("audioBtn").classList.add("recording");$("audioBtn").textContent="■ Parar gravação";notice("Gravando áudio...");recorder.start(200);wave();
+      recorder.onstop=async()=>{
+        const stoppedAt=recordingEndedAt||performance.now();
+        const durationMs=recordingStartedAt?Math.max(0,stoppedAt-recordingStartedAt):0;
+        const mimeType=recorder.mimeType||"audio/webm";
+        const originalBlob=new Blob(chunks,{type:mimeType});
+        stopWave();$("audioRecording").style.display="none";$("audioBtn").classList.remove("recording");
+        if(cancelRecording){cancelRecording=false;$("audioBtn").disabled=!selected;$("audioBtn").textContent="● Gravar áudio";return;}
+        if(!originalBlob.size){$("audioBtn").disabled=!selected;$("audioBtn").textContent="● Gravar áudio";notice("A gravação ficou vazia. Verifique o microfone e tente novamente.");return;}
+        const preparationToken=++audioPreparationToken;
+        $("audioBtn").disabled=true;$("audioBtn").textContent="Preparando áudio...";notice("Preparando a duração do áudio...");
+        try{
+          const preparedBlob=await normalizeRecordedAudio(originalBlob,durationMs);
+          if(preparationToken!==audioPreparationToken)return;
+          audioBlob=preparedBlob;audioUrl=URL.createObjectURL(audioBlob);$("audioPlayer").src=audioUrl;$("audioPlayer").load();
+          $("audioPreview").style.display="flex";notice("Gravação pronta. A duração já deve aparecer antes da reprodução.");
+        }catch(error){
+          if(preparationToken!==audioPreparationToken)return;
+          audioBlob=originalBlob;audioUrl=URL.createObjectURL(audioBlob);$("audioPlayer").src=audioUrl;$("audioPlayer").load();
+          $("audioPreview").style.display="flex";notice("Gravação pronta. O navegador calculará a duração ao carregar o áudio.");
+        }finally{
+          if(preparationToken===audioPreparationToken){recordingStartedAt=0;recordingEndedAt=0;$("audioBtn").disabled=!selected;$("audioBtn").textContent="● Gravar áudio";}
+        }
+      };
+      $("audioRecording").style.display="flex";$("audioBtn").classList.add("recording");$("audioBtn").textContent="■ Parar gravação";notice("Gravando áudio...");recordingStartedAt=performance.now();recordingEndedAt=0;recorder.start(200);wave();
     }catch(e){stopWave();$("audioRecording").style.display="none";$("audioBtn").classList.remove("recording");$("audioBtn").textContent="● Gravar áudio";notice(e.message||"Permita o microfone para gravar áudio.");}
   };
  $("audioSend").onclick=async()=>{if(!audioBlob)return;try{const ext=(audioBlob.type.split("/")[1]||"webm").split(";")[0],f=new File([audioBlob],"resposta."+ext,{type:audioBlob.type||"audio/webm"}),item=await upload(f);const ok=await send("audio","",[item]);if(ok)clearAudio();}catch(e){notice(e.message);}};
