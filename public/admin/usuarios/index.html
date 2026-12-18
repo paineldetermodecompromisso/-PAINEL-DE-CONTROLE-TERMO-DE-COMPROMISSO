@@ -483,6 +483,7 @@ function createPasswordDefaultCell(user){
   }
   return cell;
 }
+const MAX_VISIBLE_USERS=6;
 function renderUsers(users){
   const body=el("usersBody");body.innerHTML="";
   usersExpanded=false;
@@ -494,7 +495,7 @@ function renderUsers(users){
   orderedUsers.forEach((u,index)=>{
     const tr=document.createElement("tr");
     tr.dataset.accountIndex=String(index);
-    tr.hidden=index>=9;
+    tr.hidden=index>=MAX_VISIBLE_USERS;
     const who=document.createElement("td");
     const name=document.createElement("div");name.className="account-name";name.textContent=u.username;who.appendChild(name);
     const role=document.createElement("td");role.textContent=roleNames[u.role]||u.role;
@@ -523,7 +524,7 @@ function renderUsers(users){
     }
     tr.append(who,role,unit,passwordDefault,status,actions);body.appendChild(tr);
   });
-  if(orderedUsers.length>9){
+  if(orderedUsers.length>MAX_VISIBLE_USERS){
     const toggle=el("userListToggle");
     toggle.textContent="VER TODAS AS CONTAS ("+orderedUsers.length+")";
     el("userListControls").style.display="flex";
@@ -531,9 +532,9 @@ function renderUsers(users){
 }
 function toggleUsersList(){
   const rows=[...el("usersBody").querySelectorAll("tr[data-account-index]")];
-  if(rows.length<=9)return;
+  if(rows.length<=MAX_VISIBLE_USERS)return;
   usersExpanded=!usersExpanded;
-  rows.forEach((row,index)=>{row.hidden=!usersExpanded&&index>=9;});
+  rows.forEach((row,index)=>{row.hidden=!usersExpanded&&index>=MAX_VISIBLE_USERS;});
   const toggle=el("userListToggle");
   toggle.textContent=usersExpanded?"MOSTRAR MENOS":"VER TODAS AS CONTAS ("+rows.length+")";
   toggle.setAttribute("aria-expanded",String(usersExpanded));
