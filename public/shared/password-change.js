@@ -52,17 +52,18 @@
     if(!logout||!logout.parentElement)return false;
     let stack=byId("passwordSelfServiceStack");
     if(!stack){stack=document.createElement("div");stack.id="passwordSelfServiceStack";}
-    if(logout.parentElement!==stack){
-      const parent=logout.parentElement;
-      parent.insertBefore(stack,logout);
-      stack.appendChild(logout);
-    }
+    const currentParent=logout.parentElement;
+    const hostParent=currentParent===stack?stack.parentElement:currentParent;
+    if(!hostParent)return false;
+    if(stack.parentElement!==hostParent)hostParent.insertBefore(stack,currentParent===hostParent?logout:null);
     let btn=byId("passwordSelfService");
     if(!btn){
       btn=document.createElement("button");btn.id="passwordSelfService";btn.type="button";
       btn.textContent="🔒 ALTERAR SENHA";btn.addEventListener("click",()=>open(false));
     }
+    // Nas barras superiores, "Alterar senha" vem antes e "Sair" permanece na extremidade.
     if(btn.parentElement!==stack)stack.appendChild(btn);
+    if(logout.parentElement!==stack||stack.lastElementChild!==logout)stack.appendChild(logout);
     return true;
   }
   window.APP_PASSWORD={requireChange(_user,onComplete){open(true,onComplete);},openChange(_user,onComplete){open(false,onComplete);},attachSelfService};
