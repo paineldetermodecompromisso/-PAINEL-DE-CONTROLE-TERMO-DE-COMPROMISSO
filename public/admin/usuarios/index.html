@@ -395,6 +395,8 @@ function roleChanged(){
   const standard=!singleUnit;
   el("password").readOnly=standard;
   el("passwordConfirm").readOnly=standard;
+  el("password").required=standard;
+  el("passwordConfirm").required=standard;
   if(standard){el("password").value="SME@1234";el("passwordConfirm").value="SME@1234";}
   else if(el("password").value==="SME@1234"){el("password").value="";el("passwordConfirm").value="";}
   const passwordLabel=document.querySelector('label[for="password"]');
@@ -430,9 +432,11 @@ function renderUsers(users){
     const status=document.createElement("td");
     const badge=document.createElement("span");badge.className="status "+(u.active?"active":"");badge.textContent=u.active?"ATIVO":"INATIVO";status.appendChild(badge);
     if(u.must_change_password){const pending=document.createElement("div");pending.style.marginTop="5px";const tag=document.createElement("span");tag.className="status";tag.textContent="TROCA DE SENHA PENDENTE";pending.appendChild(tag);status.appendChild(pending);}
+    if(u.password_updated_at){const changed=document.createElement("div");changed.style.cssText="font-size:9px;color:#667085;margin-top:5px";changed.textContent="Senha atualizada: "+new Date(u.password_updated_at).toLocaleDateString("pt-BR");status.appendChild(changed);}
     const actions=document.createElement("td");const group=document.createElement("div");group.className="row-actions";
     if(u.role==="super_admin"){
       const protectedTag=document.createElement("span");protectedTag.className="status protected";protectedTag.textContent="PROTEGIDA";actions.appendChild(protectedTag);
+      if(currentAdmin&&currentAdmin.role==="super_admin")appendActionButton(actions,"VER SENHA","secondary",()=>viewUserPassword(u),"Visualizar senha — exclusivo do Superadministrador");
     } else if(currentAdmin&&u.id===currentAdmin.id){
       const ownTag=document.createElement("span");ownTag.className="status protected";ownTag.textContent="SUA CONTA";actions.appendChild(ownTag);
     } else {
@@ -1001,7 +1005,7 @@ function toggleActive(user){
 el("role").addEventListener("change",roleChanged);
 el("closeViewPassword").addEventListener("click",()=>{el("viewPasswordOverlay").style.display="none";});
 el("toggleViewPassword").addEventListener("click",()=>{el("viewPasswordValue").type=el("viewPasswordValue").type==="password"?"text":"password";});
-el("copyViewedPassword").addEventListener("click",()=>copyText(el("viewPasswordValue").value));
+el("copyViewedPassword").addEventListener("click",()=>{const value=el("viewPasswordValue").value;if(!value)return;navigator.clipboard.writeText(value).then(()=>{el("copyViewedPassword").textContent="COPIADO";setTimeout(()=>el("copyViewedPassword").textContent="COPIAR",1200);}).catch(()=>alert("Não foi possível copiar a senha."));});
 el("viewPasswordOverlay").addEventListener("click",event=>{if(event.target===el("viewPasswordOverlay"))el("viewPasswordOverlay").style.display="none";});
 el("refreshUsers").addEventListener("click",loadUsers);
 el("userListToggle").addEventListener("click",toggleUsersList);
@@ -1120,8 +1124,8 @@ el("createUserForm").addEventListener("submit",event=>{
   const role=el("role").value;
   const password=el("password").value;
   const confirmPassword=el("passwordConfirm").value;
-  if(password.length<4){feedback("formFeedback","A senha inicial precisa ter pelo menos 4 caracteres.","error");return;}
-  if(password!==confirmPassword){feedback("formFeedback","As senhas não coincidem. Confira os dois campos.","error");return;}
+  if(!["unit","operator"].includes(role)&&password.length<4){feedback("formFeedback","A senha padrão SME@1234 precisa ter pelo menos 4 caracteres.","error");return;}
+  if(!["unit","operator"].includes(role)&&password!==confirmPassword){feedback("formFeedback","As senhas não coincidem. Confira os dois campos.","error");return;}
   const unitCode=["unit","operator"].includes(role)?el("singleUnit").value:null;
   const unitCodes=["sme","cme","supervisor","director"].includes(role)?selectedUnits():[];
   if(["unit","operator"].includes(role)&&!unitCode){feedback("formFeedback","Selecione a unidade vinculada.","error");return;}
