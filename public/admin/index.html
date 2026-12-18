@@ -459,33 +459,101 @@
     .btn-excluir-card:hover { background: #b91c1c; }
     @media print { .grupo-botoes-linha, .btn-cache { display: none !important; } }
   
-    /* Ajuste do cabeçalho: controles no alto, à direita do título. */
-    .app-header { align-items: flex-start; }
-    .header-left { flex: 1 1 540px; }
+    /* Cabeçalho administrativo compacto: identificação e relógio na mesma linha. */
+    .app-header { align-items: center; gap: 14px; padding: 13px 18px; }
+    .header-left { flex: 1 1 auto; align-items: center; gap: 14px; min-width: 0; }
+    .header-logo { width: 74px; height: 74px; min-width: 74px; }
+    .header-text { min-width: 0; }
+    .header-text h1 { font-size: 22px; line-height: 1.18; margin-bottom: 4px; }
+    .header-text p { font-size: 10px; line-height: 1.25; letter-spacing: .25px; margin-top: 2px; }
     .top-bar-info-bloco {
+      flex: 0 0 auto;
       margin-left: auto;
-      align-self: flex-start;
+      align-self: center;
+      display: flex;
+      align-items: center;
       justify-content: flex-end;
+      gap: 10px;
       max-width: 100%;
+      flex-wrap: nowrap;
+      padding: 8px 10px;
     }
+    .clock-panel {
+      min-width: 238px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      padding: 2px 5px;
+      color: #fff;
+    }
+    .clock-location {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: rgba(255,255,255,.78);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1.1px;
+      line-height: 1.1;
+      text-transform: uppercase;
+    }
+    .clock-location-dot {
+      width: 6px;
+      height: 6px;
+      flex: 0 0 6px;
+      border-radius: 50%;
+      background: #7dd3a8;
+      box-shadow: 0 0 0 3px rgba(125,211,168,.15);
+    }
+    .clock-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .clock-time {
+      color: #fff;
+      font-size: 25px;
+      font-weight: 800;
+      letter-spacing: .7px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .clock-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      min-width: 0;
+      text-align: right;
+      line-height: 1.15;
+    }
+    .clock-weekday { color: #fff; font-size: 9px; font-weight: 800; letter-spacing: .55px; white-space: nowrap; }
+    .clock-date { color: rgba(255,255,255,.72); font-size: 9px; font-weight: 600; white-space: nowrap; }
+    .top-bar-info-bloco #passwordSelfServiceStack { gap: 7px; }
+    .top-bar-info-bloco #passwordSelfService {
+      border-color: rgba(255,255,255,.28);
+      background: rgba(255,255,255,.13);
+      color: #fff;
+      box-shadow: none;
+    }
+    .top-bar-info-bloco #passwordSelfService:hover { background: rgba(255,255,255,.23); }
     @media (max-width: 1120px) {
+      .app-header { align-items: stretch; }
       .header-left { flex-basis: 100%; }
       .top-bar-info-bloco {
         width: fit-content;
         max-width: 100%;
         margin-left: auto;
         align-self: flex-end;
-        justify-content: flex-end;
       }
     }
     @media (max-width: 650px) {
+      .app-header { padding: 13px; }
       .header-left { align-items: flex-start; }
-      .header-logo { width: 64px; height: 64px; min-width: 64px; }
-      .header-text h1 { font-size: 18px; }
-      .top-bar-info-bloco {
-        width: 100%;
-        justify-content: flex-start;
-      }
+      .header-logo { width: 60px; height: 60px; min-width: 60px; }
+      .header-text h1 { font-size: 17px; }
+      .header-text p { font-size: 9px; }
+      .top-bar-info-bloco { width: 100%; justify-content: space-between; gap: 6px; }
+      .clock-panel { min-width: 0; flex: 1 1 auto; }
+      .clock-time { font-size: 22px; }
     }
 
   
@@ -515,13 +583,21 @@
           <h1>CONTROLE DE SAÍDA - TERMO DE COMPROMISSO</h1>
           <p>SISTEMA DE GESTÃO E CONTROLE</p>
           <p>SUPERVISÃO DE MONITORAMENTO ELETRÔNICO - SME</p>
+          <p>CENTRAL DE MONITORAMENTO ELETRÔNICO - CME</p>
           <p>SECRETARIA DE ESTADO DE ADMINISTRAÇÃO PENITENCIÁRIA</p>
         </div>
       </div>
-      <div class="top-bar-info-bloco">
-        <span class="timer-display" id="topBarInfo">CARREGANDO...</span>
-        <button id="btnLimparCache" class="btn-cache" style="display:none" onclick="limparCache()">🗄 LIMPAR CACHE</button>
-        <button id="btnProcessar" class="btn-cache" style="display:none" onclick="abrirModalSenha()">⚡ PROCESSAR</button>
+      <div class="top-bar-info-bloco" aria-label="Data e hora de São Luís">
+        <div class="clock-panel">
+          <div class="clock-location"><span class="clock-location-dot" aria-hidden="true"></span><span>SÃO LUÍS · MA</span></div>
+          <div class="clock-main">
+            <strong class="clock-time" id="clockTime">--:--:--</strong>
+            <div class="clock-meta">
+              <span class="clock-weekday" id="clockWeekday">CARREGANDO</span>
+              <span class="clock-date" id="clockDate">--/--/----</span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -906,13 +982,19 @@
 
     function atualizarTimerDisplay() {
       const agora = new Date();
-      const dia = String(agora.getDate()).padStart(2, '0');
-      const mes = String(agora.getMonth() + 1).padStart(2, '0');
-      const ano = agora.getFullYear();
-      const horas = String(agora.getHours()).padStart(2, '0');
-      const minutos = String(agora.getMinutes()).padStart(2, '0');
-      const segundos = String(agora.getSeconds()).padStart(2, '0');
-      document.getElementById('topBarInfo').textContent = `SÃO LUIS/MA, ${dia}/${mes}/${ano} ÀS ${horas}:${minutos}:${segundos} 🔄 ATUALIZANDO EM: ${segundosRestantes}S`;
+      const fuso = "America/Fortaleza";
+      const hora = new Intl.DateTimeFormat("pt-BR", {
+        timeZone: fuso, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+      }).format(agora);
+      const diaSemana = new Intl.DateTimeFormat("pt-BR", {
+        timeZone: fuso, weekday: "long"
+      }).format(agora);
+      const data = new Intl.DateTimeFormat("pt-BR", {
+        timeZone: fuso, day: "2-digit", month: "long", year: "numeric"
+      }).format(agora);
+      document.getElementById("clockTime").textContent = hora;
+      document.getElementById("clockWeekday").textContent = diaSemana.toLocaleUpperCase("pt-BR");
+      document.getElementById("clockDate").textContent = data.toLocaleUpperCase("pt-BR");
     }
 
     function isMariaDaPenha(valor) {
@@ -1126,7 +1208,6 @@
       });
     }
     function limparBusca() { document.getElementById('campoBusca').value = ''; definirMotivoAtivo(null); aplicarTodosFiltros(); }
-    function limparCache() { google.script.run.withSuccessHandler(r => mostrarToast(r.message || 'Cache limpo!', 'success')).limparCacheHTML(); }
     function gerarDemonstrativo() { window.print(); }
     function escaparTexto(t) { if (!t) return ''; return t.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t'); }
     function formatarDataExibicao(d) { if (!d) return ''; const m = d.toString().match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : d.toString(); }
