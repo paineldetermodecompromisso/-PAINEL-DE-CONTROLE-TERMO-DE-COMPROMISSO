@@ -1040,18 +1040,18 @@ function legacyImportStatus(message,isError){
 }
 function submitLegacyOperatorAccounts(entries){
   const btn=el("selectLegacyOperators");
-  btn.disabled=true;btn.textContent="CADASTRANDO AS 28 CONTAS...";
-  feedback("listFeedback","Arquivo validado. Enviando as 28 contas para o cadastro seguro...","success");
+  btn.disabled=true;btn.textContent="SINCRONIZANDO AS 28 SENHAS...";
+  feedback("listFeedback","Arquivo validado. Gravando as 28 senhas padrão com criptografia...","success");
   google.script.run.withSuccessHandler(r=>{
     btn.disabled=false;btn.textContent="SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES";
     if(r&&r.success){
       el("legacyOperatorSource").value="";
-      legacyImportStatus(r.message||"Cadastro concluído.",false);
-      feedback("listFeedback",r.message||"Cadastro coletivo concluído.","success");
+      legacyImportStatus(r.message||"Sincronização concluída.",false);
+      feedback("listFeedback",r.message||"Sincronização das senhas padrão concluída.","success");
       loadUsers();
     }else{
       legacyImportStatus((r&&r.error)||"O cadastro não foi concluído.",true);
-      feedback("listFeedback",(r&&r.error)||"Não foi possível cadastrar as contas.","error");
+      feedback("listFeedback",(r&&r.error)||"Não foi possível sincronizar as senhas padrão.","error");
     }
   }).withFailureHandler(error=>{
     btn.disabled=false;btn.textContent="SINCRONIZAR SENHAS PADRÃO DAS 28 UNIDADES";
