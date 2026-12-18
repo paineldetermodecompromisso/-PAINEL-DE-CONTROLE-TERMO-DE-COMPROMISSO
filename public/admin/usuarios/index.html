@@ -15,7 +15,12 @@ body{margin:0;min-height:100vh;padding:24px;background:linear-gradient(160deg,#d
 .header{background:#fff;border-radius:15px;padding:18px 22px;margin-bottom:18px;box-shadow:0 10px 30px rgba(11,58,110,.14);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .header h1{margin:0;font-size:22px;color:#12304f}
 .header p{margin:5px 0 0;color:#667085;font-size:12px}
-.header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.header-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:nowrap;margin-left:auto}
+.header-actions.auth-page-actions{margin:0;gap:9px}
+.header-actions>.btn,.header-actions .auth-page-logout,#passwordSelfService{height:38px;min-height:38px;display:inline-flex;align-items:center;justify-content:center}
+.header-actions #passwordSelfServiceStack{display:flex;flex-direction:row;align-items:center;gap:9px;min-width:0}
+.header-actions #passwordSelfService{background:linear-gradient(135deg,#eaf2fc,#dce9f8);border:1px solid #c7d8eb;color:#164875;box-shadow:0 2px 6px rgba(18,55,82,.08);font-size:10px}
+.header-actions #passwordSelfService:hover{background:#d7e5f6}
 .btn{border:0;border-radius:9px;padding:10px 14px;font-size:11px;font-weight:800;cursor:pointer;transition:all .18s ease;font-family:inherit;white-space:nowrap}
 .btn:disabled{opacity:.55;cursor:not-allowed}
 .primary{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:white}
@@ -25,7 +30,7 @@ body{margin:0;min-height:100vh;padding:24px;background:linear-gradient(160deg,#d
 .danger{background:#fff0f0;color:#b42318;border:1px solid #fecaca}
 .danger:hover{background:#fee2e2}
 .success-btn{background:#e8f5e9;color:#166534;border:1px solid #bbf7d0}
-.grid{display:grid;grid-template-columns:minmax(300px,.58fr) minmax(900px,1.82fr);gap:18px;align-items:stretch}
+.grid{display:grid;grid-template-columns:minmax(300px,.58fr) minmax(900px,1.82fr);gap:18px;align-items:stretch}\n.grid>section:first-child{align-self:start}
 .card{background:#fff;border-radius:15px;padding:22px;box-shadow:0 5px 20px rgba(11,58,110,.1);min-width:0}
 h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .field{margin-bottom:13px}
@@ -125,7 +130,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 
 @media(max-width:1280px){.grid{grid-template-columns:minmax(280px,.55fr) minmax(820px,1.45fr)}}
 @media(max-width:1100px){.grid{grid-template-columns:1fr}.table-wrap{max-height:470px;overflow:auto}.table{min-width:1080px}}
-@media(max-width:800px){body{padding:12px}.grid{grid-template-columns:1fr}.units{grid-template-columns:1fr}.header h1{font-size:18px}.header-actions{margin-left:0}}
+@media(max-width:800px){body{padding:12px}.grid{grid-template-columns:1fr}.units{grid-template-columns:1fr}.header h1{font-size:18px}.header-actions{width:100%;margin-left:0;justify-content:flex-start;flex-wrap:wrap}.header-actions.auth-page-actions{width:100%;justify-content:flex-start}.header-actions #passwordSelfServiceStack{flex-wrap:wrap}}
 
 /* Excel incremental import and server quota dashboard */
 .tools-stack{display:grid;grid-template-columns:1fr;gap:18px;margin-top:18px}
