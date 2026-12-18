@@ -1540,7 +1540,7 @@ export default {
           const account=selection&&typeof selection==="object"?selection:{};
           return await handleLogin(request,env,{
             front:body.front === "chat_admin" ? "chat_admin" : "admin",
-            role:account.role,unitCode:account.unitCode||null,password
+            role:account.role,unitCode:account.unitCode||null,userId:account.userId||null,password
           });
         }
         const cookieName=body.front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
