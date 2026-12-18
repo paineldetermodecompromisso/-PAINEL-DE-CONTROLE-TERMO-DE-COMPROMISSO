@@ -333,7 +333,7 @@ async function listMessages(env, conversationId, cursor = null) {
       ORDER BY created_at DESC,id DESC LIMIT 200
     `).bind(conversationId).all();
   }
-  const messages = (result.results || []).reverse();
+  const messages = cursor?.createdAt ? (result.results || []) : (result.results || []).reverse();
   if (!messages.length) return messages;
   const placeholders = messages.map(() => "?").join(",");
   const attachments = await env.DB.prepare(
