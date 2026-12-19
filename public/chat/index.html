@@ -286,8 +286,7 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
  $("closeConversation").onclick=clearSelection;
  $("openCompletedConversations").onclick=openCompletedConversations;
  $("closeCompletedConversations").onclick=closeCompletedConversations;
- 
- 
+
  $("completedConversationSearch").oninput=drawCompletedConversations;
  $("selectAllCompleted").onclick=()=>{const q=$("completedConversationSearch").value.trim().toLocaleLowerCase("pt-BR"),visible=completedConversations.filter(c=>(completedEscape(c.user_name)+" "+completedEscape(c.unit_code)+" "+completedEscape(c.last_body)).toLocaleLowerCase("pt-BR").includes(q)),all=visible.length&&visible.every(c=>completedSelectedIds.has(c.id));visible.forEach(c=>{if(all)completedSelectedIds.delete(c.id);else completedSelectedIds.add(c.id);});drawCompletedConversations();};
  $("deleteCompletedButton").onclick=()=>{if(!completedSelectedIds.size||completedDeleteBusy)return;$("confirmDeleteCompletedDescription").textContent="Você selecionou "+completedSelectedIds.size+" conversa(s). Todas as mensagens e mídias associadas serão apagadas definitivamente do histórico. Esta ação não pode ser desfeita.";$("confirmDeleteCompletedModal").style.display="flex";$("confirmDeleteCompleted").focus();};
