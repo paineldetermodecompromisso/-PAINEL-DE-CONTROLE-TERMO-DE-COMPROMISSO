@@ -954,6 +954,71 @@ async function handleChat(request, env, user, url) {
     return json({ success: true, discarded });
   }
 
+  if (path === "/api/chat/admin/completed-conversations" && request.method === "GET") {
+    if (user.role !== "super_admin" || user.chat_front !== "chat_admin") throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "Acesso exclusivo ao superadministrador.", "authorization");
+    const rows = await env.DB.prepare(\`
+      SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,'respondido' AS status
+      FROM chat_conversations c
+      JOIN chat_messages m ON m.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1)
+      WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL AND m.sender_role='super_admin'
+      ORDER BY COALESCE(c.last_message_at,c.updated_at,c.created_at) DESC,c.id
+    \`).all();
+    return json({ success: true, conversations: rows.results || [] });
+  }
+
+  if (path === "/api/chat/admin/conversations" && request.method === "DELETE") {
+    if (user.role !== "super_admin" || user.chat_front !== "chat_admin") throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "Acesso exclusivo ao superadministrador.", "authorization");
+    const body = await request.json().catch(() => null);
+    if (!body || !Array.isArray(body.conversationIds)) throw new ChatError(400, "CHAT_DELETE_IDS_REQUIRED", "Selecione ao menos uma conversa concluída.", "validation");
+    const rawIds = body.conversationIds;
+    if (!rawIds.length || rawIds.length > 500 || rawIds.some((id) => typeof id !== "string" || !id.trim() || id.length > 80)) {
+      throw new ChatError(400, "CHAT_DELETE_IDS_INVALID", "A seleção de conversas é inválida.", "validation");
+    }
+    const ids = [...new Set(rawIds.map((id) => id.trim()))];
+    if (!ids.length || ids.length > 500) throw new ChatError(400, "CHAT_DELETE_IDS_INVALID", "A seleção de conversas é inválida.", "validation");
+    const idsJson = JSON.stringify(ids);
+    const selectedRows = await env.DB.prepare(\`
+      SELECT c.id,(SELECT sender_role FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) AS last_sender_role
+      FROM chat_conversations c
+      WHERE c.id IN (SELECT value FROM json_each(?1)) AND c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL
+        AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id)
+    \`).bind(idsJson).all();
+    const foundRows = selectedRows.results || [];
+    if (foundRows.length !== ids.length) throw new ChatError(404, "CHAT_DELETE_CONVERSATION_NOT_FOUND", "Uma ou mais conversas não foram encontradas. Atualize a lista e tente novamente.", "conversation_authorization");
+    if (foundRows.some((row) => row.last_sender_role !== "super_admin")) throw new ChatError(409, "CHAT_DELETE_CONVERSATION_NOT_COMPLETED", "Somente conversas respondidas podem ser excluídas. Atualize a lista antes de tentar novamente.", "conversation_state");
+    const eligibleCountSql = \`
+      SELECT COUNT(*) FROM chat_conversations c
+      WHERE c.id IN (SELECT value FROM json_each(?1)) AND c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL
+        AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id)
+        AND (SELECT sender_role FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1)='super_admin'
+    \`;
+    const batch = await env.DB.batch([
+      env.DB.prepare(\`
+        INSERT OR IGNORE INTO chat_media_cleanup_jobs(id,object_key,reason,created_at)
+        SELECT lower(hex(randomblob(16))),assets.object_key,'admin_conversation_delete',?3
+        FROM (SELECT object_key FROM chat_attachments WHERE conversation_id IN (SELECT value FROM json_each(?1))
+          UNION SELECT object_key FROM chat_upload_tickets WHERE conversation_id IN (SELECT value FROM json_each(?1))) assets
+        WHERE (\${eligibleCountSql})=?2
+      \`).bind(idsJson, ids.length, nowIso()),
+      env.DB.prepare(\`
+        DELETE FROM chat_conversations WHERE id IN (SELECT value FROM json_each(?1))
+          AND user_role IN ('unit','operator') AND unit_code IS NOT NULL
+          AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=chat_conversations.id)
+          AND (SELECT sender_role FROM chat_messages WHERE conversation_id=chat_conversations.id ORDER BY created_at DESC,id DESC LIMIT 1)='super_admin'
+          AND (\${eligibleCountSql})=?2
+      \`).bind(idsJson, ids.length),
+    ]);
+    const deletedCount = Number(batch?.[1]?.meta?.changes || 0);
+    if (deletedCount !== ids.length) throw new ChatError(409, "CHAT_DELETE_CONVERSATION_CHANGED", "Uma conversa mudou de estado durante a exclusão. Nenhuma conversa foi removida; atualize a lista e tente novamente.", "conversation_state");
+    let mediaCleanup = { pending: null };
+    try { mediaCleanup = await drainChatMediaCleanupQueue(env, request, Math.max(100, ids.length * 20)); }
+    catch (error) {
+      const info = safeUploadError(error);
+      diagnostic(request,{step:"admin_conversation_media_cleanup",status:500,code:"CHAT_ADMIN_MEDIA_CLEANUP_QUEUE_FAILED",d1Outcome:"conversation_deleted_media_cleanup_queued",d1ErrorName:info.errorName,d1ErrorMessage:info.errorMessage,level:"error"});
+    }
+    return json({success:true,deletedCount,pendingMediaCleanup:mediaCleanup.pending});
+  }
+
   if (path === "/api/chat/admin/conversations" && request.method === "GET") {
     if (user.role !== "super_admin") throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "Acesso exclusivo ao superadministrador.", "authorization");
     // Primeiro confirma que a leitura da lista terminou. Uma falha nesta consulta não marca nada como entregue.
@@ -1069,7 +1134,27 @@ async function handleChat(request, env, user, url) {
   throw new ChatError(404, "CHAT_ROUTE_NOT_FOUND", "Rota do chat não encontrada.", "routing");
 }
 
+async function drainChatMediaCleanupQueue(env, request = null, limit = 500) {
+  const result = await env.DB.prepare(\`
+    SELECT id,object_key FROM chat_media_cleanup_jobs ORDER BY created_at,id LIMIT ?
+  \`).bind(limit).all();
+  let deletedObjects=0,failedObjects=0;
+  for(const job of result.results||[]){
+    try{await env.CHAT_MEDIA.delete(job.object_key);await env.DB.prepare("DELETE FROM chat_media_cleanup_jobs WHERE id=?").bind(job.id).run();deletedObjects++;}
+    catch(error){
+      failedObjects++;const info=safeUploadError(error);
+      try{await env.DB.prepare(\`UPDATE chat_media_cleanup_jobs SET attempts=attempts+1,last_error=?,last_attempt_at=? WHERE id=?\`).bind(info.errorMessage.slice(0,500),nowIso(),job.id).run();}catch(_){}
+      if(request)diagnostic(request,{step:"admin_conversation_media_object_delete",status:500,code:"CHAT_ADMIN_MEDIA_OBJECT_DELETE_FAILED",d1Outcome:"media_cleanup_retry_scheduled",d1ErrorName:info.errorName,d1ErrorMessage:info.errorMessage,level:"error"});
+      else console.error(JSON.stringify({event:"chat_media_cleanup_retry",code:"CHAT_ADMIN_MEDIA_OBJECT_DELETE_FAILED",errorName:info.errorName,errorMessage:info.errorMessage}));
+    }
+  }
+  const pendingRow=await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_media_cleanup_jobs").first();
+  return {deletedObjects,failedObjects,pending:Number(pendingRow?.total||0)};
+}
+
 async function cleanupChat(env) {
+  try { await drainChatMediaCleanupQueue(env, null, 500); }
+  catch(error){const info=safeUploadError(error);console.error(JSON.stringify({event:"chat_media_cleanup_retry",code:"CHAT_MEDIA_CLEANUP_QUEUE_READ_FAILED",errorName:info.errorName,errorMessage:info.errorMessage}));}
   const expiredAttachments = await env.DB.prepare("SELECT object_key FROM chat_attachments WHERE expires_at<=? LIMIT 500").bind(nowIso()).all();
   for (const row of expiredAttachments.results || []) await env.CHAT_MEDIA.delete(row.object_key);
   await env.DB.prepare("DELETE FROM chat_messages WHERE expires_at<=?").bind(nowIso()).run();
