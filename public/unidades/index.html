@@ -780,8 +780,8 @@ body [contenteditable=""] {
 @media(prefers-reduced-motion:reduce){.modal-close{transition:none}.modal-close:hover{transform:none}}
 .modal-listagem-content,.modal-filtros-pdf-content,.modal-edicao-content,.modal-content,.modal-calendario-content,.modal-detalhe-agendamento-content,.modal-arquivo-salvo-content,.modal-radar-content{position:relative}
 .modal-listagem-header-visualizar,.modal-filtros-pdf-header{padding-right:68px}
-.modal-close{position:absolute!important;top:16px!important;right:16px!important;z-index:50;animation:none!important;transform:none!important;transition:background-color .12s ease,border-color .12s ease,color .12s ease,box-shadow .12s ease!important}
-.modal-close:hover{transform:none!important}
+.modal-close{position:absolute!important;top:16px!important;right:16px!important;z-index:50;animation:none!important;transform:none!important;transform-origin:center!important;transition:transform .2s ease,background-color .12s ease,border-color .12s ease,color .12s ease,box-shadow .12s ease!important}
+.modal-close:hover{transform:rotate(4deg)!important;transform-origin:center!important}
 .modal-close svg{animation:none!important;transform:none!important}
 </style>
 </head>
@@ -2225,7 +2225,8 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
       .footer-tipo-termo { position: absolute; top: 0; right: 15mm; transform: translateY(calc(-100% - 2px)); font-size: 10px; color: #999; font-style: italic; }
       .watermark { position: absolute; top: 32%; left: 50%; margin-left: -170px; width: 340px; opacity: 0.13; pointer-events: none; }
       @media print { body { background: none; padding: 0; } .page { box-shadow: none; margin: 0; width: 210mm; min-height: 297mm; } .footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; margin: 0; } }
-    </style>
+    @media(prefers-reduced-motion:reduce){.modal-close{transition:none!important}.modal-close:hover{transform:none!important}}
+</style>
   </head>
   <body>
     <div class="page">
