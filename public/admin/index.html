@@ -600,6 +600,18 @@ html.admin-auth-pending body>*:not(#adminAuthOverlay){visibility:hidden!importan
 html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:19999;background:linear-gradient(135deg,#1c4774 0%,#597ba6 55%,#1b3e66 100%)}
 #adminAuthOverlay{z-index:20000}
 </style>
+<style id="modal-close-standard">
+.modal-content,.radar-modal{position:relative}
+.modal-header,.radar-modal-head{padding-right:68px}
+.modal-close{display:inline-flex!important;align-items:center;justify-content:center;width:36px;height:36px;min-width:36px;padding:0!important;margin:0;box-sizing:border-box;border:1px solid rgba(71,84,103,.28);border-radius:10px;background:#f2f4f7;color:#344054;font-size:0!important;line-height:1;cursor:pointer;flex-shrink:0;transition:transform .2s ease,background-color .2s ease,border-color .2s ease,color .2s ease}
+.modal-close svg{display:block;width:19px;height:19px;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;fill:none;pointer-events:none}
+.modal-close:hover{background:#e7ebf0;border-color:#aab4c0;color:#243447;transform:rotate(4deg)}
+[data-close-tone="surface"] .modal-close{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.42);color:#fff}
+[data-close-tone="surface"] .modal-close:hover{background:rgba(255,255,255,.25);border-color:rgba(255,255,255,.72);color:#fff;transform:rotate(4deg)}
+.modal-close:focus-visible{outline:3px solid rgba(31,111,208,.42);outline-offset:3px}
+@media(max-width:600px){.modal-close{width:34px;height:34px;min-width:34px}}
+@media(prefers-reduced-motion:reduce){.modal-close{transition:none}.modal-close:hover{transform:none}}
+</style>
 </head>
 <body>
   <script src="/shared/password-change.js"></script>
@@ -806,7 +818,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           <h2>Radar de Pendências Antigas</h2>
           <p>Confira as pendências mais antigas e priorize a conclusão.</p>
         </div>
-        <button class="radar-close" onclick="fecharModalRadar()">✕</button>
+        <button class="modal-close radar-close" onclick="fecharModalRadar()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       </div>
       <div class="radar-summary">
         <div class="radar-box red"><b id="radarBox30">0</b><span>30 dias ou mais</span></div>
@@ -822,9 +834,9 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
   </div>
 
   <!-- MODAL OBSERVAÇÃO -->
-  <div class="modal-overlay" id="modalObservacao">
+  <div class="modal-overlay" id="modalObservacao" data-close-tone="surface">
     <div class="modal-content">
-      <div class="modal-header"><h2>📝 OBSERVAÇÃO DO REGISTRO</h2><button class="modal-close" onclick="fecharModal()">✕</button></div>
+      <div class="modal-header"><h2>📝 OBSERVAÇÃO DO REGISTRO</h2><button class="modal-close" onclick="fecharModal()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
       <div class="modal-content-inner">
         <div class="modal-info-registro" id="modalInfoRegistro"><div class="modal-avatar">👤</div><div class="modal-info-dados" id="modalInfoDados"></div></div>
         <div class="modal-primeiro-termo" id="modalPrimeiroTermo"><h4>📅 REGISTRO DO 1º TERMO</h4><p id="modalDataPrimeiroTermo"></p><p class="dias-contador" id="modalDiasPrimeiroTermo"></p></div>
@@ -844,7 +856,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           <h2>Relação Maria da Penha</h2>
           <p>Acompanhe os monitorados com medida protetiva e as datas de retorno.</p>
         </div>
-        <button class="radar-close" onclick="fecharModalMariaPenha()">✕</button>
+        <button class="modal-close radar-close" onclick="fecharModalMariaPenha()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       </div>
       <div class="radar-summary">
         <div class="radar-box red"><b id="mariaBoxTotal">0</b><span>Total monitorados</span></div>
@@ -884,7 +896,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           <p>Termos emitidos por unidade, separados entre CME e SME.</p>
         </div>
         <button class="radar-pdf" onclick="gerarPDFUnidades()">🖨️ PDF</button>
-        <button class="radar-close" onclick="fecharModalUnidades()">✕</button>
+        <button class="modal-close radar-close" onclick="fecharModalUnidades()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       </div>
       <div class="radar-summary">
         <div class="radar-box blue"><b id="unidBoxTotal">0</b><span>Total de termos</span></div>
@@ -911,7 +923,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           <h2>Arquivo de Concluídos</h2>
           <p>Os termos arquivados serão preservados em armazenamento privado.</p>
         </div>
-        <button class="radar-close" onclick="fecharModalArquivoConcluidos()">✕</button>
+        <button class="modal-close radar-close" onclick="fecharModalArquivoConcluidos()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       </div>
       <div style="padding:18px 20px;display:flex;flex-direction:column;gap:14px">
         <div>
@@ -948,7 +960,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           <h2>Limpar Registro</h2>
           <p>Digite o nome ou a matrícula para localizar o registro.</p>
         </div>
-        <button class="radar-close" onclick="fecharModalLimparRegistro()">✕</button>
+        <button class="modal-close radar-close" onclick="fecharModalLimparRegistro()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       </div>
       <div class="limpar-busca-bloco">
         <input type="text" id="limparBusca" class="search-input-header" placeholder="Digite o nome ou a matrícula..." oninput="renderizarResultadosLimpar()" autocomplete="off">

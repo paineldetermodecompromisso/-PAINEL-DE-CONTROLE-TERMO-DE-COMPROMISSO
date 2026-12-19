@@ -1074,6 +1074,18 @@ body [contenteditable=""] {
 </style>
   <script>window.APP_CONFIG = { front: "units" };</script>
   <script src="/shared/gs-bridge.js"></script>
+<style id="modal-close-standard">
+.modal-content,.modal-listagem-header,.pdf-header,.modal-edicao-content,.modal-calendario-content,.modal-detalhe-agendamento-content,.modal-arquivo-salvo-content,.modal-radar-content{position:relative}
+.modal-listagem-header,.pdf-header,.modal-edicao-header-visualizar,.modal-header,.modal-calendario-header,.modal-detalhe-agendamento-header{padding-right:68px}
+.modal-close{display:inline-flex!important;align-items:center;justify-content:center;width:36px;height:36px;min-width:36px;padding:0!important;margin:0;box-sizing:border-box;border:1px solid rgba(71,84,103,.28);border-radius:50%;background:#f2f4f7;color:#344054;font-size:0!important;line-height:1;cursor:pointer;flex-shrink:0;transition:transform .2s ease,background-color .2s ease,border-color .2s ease,color .2s ease;vertical-align:middle}
+.modal-close svg{display:block;width:19px;height:19px;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;fill:none;pointer-events:none}
+.modal-close:hover{background:#e7ebf0;border-color:#aab4c0;color:#243447;transform:rotate(4deg)}
+[data-close-tone="danger"] .modal-close{background:#dc3545;border-color:#dc3545;color:#fff;box-shadow:0 1px 3px rgba(220,53,69,.18)}
+[data-close-tone="danger"] .modal-close:hover{background:#c82333;border-color:#c82333;color:#fff;transform:rotate(4deg)}
+.modal-close:focus-visible{outline:3px solid rgba(31,111,208,.42);outline-offset:3px}
+@media(max-width:600px){.modal-close{width:34px;height:34px;min-width:34px}.modal-close svg{width:18px;height:18px}}
+@media(prefers-reduced-motion:reduce){.modal-close{transition:none}.modal-close:hover{transform:none}}
+</style>
 </head>
 <body>
   <script src="/shared/password-change.js"></script>
@@ -1170,14 +1182,14 @@ body [contenteditable=""] {
   </div>
   
   <!-- MODAIS -->
-  <div id="modalListagem" class="modal-listagem">
+  <div id="modalListagem" class="modal-listagem" data-close-tone="danger">
     <div class="modal-listagem-content">
       <div class="modal-listagem-header-visualizar">
         <div class="modal-listagem-header-titulo">
           <h2>📋 TERMOS REGISTRADOS</h2>
           <span class="unidade-legenda" id="modalUnidadeLegenda"></span>
         </div>
-        <button class="close-modal-listagem-circulo" onclick="fecharModalListagem()">&times;</button>
+        <button class="modal-close close-modal-listagem-circulo" onclick="fecharModalListagem()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       </div>
       <div class="modal-listagem-body-visualizar">
         <div class="modal-dropdowns-legenda">
@@ -1246,9 +1258,9 @@ body [contenteditable=""] {
       <div class="modal-transferir-sucesso-barra"></div>
     </div>  </div>
   
-  <div id="modalFiltrosPDF" class="modal-filtros-pdf">
+  <div id="modalFiltrosPDF" class="modal-filtros-pdf" data-close-tone="danger">
     <div class="modal-filtros-pdf-content" id="modalFiltrosPDFContent">
-      <div class="modal-filtros-pdf-header"><div class="pdf-header-icone">📄</div><div class="pdf-header-textos"><h2>GERAR DEMONSTRATIVO PDF</h2><div class="pdf-header-sub">Filtre os termos e gere o demonstrativo da unidade</div></div><button class="close-modal-filtros-circulo" onclick="fecharModalFiltrosPDF()">&times;</button></div>
+      <div class="modal-filtros-pdf-header"><div class="pdf-header-icone">📄</div><div class="pdf-header-textos"><h2>GERAR DEMONSTRATIVO PDF</h2><div class="pdf-header-sub">Filtre os termos e gere o demonstrativo da unidade</div></div><button class="modal-close close-modal-filtros-circulo" onclick="fecharModalFiltrosPDF()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
       <div class="modal-filtros-pdf-body">
         <div class="pdf-unidade-display" id="pdfUnidadeDisplay"></div>
         <div class="filtros-section"><label>🔍 Buscar por Matricula ou Nome:</label><input type="text" id="pdfBusca" placeholder="Digite Matricula ou Nome..." oninput="this.value = this.value.toUpperCase(); filtrarPDF();"></div>
@@ -1267,9 +1279,9 @@ body [contenteditable=""] {
   
   <div id="modalInfoGeral" class="modal-info-geral"><div class="modal-info-geral-content" id="modalInfoGeralContent"></div></div>
   
-  <div id="modalEdicao" class="modal-edicao">
+  <div id="modalEdicao" class="modal-edicao" data-close-tone="danger">
     <div class="modal-edicao-content">
-      <div class="modal-edicao-header modal-edicao-header-visualizar"><button class="close-modal-edicao-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalEdicao()">&times;</button><div class="modal-obs-avatar-wrapper"><span class="modal-obs-avatar-icon">👤</span></div><div class="modal-obs-nome-header" id="editHeaderNome">-</div><div class="modal-obs-id-header" id="editHeaderId">-</div></div>
+      <div class="modal-edicao-header modal-edicao-header-visualizar"><button class="modal-close close-modal-edicao-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalEdicao()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><div class="modal-obs-avatar-wrapper"><span class="modal-obs-avatar-icon">👤</span></div><div class="modal-obs-nome-header" id="editHeaderNome">-</div><div class="modal-obs-id-header" id="editHeaderId">-</div></div>
       <div class="modal-edicao-body">
         <input type="hidden" id="editRowNumberModal" value="">
         <div class="form-group"><label class="required">MATRICULA SIISP *</label><input type="text" id="edit_id" disabled style="background:#f5f5f5; text-align:center;" class="centered-input"></div>
@@ -1292,25 +1304,25 @@ body [contenteditable=""] {
     </div>
   </div>
   
-  <div id="modalConfirmarConclusao" class="modal"><div class="modal-content" style="position:relative;"><button class="close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalConfirmarConclusao()">&times;</button><div class="modal-header" style="justify-content:center;"><h3 style="text-align:center;">⚠️ CONFIRMAR CONCLUSÃO</h3></div><p style="text-align:left;">Deseja mesmo CONCLUIR PENDÊNCIA da sua unidade? Caso mude de ideia, clique em MANTER COMO PENDENTE. Caso realmente deseje concluir a pendência, clique em CONFIRMAR.</p><div style="text-align:left;font-size:12px;color:#1b2f4a;background:#f3f8fe;border-left:4px solid #1f6fd0;border-radius:8px;padding:10px 14px;margin:10px 0;"><strong>MANTER COMO PENDENTE</strong><br>Explicação: Será utilizado quando houver um ofício emitido, porém ainda existir a possibilidade de alguma demanda complementar relacionada ao assunto. Nesse caso, o acompanhamento deverá permanecer pendente até que não haja mais nenhuma providência ou solicitação adicional.</div><div class="modal-confirm-buttons-center"><button class="btn btn-secondary" onclick="manterComoPendenteConfirmacao()">MANTER COMO PENDENTE</button><button class="btn btn-primary" onclick="confirmarConclusaoFinal()">CONFIRMAR</button></div><div class="modal-confirm-footer-barra"></div></div></div>
+  <div id="modalConfirmarConclusao" class="modal" data-close-tone="danger"><div class="modal-content" style="position:relative;"><button class="modal-close close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalConfirmarConclusao()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><div class="modal-header" style="justify-content:center;"><h3 style="text-align:center;">⚠️ CONFIRMAR CONCLUSÃO</h3></div><p style="text-align:left;">Deseja mesmo CONCLUIR PENDÊNCIA da sua unidade? Caso mude de ideia, clique em MANTER COMO PENDENTE. Caso realmente deseje concluir a pendência, clique em CONFIRMAR.</p><div style="text-align:left;font-size:12px;color:#1b2f4a;background:#f3f8fe;border-left:4px solid #1f6fd0;border-radius:8px;padding:10px 14px;margin:10px 0;"><strong>MANTER COMO PENDENTE</strong><br>Explicação: Será utilizado quando houver um ofício emitido, porém ainda existir a possibilidade de alguma demanda complementar relacionada ao assunto. Nesse caso, o acompanhamento deverá permanecer pendente até que não haja mais nenhuma providência ou solicitação adicional.</div><div class="modal-confirm-buttons-center"><button class="btn btn-secondary" onclick="manterComoPendenteConfirmacao()">MANTER COMO PENDENTE</button><button class="btn btn-primary" onclick="confirmarConclusaoFinal()">CONFIRMAR</button></div><div class="modal-confirm-footer-barra"></div></div></div>
   
   <div id="modalDuplicidade" class="modal-duplicidade"><div class="modal-duplicidade-content"><h3>⚠️ ATENÇÃO ⚠️</h3><p id="duplicidadeMensagem">Esta matrícula já possui um registro cadastrado.</p><p>Deseja editar o registro existente?</p><div class="modal-duplicidade-buttons"><button class="btn btn-secondary" id="btnNaoDuplicidade">Não</button><button class="btn btn-primary" id="btnSimDuplicidade">Sim, Editar</button></div><div class="modal-duplicidade-footer-barra"></div></div></div>
   
   <div id="obsModal" class="modal-obs"><div class="modal-obs-content"><div class="modal-obs-header-visualizar"><div class="modal-obs-avatar-wrapper"><span class="modal-obs-avatar-icon">👤</span></div><div class="modal-obs-nome-header" id="visualizarNomeHeader">-</div><div class="modal-obs-id-header" id="visualizarIdHeader">-</div></div><div class="modal-obs-body-visualizar"><div class="modal-obs-info-card"><div class="modal-obs-info-row"><div class="modal-obs-info-icon">⚠️</div><div class="modal-obs-info-text"><div class="modal-obs-info-label">PARECER DA UNIDADE (MOTIVO)</div><div class="modal-obs-info-value" id="visualizarSituacao">-</div></div></div><div class="modal-obs-info-row"><div class="modal-obs-info-icon">🏷️</div><div class="modal-obs-info-text"><div class="modal-obs-info-label">TIPO DE TERMO</div><div class="modal-obs-info-value" id="visualizarTipoTermo">-</div></div></div><div class="modal-obs-info-row"><div class="modal-obs-info-icon">👁️</div><div class="modal-obs-info-text"><div class="modal-obs-info-label">TIPO DE MONITORADO</div><div class="modal-obs-info-value" id="visualizarTipoMonitorado">-</div></div></div><div class="modal-obs-info-row"><div class="modal-obs-info-icon">👨‍💼</div><div class="modal-obs-info-text"><div class="modal-obs-info-label">SERVIDOR</div><div class="modal-obs-info-value" id="visualizarServidor">-</div></div></div></div><div class="modal-obs-info-card"><div class="modal-obs-info-label" style="text-align:left;margin-bottom:8px;">📋 OBSERVAÇÕES</div><div class="modal-obs-observacao-box" id="visualizarObservacoes">-</div></div><div id="infoPrimeiroTermoContainer"></div><div id="infoOficioEmitidoContainer"></div><div class="modal-obs-buttons-row"><button class="btn-gerar-termo" id="btnGerarTermoVisualizar" onclick="gerarTermoDoVisualizar()">📄 GERAR TERMO</button><button class="btn-editar-visualizar" id="btnEditarVisualizar" onclick="editarDoVisualizar()">EDITAR</button><button class="btn-editar-visualizar" style="background:#ff9800;box-shadow:0 4px 15px rgba(255,152,0,0.3);" onclick="finalizarPendenciaDoVisualizar()">FINALIZAR PENDÊNCIA</button><button class="close-obs-modal" onclick="fecharModalObs()">FECHAR</button></div><span class="timer-popup-text" id="timerPopup">⏱️ Fechará em: <span id="popupSeconds">30</span> segundos</span></div><div class="modal-obs-footer-barra"></div></div></div>
   
-  <div id="confirmModal" class="modal"><div class="modal-content"><div class="modal-header"><h3>🗑️ CONFIRMAR EXCLUSÃO</h3><button class="close-modal-circulo" onclick="fecharModal()">&times;</button></div><p id="confirmMessage">Tem certeza que deseja excluir o registro abaixo?</p><div id="confirmDetails" style="background:#f5f5f5;padding:10px;border-radius:8px;margin:15px 0;font-size:13px;text-align:left;"></div><p style="font-size:12px;color:#dc3545;">⚠️ Esta ação não pode ser desfeita!</p><div class="modal-confirm-buttons"><button class="btn btn-secondary" onclick="fecharModal()">Cancelar</button><button class="btn btn-danger" id="confirmDeleteBtn">Excluir</button></div><div class="modal-confirm-footer-barra"></div></div></div>
+  <div id="confirmModal" class="modal" data-close-tone="danger"><div class="modal-content"><div class="modal-header"><h3>🗑️ CONFIRMAR EXCLUSÃO</h3><button class="modal-close close-modal-circulo" onclick="fecharModal()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div><p id="confirmMessage">Tem certeza que deseja excluir o registro abaixo?</p><div id="confirmDetails" style="background:#f5f5f5;padding:10px;border-radius:8px;margin:15px 0;font-size:13px;text-align:left;"></div><p style="font-size:12px;color:#dc3545;">⚠️ Esta ação não pode ser desfeita!</p><div class="modal-confirm-buttons"><button class="btn btn-secondary" onclick="fecharModal()">Cancelar</button><button class="btn btn-danger" id="confirmDeleteBtn">Excluir</button></div><div class="modal-confirm-footer-barra"></div></div></div>
   
-  <div id="modalLimiteCaracteres" class="modal"><div class="modal-content" style="position:relative;max-width:420px;width:auto;"><button class="close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalLimiteCaracteres()">&times;</button><div class="modal-header" style="justify-content:center;"><h3 style="text-align:center;white-space:nowrap;">⚠️ LIMITE DE CARACTERES</h3></div><p style="text-align:center;white-space:nowrap;">Você excedeu o limite de 40 caracteres!</p><div class="modal-confirm-buttons-center"><button class="btn btn-primary" onclick="fecharModalLimiteCaracteres()">ENTENDI</button></div><div class="modal-confirm-footer-barra"></div></div></div>
+  <div id="modalLimiteCaracteres" class="modal" data-close-tone="danger"><div class="modal-content" style="position:relative;max-width:420px;width:auto;"><button class="modal-close close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalLimiteCaracteres()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><div class="modal-header" style="justify-content:center;"><h3 style="text-align:center;white-space:nowrap;">⚠️ LIMITE DE CARACTERES</h3></div><p style="text-align:center;white-space:nowrap;">Você excedeu o limite de 40 caracteres!</p><div class="modal-confirm-buttons-center"><button class="btn btn-primary" onclick="fecharModalLimiteCaracteres()">ENTENDI</button></div><div class="modal-confirm-footer-barra"></div></div></div>
   
-  <div id="modalPrimeiroTermo" class="modal"><div class="modal-content" style="position:relative;"><button class="close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalPrimeiroTermo()">&times;</button><div class="modal-header" style="justify-content:center;"><h3 style="text-align:center;">📅OBSERVAÇÕES REF. AO REGISTRO</h3></div><p style="text-align:center;" id="modalPrimeiroTermoTexto">Existem outros termos de compromisso anteriores a este que você está emitindo ou este é o primeiro termo que este monitorado realmente está recebendo?</p><div class="modal-confirm-buttons-center"><button class="btn btn-primary" onclick="confirmarPrimeiroTermoSim()">SIM, 1º TERMO EMITIDO!</button><button class="btn btn-secondary" onclick="confirmarPrimeiroTermoNao()">NÃO, POSSUI OUTRO TERMO!</button></div><div class="modal-confirm-footer-barra"></div></div></div>
+  <div id="modalPrimeiroTermo" class="modal" data-close-tone="danger"><div class="modal-content" style="position:relative;"><button class="modal-close close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalPrimeiroTermo()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><div class="modal-header" style="justify-content:center;"><h3 style="text-align:center;">📅OBSERVAÇÕES REF. AO REGISTRO</h3></div><p style="text-align:center;" id="modalPrimeiroTermoTexto">Existem outros termos de compromisso anteriores a este que você está emitindo ou este é o primeiro termo que este monitorado realmente está recebendo?</p><div class="modal-confirm-buttons-center"><button class="btn btn-primary" onclick="confirmarPrimeiroTermoSim()">SIM, 1º TERMO EMITIDO!</button><button class="btn btn-secondary" onclick="confirmarPrimeiroTermoNao()">NÃO, POSSUI OUTRO TERMO!</button></div><div class="modal-confirm-footer-barra"></div></div></div>
   
   <div id="passwordModal" class="password-modal"><div class="password-modal-content"><h3>🔐 AUTORIZAÇÃO NECESSÁRIA</h3><p>Digite a senha para executar o envio forçado:</p><input type="password" id="senhaForcarEnvio" placeholder="Digite a senha" autocomplete="off"><div class="password-modal-buttons"><button class="btn btn-primary" onclick="verificarSenhaForcarEnvio()">Confirmar</button><button class="btn btn-secondary" onclick="fecharModalSenha()">Cancelar</button></div><div class="password-modal-footer-barra"></div></div></div>
   
-  <div id="modalCalendario" class="modal-calendario">
+  <div id="modalCalendario" class="modal-calendario" data-close-tone="danger">
     <div class="modal-calendario-content">
       <div class="modal-calendario-header">
         <h3>📅 AGENDAMENTOS DO MÊS 📅</h3>
-        <button class="close-modal-calendario-circulo" onclick="fecharModalCalendario()">&times;</button>
+        <button class="modal-close close-modal-calendario-circulo" onclick="fecharModalCalendario()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       </div>
       <div class="modal-calendario-body">
         <div class="calendario-esquerda">
@@ -1357,11 +1369,11 @@ body [contenteditable=""] {
     </div>
   </div>
   
-  <div id="modalDetalheAgendamento" class="modal-detalhe-agendamento">
+  <div id="modalDetalheAgendamento" class="modal-detalhe-agendamento" data-close-tone="danger">
     <div class="modal-detalhe-agendamento-content">
       <div class="modal-detalhe-agendamento-header">
         <span id="detalheAgendamentoTitulo">📅 AGENDADOS DO DIA</span>
-        <button class="close-modal-calendario-circulo" onclick="fecharModalDetalheAgendamento()">&times;</button>
+        <button class="modal-close close-modal-calendario-circulo" onclick="fecharModalDetalheAgendamento()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       </div>
       <div id="detalheAgendamentoLista" class="detalhe-agendamento-lista"></div>
     </div>
@@ -1449,9 +1461,9 @@ body [contenteditable=""] {
   </div>
   
   <!-- MODAL ARQUIVO SALVO -->
-  <div id="modalArquivoSalvo" class="modal-arquivo-salvo">
+  <div id="modalArquivoSalvo" class="modal-arquivo-salvo" data-close-tone="danger">
     <div class="modal-arquivo-salvo-content" style="position:relative;max-width:650px;">
-      <button class="close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalArquivoSalvoManual()">&times;</button>
+      <button class="modal-close close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalArquivoSalvoManual()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       <div class="modal-arquivo-salvo-icon">✅</div>
       <h2>ARQUIVO SALVO COM SUCESSO!</h2>
       <p style="white-space:nowrap;">O termo de compromisso foi aberto em uma nova aba para impressão.</p>
@@ -1613,17 +1625,17 @@ body [contenteditable=""] {
   </div>
 
   <!-- MODAL CADASTRO SUCESSO -->
-  <div id="modalRadar" class="modal-radar"><div class="modal-radar-content">
-    <button class="close-modal-circulo modal-radar-fechar" onclick="fecharModalRadar()">&times;</button>
+  <div id="modalRadar" class="modal-radar" data-close-tone="danger"><div class="modal-radar-content">
+    <button class="modal-close close-modal-circulo modal-radar-fechar" onclick="fecharModalRadar()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
     <div class="modal-radar-header"><div class="modal-radar-header-icone"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="8"/><circle class="radar-ping" cx="16" cy="16" r="3" stroke-width="1.5"/><g class="radar-sweep"><path d="M16 16 L16 3 A13 13 0 0 1 27.3 9.5 Z" fill="currentColor" stroke="none" opacity="0.35"/><path d="M16 16 L16 3"/></g><circle class="radar-blip" cx="22" cy="10" r="1.6" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="2.2" fill="currentColor" stroke="none"/></svg></div><div><div class="modal-radar-kicker">Alerta de termos em aberto</div><div class="modal-radar-titulo">Radar de Pendências Antigas</div><div class="modal-radar-desc">Confira os termos pendentes mais antigos e priorize a conclusão.</div></div></div>
     <div class="radar-resumo"><div class="radar-resumo-card mes" id="radarCardMes" onclick="filtrarRadar('mes')"><div class="num" id="radarNumMes">0</div><div class="rot">30 dias ou mais</div><div class="sub">1 mês ou mais</div></div><div class="radar-resumo-card atencao" id="radarCardAtencao" onclick="filtrarRadar('atencao')"><div class="num" id="radarNumAtencao">0</div><div class="rot">15 a 29 dias</div><div class="sub">2 a 4 semanas</div></div><div class="radar-resumo-card semana" id="radarCardSemana" onclick="filtrarRadar('semana')"><div class="num" id="radarNumSemana">0</div><div class="rot">7 a 14 dias</div><div class="sub">1 a 2 semanas</div></div></div>
     <div class="modal-radar-lista" id="radarLista"></div>
     <div class="modal-radar-footer"><span>A contagem considera a data de comparecimento dos termos com situação PENDENTE.</span><button onclick="fecharModalRadar()">Entendido</button></div>
   </div></div>
 
-  <div id="modalPendenciaFinalizada" class="modal-arquivo-salvo" style="z-index: 21000;">
+  <div id="modalPendenciaFinalizada" class="modal-arquivo-salvo" style="z-index: 21000;" data-close-tone="danger">
     <div class="modal-arquivo-salvo-content" style="position:relative;max-width:650px;">
-      <button class="close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalPendenciaFinalizada()">&times;</button>
+      <button class="modal-close close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalPendenciaFinalizada()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       <div class="modal-arquivo-salvo-icon">✅</div>
       <h2>PENDÊNCIA FINALIZADA COM SUCESSO!</h2>
       <p style="white-space:nowrap;">Este registro foi finalizado e sairá da lista de pendências em até 1 minuto.</p>
@@ -1632,9 +1644,9 @@ body [contenteditable=""] {
     </div>
   </div>
 
-  <div id="modalCadastroSucesso" class="modal-arquivo-salvo" style="z-index: 21000;">
+  <div id="modalCadastroSucesso" class="modal-arquivo-salvo" style="z-index: 21000;" data-close-tone="danger">
     <div class="modal-arquivo-salvo-content" style="position:relative;">
-      <button class="close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalCadastroSucesso()">&times;</button>
+      <button class="modal-close close-modal-circulo" style="position:absolute;top:15px;right:15px;" onclick="fecharModalCadastroSucesso()" type="button" aria-label="Fechar modal" title="Fechar modal"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       <div class="modal-arquivo-salvo-icon">✅</div>
       <h2>CADASTRO REALIZADO COM SUCESSO!</h2>
       <p id="cadastroSucessoMensagem">Registro salvo com sucesso!</p>
