@@ -605,9 +605,9 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
 .modal-header,.radar-modal-head{padding-right:68px}
 .modal-close{display:inline-flex!important;align-items:center;justify-content:center;width:36px;height:36px;min-width:36px;padding:0!important;margin:0;box-sizing:border-box;border:1px solid rgba(71,84,103,.28);border-radius:10px;background:#f2f4f7;color:#344054;font-size:0!important;line-height:1;cursor:pointer;flex-shrink:0;transition:transform .2s ease,background-color .2s ease,border-color .2s ease,color .2s ease}
 .modal-close svg{display:block;width:19px;height:19px;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;fill:none;pointer-events:none}
-.modal-close:hover{background:#e7ebf0;border-color:#aab4c0;color:#243447;transform:rotate(4deg)}
+.modal-close:hover{background:#e7ebf0;border-color:#aab4c0;color:#243447;transform:none}
 [data-close-tone="surface"] .modal-close{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.42);color:#fff}
-[data-close-tone="surface"] .modal-close:hover{background:rgba(255,255,255,.25);border-color:rgba(255,255,255,.72);color:#fff;transform:rotate(4deg)}
+[data-close-tone="surface"] .modal-close:hover{background:rgba(255,255,255,.25);border-color:rgba(255,255,255,.72);color:#fff;transform:none}
 .modal-close:focus-visible{outline:3px solid rgba(31,111,208,.42);outline-offset:3px}
 @media(max-width:600px){.modal-close{width:34px;height:34px;min-width:34px}}
 @media(prefers-reduced-motion:reduce){.modal-close{transition:none}.modal-close:hover{transform:none}}
@@ -647,7 +647,16 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
 .modal-close:hover{transform:scale(1.1)!important;box-shadow:0 4px 10px rgba(31,41,55,.14)!important}
 .radar-modal .modal-close:hover{background:#e2e8f0!important;box-shadow:0 4px 10px rgba(31,41,55,.12)!important}
 #modalObservacao .modal-close:hover{background:#dc2626!important;box-shadow:0 4px 10px rgba(220,38,38,.2)!important}
-@media(prefers-reduced-motion:reduce){.modal-close{transition:none!important}.modal-close:hover{transform:none!important}}</style>
+@media(prefers-reduced-motion:reduce){.modal-close{transition:none!important}.modal-close:hover{transform:none!important}}
+/* Hover do X no padrão do modal de referência: aumenta suavemente e realça. */
+.modal-close{border-radius:10px!important;transform:none!important;transform-origin:center!important;transition:transform .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease!important}
+.modal-close:hover{transform:scale(1.1)!important;transform-origin:center!important;background:#eaf4fb!important;border-color:#a9c8df!important;color:#145b86!important;box-shadow:0 4px 12px rgba(28,83,119,.16)!important}
+.radar-modal .modal-close,.radar-modal .modal-close.radar-close{background:var(--gray-soft)!important;border:1px solid var(--border)!important;color:var(--muted)!important}
+.radar-modal .modal-close:hover,.radar-modal .modal-close.radar-close:hover{background:#e2e8f0!important;border-color:#a9c8df!important;color:#145b86!important;transform:scale(1.1)!important;box-shadow:0 4px 12px rgba(28,83,119,.16)!important}
+#modalObservacao .modal-close{background:rgba(255,255,255,.15)!important;border:1px solid rgba(255,255,255,.4)!important;color:#fff!important}
+#modalObservacao .modal-close:hover{background:#dc2626!important;border-color:rgba(255,255,255,.4)!important;color:#fff!important;transform:scale(1.1)!important;box-shadow:0 4px 12px rgba(220,38,38,.2)!important}
+@media(prefers-reduced-motion:reduce){.modal-close{transition:none!important}.modal-close:hover{transform:none!important}}
+</style>
 </head>
 <body>
   <script src="/shared/password-change.js"></script>

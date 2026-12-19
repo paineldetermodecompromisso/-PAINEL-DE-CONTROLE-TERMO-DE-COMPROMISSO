@@ -772,9 +772,9 @@ body [contenteditable=""] {
 .modal-listagem-header,.pdf-header,.modal-edicao-header-visualizar,.modal-header,.modal-calendario-header,.modal-detalhe-agendamento-header{padding-right:68px}
 .modal-close{display:inline-flex!important;align-items:center;justify-content:center;width:36px;height:36px;min-width:36px;padding:0!important;margin:0;box-sizing:border-box;border:1px solid rgba(71,84,103,.28);border-radius:10px;background:#f2f4f7;color:#344054;font-size:0!important;line-height:1;cursor:pointer;flex-shrink:0;transition:transform .2s ease,background-color .2s ease,border-color .2s ease,color .2s ease;vertical-align:middle}
 .modal-close svg{display:block;width:19px;height:19px;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;fill:none;pointer-events:none}
-.modal-close:hover{background:#e7ebf0;border-color:#aab4c0;color:#243447;transform:rotate(4deg)}
+.modal-close:hover{background:#e7ebf0;border-color:#aab4c0;color:#243447;transform:none}
 [data-close-tone="danger"] .modal-close{background:#dc3545;border-color:#dc3545;color:#fff;box-shadow:0 1px 3px rgba(220,53,69,.18)}
-[data-close-tone="danger"] .modal-close:hover{background:#c82333;border-color:#c82333;color:#fff;transform:rotate(4deg)}
+[data-close-tone="danger"] .modal-close:hover{background:#c82333;border-color:#c82333;color:#fff;transform:none}
 .modal-close:focus-visible{outline:3px solid rgba(31,111,208,.42);outline-offset:3px}
 @media(max-width:600px){.modal-close{width:34px;height:34px;min-width:34px}.modal-close svg{width:18px;height:18px}}
 @media(prefers-reduced-motion:reduce){.modal-close{transition:none}.modal-close:hover{transform:none}}
@@ -786,7 +786,13 @@ body [contenteditable=""] {
 
 .modal-close{border-radius:10px!important;transform-origin:center!important;transition:transform .2s ease,background-color .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease!important}
 .modal-close:hover{transform:scale(1.1)!important;box-shadow:0 4px 10px rgba(220,53,69,.18)!important}
-@media(prefers-reduced-motion:reduce){.modal-close{transition:none!important}.modal-close:hover{transform:none!important}}</style>
+@media(prefers-reduced-motion:reduce){.modal-close{transition:none!important}.modal-close:hover{transform:none!important}}
+.modal-close{border-radius:10px!important;transform:none!important;transform-origin:center!important;transition:transform .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease!important}
+.modal-close:hover{transform:scale(1.1)!important;transform-origin:center!important;box-shadow:0 4px 12px rgba(220,53,69,.18)!important}
+[data-close-tone="danger"] .modal-close{background:#dc3545!important;border-color:#dc3545!important;color:#fff!important}
+[data-close-tone="danger"] .modal-close:hover{background:#c82333!important;border-color:#c82333!important;color:#fff!important;transform:scale(1.1)!important;box-shadow:0 4px 12px rgba(220,53,69,.2)!important}
+@media(prefers-reduced-motion:reduce){.modal-close{transition:none!important}.modal-close:hover{transform:none!important}}
+</style>
 </head>
 <body>
   <script src="/shared/password-change.js"></script>
