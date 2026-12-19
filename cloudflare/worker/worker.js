@@ -514,6 +514,323 @@ async function recalcAll(env, unitCode = null) {
     await bumpTermsRevision(env);
   }
 }
+
+const COMPLETED_ARCHIVE_START_DATE = "2027-01-01";
+const COMPLETED_ARCHIVE_BATCH_SIZE = 40;
+const COMPLETED_ARCHIVE_MAX_BATCHES = 5;
+
+async function getCompletedArchiveSettings(env) {
+  const result = await env.DB.prepare("SELECT setting_key,setting_value FROM app_settings WHERE setting_key LIKE 'completed_archive_%'").all();
+  const settings = {};
+  for (const row of (result.results || [])) settings[row.setting_key] = row.setting_value;
+  const retention = Number(settings.completed_archive_retention_days || 90);
+  return {
+    raw: settings,
+    retentionDays: retention === 120 ? 120 : 90,
+    activatedAt: settings.completed_archive_activated_at || null,
+    initialStartedAt: settings.completed_archive_initial_started_at || null,
+    initialDoneAt: settings.completed_archive_initial_done_at || null,
+    initialCutoff: Number(settings.completed_archive_initial_cutoff_row_id || 0),
+    initialCursor: Number(settings.completed_archive_initial_cursor || 0),
+    lastError: settings.completed_archive_last_error || null,
+    lastRunAt: settings.completed_archive_last_run_at || null,
+    archivedTotal: Number(settings.completed_archive_total || 0),
+  };
+}
+
+async function saveCompletedArchiveSettings(env, values) {
+  const now = nowIso();
+  const statements = Object.entries(values).map(([key, value]) =>
+    env.DB.prepare("INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at")
+      .bind(key, String(value), now)
+  );
+  if (statements.length) await env.DB.batch(statements);
+}
+
+async function getCompletedArchiveStatus(env) {
+  const config = await getCompletedArchiveSettings(env);
+  const today = localDateString();
+  const completed = await env.DB.prepare("SELECT COUNT(*) AS total FROM terms WHERE active=1 AND status IN ('CONCLUÍDO','CONCLUIDO') AND archive_bucket='CONCLUIDOS'").first();
+  let initialRemaining = 0;
+  if (config.initialStartedAt && !config.initialDoneAt) {
+    const remaining = await env.DB.prepare("SELECT COUNT(*) AS total FROM terms WHERE active=1 AND row_id<=? AND updated_at<=? AND status IN ('CONCLUÍDO','CONCLUIDO') AND archive_bucket='CONCLUIDOS'")
+      .bind(config.initialCutoff, config.initialStartedAt).first();
+    initialRemaining = Number(remaining?.total || 0);
+  }
+  const eligibleDateReached = today >= COMPLETED_ARCHIVE_START_DATE;
+  return {
+    retentionDays: config.retentionDays,
+    activationDate: COMPLETED_ARCHIVE_START_DATE,
+    activatedAt: config.activatedAt,
+    initialStartedAt: config.initialStartedAt,
+    initialDoneAt: config.initialDoneAt,
+    initialRemaining,
+    currentConcludedCount: Number(completed?.total || 0),
+    archivedTotal: config.archivedTotal,
+    lastRunAt: config.lastRunAt,
+    lastError: config.lastError,
+    storageConfigured: !!env.ARCHIVE_VAULT,
+    eligibleDateReached,
+    canStartInitial: eligibleDateReached && !!env.ARCHIVE_VAULT && !config.initialStartedAt && !config.initialDoneAt,
+    initialInProgress: !!config.initialStartedAt && !config.initialDoneAt,
+    automaticEnabled: !!config.activatedAt && !!config.initialDoneAt,
+  };
+}
+
+async function acquireCompletedArchiveLock(env) {
+  const now = nowIso();
+  const lockValue = new Date(Date.now() + 20 * 60 * 1000).toISOString() + "|" + crypto.randomUUID();
+  const result = await env.DB.prepare("INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES('completed_archive_lock',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at WHERE substr(app_settings.setting_value,1,24)<?")
+    .bind(lockValue, now, now).run();
+  return Number(result.meta?.changes || 0) > 0 ? lockValue : null;
+}
+
+async function releaseCompletedArchiveLock(env, lockValue) {
+  if (!lockValue) return;
+  await env.DB.prepare("DELETE FROM app_settings WHERE setting_key='completed_archive_lock' AND setting_value=?")
+    .bind(lockValue).run();
+}
+
+async function archiveCompletedBatch(env, mode, config, actorUser = null) {
+  if (!env.ARCHIVE_VAULT || typeof env.ARCHIVE_VAULT.put !== "function") {
+    throw new Error("O armazenamento privado de arquivamento não está conectado ao Worker.");
+  }
+  const snapshotAt = nowIso();
+  let sql;
+  let params;
+  if (mode === "initial") {
+    sql = "SELECT * FROM terms WHERE active=1 AND row_id>? AND row_id<=? AND updated_at<=? AND status IN ('CONCLUÍDO','CONCLUIDO') AND archive_bucket='CONCLUIDOS' ORDER BY row_id ASC LIMIT ?";
+    params = [config.initialCursor, config.initialCutoff, config.initialStartedAt, COMPLETED_ARCHIVE_BATCH_SIZE];
+  } else {
+    const ageCutoff = new Date(Date.now() - config.retentionDays * 24 * 60 * 60 * 1000).toISOString();
+    sql = "SELECT * FROM terms WHERE active=1 AND created_at>=? AND created_at<=? AND status IN ('CONCLUÍDO','CONCLUIDO') AND archive_bucket='CONCLUIDOS' ORDER BY created_at ASC,row_id ASC LIMIT ?";
+    params = [config.activatedAt, ageCutoff, COMPLETED_ARCHIVE_BATCH_SIZE];
+  }
+
+  const rowsResult = await env.DB.prepare(sql).bind(...params).all();
+  const rows = rowsResult.results || [];
+  if (!rows.length) {
+    if (mode === "initial") {
+      await saveCompletedArchiveSettings(env, {
+        completed_archive_initial_done_at: snapshotAt,
+        completed_archive_last_run_at: snapshotAt,
+        completed_archive_last_error: "",
+      });
+    } else {
+      await saveCompletedArchiveSettings(env, {
+        completed_archive_last_run_at: snapshotAt,
+        completed_archive_last_error: "",
+      });
+    }
+    return { done: true, processed: 0 };
+  }
+
+  const rowIds = rows.map(row => Number(row.row_id));
+  const recordUuids = rows.map(row => String(row.record_uuid));
+  const placeholders = recordUuids.map(() => "?").join(",");
+  const transfersResult = await env.DB.prepare(
+    "SELECT * FROM term_transfers WHERE record_uuid IN (" + placeholders + ") AND created_at<=? ORDER BY created_at ASC"
+  ).bind(...recordUuids, snapshotAt).all();
+  const transferRows = transfersResult.results || [];
+
+  const pairs = [...new Map(rows.map(row => [
+    String(row.unit_code) + "|" + String(row.matricula),
+    { unit_code: String(row.unit_code), matricula: String(row.matricula) },
+  ])).values()];
+  let sensitiveRows = [];
+  if (pairs.length) {
+    const pairWhere = pairs.map(() => "(unit_code=? AND matricula=?)").join(" OR ");
+    const sensitiveResult = await env.DB.prepare(
+      "SELECT * FROM cadastro_sensitive WHERE (" + pairWhere + ") AND updated_at<=?"
+    ).bind(...pairs.flatMap(pair => [pair.unit_code, pair.matricula]), snapshotAt).all();
+    sensitiveRows = sensitiveResult.results || [];
+  }
+
+  const sortedIds = [...rowIds].sort((a, b) => a - b);
+  const firstId = sortedIds[0];
+  const lastId = sortedIds[sortedIds.length - 1];
+  const day = localDateString(new Date(snapshotAt));
+  const prefix = mode === "initial" ? "completed-terms/v1/initial/" : "completed-terms/v1/automatic/";
+  const objectKey = prefix + day + "/terms-" + firstId + "-" + lastId + ".json";
+  const archiveDocument = {
+    archiveVersion: 1,
+    archiveType: mode,
+    archivedAt: snapshotAt,
+    activationAt: config.activatedAt,
+    retentionDays: config.retentionDays,
+    initialCutoffRowId: mode === "initial" ? config.initialCutoff : null,
+    requestedBy: actorUser?.id || null,
+    terms: rows,
+    termTransfers: transferRows,
+    cadastroSensitiveEncrypted: sensitiveRows,
+  };
+
+  // R2 write must finish before any D1 row is removed.
+  await env.ARCHIVE_VAULT.put(objectKey, JSON.stringify(archiveDocument), {
+    httpMetadata: { contentType: "application/json" },
+    customMetadata: {
+      archiveType: mode,
+      archivedAt: snapshotAt,
+      termCount: String(rows.length),
+      firstRowId: String(firstId),
+      lastRowId: String(lastId),
+      retentionDays: String(config.retentionDays),
+    },
+  });
+
+  const deleteStatements = [];
+  for (const row of rows) {
+    let matchSql = "row_id=? AND version=? AND updated_at=? AND active=1 AND status IN ('CONCLUÍDO','CONCLUIDO') AND archive_bucket='CONCLUIDOS'";
+    const matchParams = [row.row_id, row.version, row.updated_at];
+    if (mode === "initial") {
+      matchSql += " AND updated_at<=?";
+      matchParams.push(config.initialStartedAt);
+    } else {
+      const ageCutoff = new Date(Date.now() - config.retentionDays * 24 * 60 * 60 * 1000).toISOString();
+      matchSql += " AND created_at>=? AND created_at<=?";
+      matchParams.push(config.activatedAt, ageCutoff);
+    }
+    deleteStatements.push(
+      env.DB.prepare("DELETE FROM term_transfers WHERE record_uuid=? AND created_at<=? AND EXISTS (SELECT 1 FROM terms WHERE " + matchSql + ")")
+        .bind(row.record_uuid, snapshotAt, ...matchParams)
+    );
+    deleteStatements.push(
+      env.DB.prepare("DELETE FROM terms WHERE " + matchSql).bind(...matchParams)
+    );
+  }
+
+  const deleteResults = await env.DB.batch(deleteStatements);
+  const deletedIds = [];
+  const failedIds = [];
+  for (let i = 0; i < rows.length; i++) {
+    const changes = Number(deleteResults?.[i * 2 + 1]?.meta?.changes || 0);
+    if (changes > 0) deletedIds.push(Number(rows[i].row_id));
+    else failedIds.push(Number(rows[i].row_id));
+  }
+
+  // Keep encrypted unit data while another active term still references the same unit/matrícula.
+  if (pairs.length) {
+    try {
+      const sensitiveDeletes = pairs.map(pair =>
+        env.DB.prepare("DELETE FROM cadastro_sensitive WHERE unit_code=? AND matricula=? AND updated_at<=? AND NOT EXISTS (SELECT 1 FROM terms WHERE unit_code=? AND matricula=? AND active=1)")
+          .bind(pair.unit_code, pair.matricula, snapshotAt, pair.unit_code, pair.matricula)
+      );
+      await env.DB.batch(sensitiveDeletes);
+    } catch (error) {
+      console.error(JSON.stringify({
+        message: "Completed archive copied sensitive data to R2 but could not remove the D1 copy",
+        error: error instanceof Error ? error.message : String(error),
+      }));
+    }
+  }
+
+  const nextCursor = mode === "initial"
+    ? (failedIds.length ? Math.max(config.initialCursor, Math.min(...failedIds) - 1) : Math.max(...rowIds))
+    : config.initialCursor;
+  const nextTotal = config.archivedTotal + deletedIds.length;
+  await saveCompletedArchiveSettings(env, {
+    completed_archive_total: nextTotal,
+    completed_archive_last_run_at: snapshotAt,
+    completed_archive_last_error: "",
+    ...(mode === "initial" ? { completed_archive_initial_cursor: nextCursor } : {}),
+  });
+
+  if (mode === "initial" && failedIds.length === 0) {
+    const remaining = await env.DB.prepare("SELECT COUNT(*) AS total FROM terms WHERE active=1 AND row_id>? AND row_id<=? AND updated_at<=? AND status IN ('CONCLUÍDO','CONCLUIDO') AND archive_bucket='CONCLUIDOS'")
+      .bind(nextCursor, config.initialCutoff, config.initialStartedAt).first();
+    if (Number(remaining?.total || 0) === 0) {
+      await saveCompletedArchiveSettings(env, {
+        completed_archive_initial_done_at: nowIso(),
+        completed_archive_last_error: "",
+      });
+    }
+  }
+
+  if (deletedIds.length) {
+    try {
+      await audit(env, actorUser, "ARCHIVE_COMPLETED_TERMS", "archive_batch", objectKey, null, {
+        mode,
+        archivedCount: deletedIds.length,
+        candidateCount: rows.length,
+        firstRowId: firstId,
+        lastRowId: lastId,
+      });
+    } catch (error) {
+      console.error(JSON.stringify({
+        message: "Completed archive audit write failed",
+        error: error instanceof Error ? error.message : String(error),
+      }));
+    }
+    await bumpTermsRevision(env);
+  }
+
+  return {
+    done: mode === "initial" ? !!(await getCompletedArchiveSettings(env)).initialDoneAt : rows.length < COMPLETED_ARCHIVE_BATCH_SIZE,
+    processed: deletedIds.length,
+    failed: failedIds.length,
+    objectKey,
+  };
+}
+
+async function processCompletedArchive(env, actorUser = null, maxBatches = COMPLETED_ARCHIVE_MAX_BATCHES) {
+  const lockValue = await acquireCompletedArchiveLock(env);
+  if (!lockValue) return { busy: true, processed: 0 };
+  let processed = 0;
+  try {
+    for (let i = 0; i < maxBatches; i++) {
+      const config = await getCompletedArchiveSettings(env);
+      if (localDateString() < COMPLETED_ARCHIVE_START_DATE || !config.activatedAt) break;
+      let mode = null;
+      if (config.initialStartedAt && !config.initialDoneAt) mode = "initial";
+      else if (config.initialDoneAt) mode = "automatic";
+      if (!mode) break;
+      const result = await archiveCompletedBatch(env, mode, config, actorUser);
+      processed += Number(result.processed || 0);
+      if (mode === "initial" && result.done) continue;
+      if (result.done || Number(result.processed || 0) === 0 || Number(result.failed || 0) > 0) break;
+    }
+    return { busy: false, processed };
+  } catch (error) {
+    await saveCompletedArchiveSettings(env, {
+      completed_archive_last_error: error instanceof Error ? error.message : String(error),
+      completed_archive_last_run_at: nowIso(),
+    });
+    throw error;
+  } finally {
+    await releaseCompletedArchiveLock(env, lockValue);
+  }
+}
+
+async function beginInitialCompletedArchive(env, user) {
+  if (localDateString() < COMPLETED_ARCHIVE_START_DATE) {
+    throw new Error("A limpeza inicial só poderá ser iniciada em 01/01/2027.");
+  }
+  if (!env.ARCHIVE_VAULT || typeof env.ARCHIVE_VAULT.put !== "function") {
+    throw new Error("O armazenamento privado de arquivamento não está conectado ao Worker.");
+  }
+  const config = await getCompletedArchiveSettings(env);
+  if (config.initialDoneAt) return { alreadyDone: true, status: await getCompletedArchiveStatus(env) };
+  if (!config.initialStartedAt) {
+    const maximum = await env.DB.prepare("SELECT COALESCE(MAX(row_id),0) AS max_row_id FROM terms").first();
+    const startedAt = nowIso();
+    await saveCompletedArchiveSettings(env, {
+      completed_archive_retention_days: config.retentionDays,
+      completed_archive_activated_at: startedAt,
+      completed_archive_initial_started_at: startedAt,
+      completed_archive_initial_cutoff_row_id: Number(maximum?.max_row_id || 0),
+      completed_archive_initial_cursor: 0,
+      completed_archive_last_error: "",
+    });
+  }
+  const result = await processCompletedArchive(env, user, COMPLETED_ARCHIVE_MAX_BATCHES);
+  return {
+    started: true,
+    alreadyRunning: !!result.busy,
+    processed: Number(result.processed || 0),
+    status: await getCompletedArchiveStatus(env),
+  };
+}
+
 async function sensitiveEncrypt(env, object) {
   if (!env.APP_ENCRYPTION_KEY) throw new Error("A chave de criptografia de cadastro ainda não foi configurada.");
   const rawKey = fromBase64(env.APP_ENCRYPTION_KEY);
@@ -1323,6 +1640,27 @@ async function compat(request, env, user, body) {
   if (method === "loginAdmin") return json({ success:false, error:"Use a tela de autenticação administrativa para iniciar sessão." }, 400);
   if (method === "listarUnidades") return success({ success:true, data:await getUnits(env) });
 
+  if (method === "obterConfiguracaoArquivamentoConcluidos") {
+    if (user.role !== "super_admin" || front !== "admin") return fail("Somente o superadministrador pode consultar o arquivamento de concluídos.",403);
+    return success({ success:true, data:await getCompletedArchiveStatus(env) });
+  }
+  if (method === "configurarPrazoArquivamentoConcluidos") {
+    if (user.role !== "super_admin" || front !== "admin") return fail("Somente o superadministrador pode configurar o arquivamento de concluídos.",403);
+    const days = Number(args[0]);
+    if (![90,120].includes(days)) return fail("Escolha um prazo válido de 90 ou 120 dias.");
+    await saveCompletedArchiveSettings(env, { completed_archive_retention_days: days });
+    return success({ success:true, data:await getCompletedArchiveStatus(env), message:"Prazo de retenção salvo." });
+  }
+  if (method === "iniciarArquivamentoInicialConcluidos") {
+    if (user.role !== "super_admin" || front !== "admin") return fail("Somente o superadministrador pode iniciar a limpeza inicial dos concluídos.",403);
+    try {
+      const result = await beginInitialCompletedArchive(env,user);
+      return success({ success:true, ...result, message:result.alreadyDone ? "A limpeza inicial já foi concluída." : "Limpeza inicial iniciada. O processamento continuará automaticamente até terminar." });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : "Não foi possível iniciar a limpeza inicial.",400);
+    }
+  }
+
   if (method === "buscarTodosRegistros") {
     const records = await fetchRecordsCached(env,user,front,request.url);
     if (front === "units") return success(JSON.stringify({ success:true, data:records, stats:calculateStats(records) }));
@@ -1491,9 +1829,19 @@ async function compat(request, env, user, body) {
 export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil((async () => {
-      await recalcAll(env);
-      const archiveResult = await env.DB.prepare(`UPDATE terms SET archived_for_unit=1,archive_bucket='CONCLUIDOS',updated_at=? WHERE active=1 AND status='CONCLUÍDO' AND legacy_status_locked=0 AND (archived_for_unit=0 OR archive_bucket<>'CONCLUIDOS')`).bind(nowIso()).run();
-      if (Number(archiveResult.meta?.changes || 0) > 0) await bumpTermsRevision(env);
+      try {
+        await recalcAll(env);
+        const archiveResult = await env.DB.prepare("UPDATE terms SET archived_for_unit=1,archive_bucket='CONCLUIDOS',updated_at=? WHERE active=1 AND status='CONCLUÍDO' AND legacy_status_locked=0 AND (archived_for_unit=0 OR archive_bucket<>'CONCLUIDOS')").bind(nowIso()).run();
+        if (Number(archiveResult.meta?.changes || 0) > 0) await bumpTermsRevision(env);
+        if (env.ARCHIVE_VAULT && localDateString() >= COMPLETED_ARCHIVE_START_DATE) {
+          await processCompletedArchive(env,null,COMPLETED_ARCHIVE_MAX_BATCHES);
+        }
+      } catch (error) {
+        console.error(JSON.stringify({
+          message: "Scheduled completed archive task failed",
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      }
     })());
   },
   async fetch(request, env) {

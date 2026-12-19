@@ -682,6 +682,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       <button class="btn-search-header btn-grupo-header btn-grupo-cme" id="btnGrupoCME" onclick="alternarFiltroGrupoUnidade('cme')">🏢 CENTRAL DE MONITORAMENTO - CME</button>
       <button class="btn-search-header btn-grupo-header btn-grupo-sme" id="btnGrupoSME" onclick="alternarFiltroGrupoUnidade('sme')">🏢 SUPERVISÃO DE MONITORAMENTO - SME</button>
       <button class="btn-search-header btn-grupo-header" id="btnLimparRegistro" style="display:none" onclick="abrirModalLimparRegistro()">🧹 LIMPAR REGISTRO</button>
+      <button class="btn-search-header btn-grupo-header" id="btnAbrirArquivoConcluidos" style="display:none" onclick="abrirModalArquivoConcluidos()">📦 ARQUIVAMENTO DE CONCLUÍDOS</button>
     <div class="resumo-tipos-termo-header" id="resumoTiposTermoHeader">
         <span id="resumoItensHeader"></span>
         <div class="total-filtrado-card" id="totalFiltradoCard">
@@ -900,6 +901,43 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
     </div>
   </div>
 
+  <!-- MODAL DE CONFIGURAÇÃO DO ARQUIVAMENTO DE CONCLUÍDOS -->
+  <div class="modal-overlay radar-overlay" id="modalArquivoConcluidos">
+    <div class="radar-modal">
+      <div class="radar-modal-head">
+        <div class="radar-modal-icon">📦</div>
+        <div class="radar-modal-title">
+          <span class="radar-kicker">CONFIGURAÇÃO RESTRITA</span>
+          <h2>Arquivo de Concluídos</h2>
+          <p>Os termos arquivados serão preservados em armazenamento privado.</p>
+        </div>
+        <button class="radar-close" onclick="fecharModalArquivoConcluidos()">✕</button>
+      </div>
+      <div style="padding:18px 20px;display:flex;flex-direction:column;gap:14px">
+        <div>
+          <label for="prazoArquivoConcluidos" style="display:block;margin-bottom:7px;font-weight:700">Prazo de retenção dos novos termos</label>
+          <select id="prazoArquivoConcluidos" class="search-input-header" style="width:100%;max-width:100%">
+            <option value="90">90 dias</option>
+            <option value="120">120 dias</option>
+          </select>
+          <div style="font-size:12px;opacity:.75;margin-top:6px">A contagem começa na data de criação do termo, não na data de conclusão.</div>
+        </div>
+        <div id="statusArquivoConcluidos" style="padding:12px;border:1px solid rgba(127,127,127,.28);border-radius:10px;line-height:1.5">
+          Consultando a configuração do arquivamento...
+        </div>
+        <div id="contadorArquivoConcluidos" style="font-size:12px;opacity:.8"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end">
+          <button type="button" class="btn-cancelar" onclick="fecharModalArquivoConcluidos()">Fechar</button>
+          <button type="button" class="btn-confirmar" id="btnSalvarPrazoArquivo" onclick="salvarPrazoArquivoConcluidos()">Salvar prazo</button>
+          <button type="button" class="btn-confirmar" id="btnIniciarLimpezaInicial" onclick="iniciarLimpezaInicialConcluidos()">Iniciar limpeza inicial</button>
+        </div>
+        <div class="radar-foot">
+          <span>A limpeza inicial é manual e única. O botão desaparecerá após sua conclusão. O botão “Limpar Registro” individual permanece disponível para exclusões excepcionais.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL LIMPAR REGISTRO (ACESSO COM SENHA) -->
   <div class="modal-overlay radar-overlay" id="modalLimparRegistro">
     <div class="radar-modal">
@@ -985,6 +1023,8 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
         adminRoleAtual = user && user.role ? user.role : null;
         const btnLimpar = document.getElementById('btnLimparRegistro');
         if (btnLimpar) btnLimpar.style.display = adminRoleAtual === 'super_admin' ? 'inline-flex' : 'none';
+        const btnArquivo = document.getElementById('btnAbrirArquivoConcluidos');
+        if (btnArquivo) btnArquivo.style.display = adminRoleAtual === 'super_admin' ? 'inline-flex' : 'none';
         carregarDados();
         iniciarTimerAtualizacao();
         atualizarTimerDisplay();
@@ -1803,6 +1843,115 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       if (!senha) { mostrarToast('❌ Digite a senha!', 'error'); return; }
       fecharModalSenha();
       executarSistemaAutomatico(senha);
+    }
+
+
+    // ============ ARQUIVAMENTO DE CONCLUÍDOS ============
+    function abrirModalArquivoConcluidos() {
+      if (adminRoleAtual !== 'super_admin') {
+        mostrarToast('❌ Somente o Superadministrador pode configurar o arquivamento.', 'error');
+        return;
+      }
+      document.getElementById('modalArquivoConcluidos').classList.add('active');
+      carregarStatusArquivoConcluidos();
+    }
+
+    function fecharModalArquivoConcluidos() {
+      document.getElementById('modalArquivoConcluidos').classList.remove('active');
+    }
+
+    function dataHoraArquivoConcluidos(value) {
+      if (!value) return '—';
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('pt-BR');
+    }
+
+    function carregarStatusArquivoConcluidos() {
+      const statusBox = document.getElementById('statusArquivoConcluidos');
+      const startButton = document.getElementById('btnIniciarLimpezaInicial');
+      statusBox.textContent = 'Consultando a configuração do arquivamento...';
+      google.script.run.withSuccessHandler(function(response) {
+        if (!response || !response.success || !response.data) {
+          statusBox.textContent = (response && response.error) || 'Não foi possível consultar o status do arquivamento.';
+          startButton.disabled = true;
+          return;
+        }
+        const data = response.data;
+        document.getElementById('prazoArquivoConcluidos').value = String(data.retentionDays || 90);
+        const count = Number(data.currentConcludedCount || 0).toLocaleString('pt-BR');
+        const archived = Number(data.archivedTotal || 0).toLocaleString('pt-BR');
+        document.getElementById('contadorArquivoConcluidos').textContent =
+          'Concluídos atualmente no D1: ' + count + ' · Registros transferidos para o arquivo privado: ' + archived;
+
+        if (data.automaticEnabled) {
+          statusBox.textContent = 'Rotina automática ativa. Ela arquiva somente termos criados a partir da ativação, quando completarem ' +
+            data.retentionDays + ' dias e estiverem concluídos. Ativada em ' + dataHoraArquivoConcluidos(data.activatedAt) +
+            '. Último processamento: ' + dataHoraArquivoConcluidos(data.lastRunAt) + '.';
+        } else if (data.initialInProgress) {
+          statusBox.textContent = 'Limpeza inicial em andamento. Restam ' +
+            Number(data.initialRemaining || 0).toLocaleString('pt-BR') +
+            ' registros elegíveis para transferência. O Worker continuará o processamento automaticamente.';
+        } else if (!data.eligibleDateReached) {
+          statusBox.textContent = 'Limpeza inicial programada para 01/01/2027. Nenhum registro histórico será removido antes da ação manual nessa data.';
+        } else if (!data.storageConfigured) {
+          statusBox.textContent = 'O armazenamento privado ainda não está conectado. A limpeza inicial permanece bloqueada por segurança.';
+        } else {
+          statusBox.textContent = 'Pronto para a limpeza inicial. Ao iniciar, os concluídos existentes serão transferidos para o arquivo privado; somente depois a rotina automática será ativada.';
+        }
+        if (data.lastError) {
+          statusBox.textContent += ' Último erro: ' + data.lastError;
+        }
+
+        if (data.initialDoneAt) {
+          startButton.style.display = 'none';
+        } else {
+          startButton.style.display = 'inline-flex';
+          startButton.disabled = !data.canStartInitial || !!data.initialInProgress;
+          startButton.textContent = data.initialInProgress ? 'LIMPEZA INICIAL EM ANDAMENTO' :
+            (data.eligibleDateReached ? 'INICIAR LIMPEZA INICIAL' : 'DISPONÍVEL EM 01/01/2027');
+        }
+      }).withFailureHandler(function(error) {
+        statusBox.textContent = (error && error.message) || 'Falha ao consultar o status do arquivamento.';
+        startButton.disabled = true;
+      }).obterConfiguracaoArquivamentoConcluidos();
+    }
+
+    function salvarPrazoArquivoConcluidos() {
+      if (adminRoleAtual !== 'super_admin') return;
+      const days = Number(document.getElementById('prazoArquivoConcluidos').value);
+      const button = document.getElementById('btnSalvarPrazoArquivo');
+      button.disabled = true;
+      google.script.run.withSuccessHandler(function(response) {
+        button.disabled = false;
+        if (!response || !response.success) {
+          mostrarToast('❌ ' + ((response && response.error) || 'Não foi possível salvar o prazo.'), 'error');
+          return;
+        }
+        mostrarToast('✅ Prazo de retenção salvo: ' + days + ' dias.', 'success');
+        carregarStatusArquivoConcluidos();
+      }).withFailureHandler(function(error) {
+        button.disabled = false;
+        mostrarToast('❌ ' + ((error && error.message) || 'Falha ao salvar o prazo.'), 'error');
+      }).configurarPrazoArquivamentoConcluidos(days);
+    }
+
+    function iniciarLimpezaInicialConcluidos() {
+      if (adminRoleAtual !== 'super_admin') return;
+      if (!window.confirm('Confirma iniciar a transferência dos termos concluídos existentes para o arquivo privado? Os dados só serão removidos do D1 depois que cada lote for gravado com sucesso no R2.')) return;
+      const button = document.getElementById('btnIniciarLimpezaInicial');
+      button.disabled = true;
+      google.script.run.withSuccessHandler(function(response) {
+        if (!response || !response.success) {
+          mostrarToast('❌ ' + ((response && response.error) || 'Não foi possível iniciar a limpeza inicial.'), 'error');
+          carregarStatusArquivoConcluidos();
+          return;
+        }
+        mostrarToast('✅ ' + (response.message || 'Limpeza inicial iniciada.'), 'success');
+        carregarStatusArquivoConcluidos();
+      }).withFailureHandler(function(error) {
+        mostrarToast('❌ ' + ((error && error.message) || 'Falha ao iniciar a limpeza inicial.'), 'error');
+        carregarStatusArquivoConcluidos();
+      }).iniciarArquivamentoInicialConcluidos();
     }
 
     // ============ LIMPAR REGISTRO ============
