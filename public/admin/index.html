@@ -611,6 +611,9 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
 .modal-close:focus-visible{outline:3px solid rgba(31,111,208,.42);outline-offset:3px}
 @media(max-width:600px){.modal-close{width:34px;height:34px;min-width:34px}}
 @media(prefers-reduced-motion:reduce){.modal-close{transition:none}.modal-close:hover{transform:none}}
+.modal-close{position:absolute!important;top:16px!important;right:16px!important;z-index:50;animation:none!important;transform:none!important;transition:background-color .12s ease,border-color .12s ease,color .12s ease!important}
+.modal-close:hover{transform:none!important}
+.modal-close svg{animation:none!important;transform:none!important}
 </style>
 </head>
 <body>
