@@ -14,6 +14,13 @@
     "#adminAuthSubmit{width:100%;height:46px;margin-top:22px;border:0;border-radius:9px;background:linear-gradient(135deg,#1f6fd0 0%,#0b3a6e 100%);color:#fff;font-weight:800;font-size:14px;cursor:pointer}" +
     "#adminAuthError{display:none;margin-top:14px;padding:10px;border-radius:8px;background:#fff0f0;color:#b42318;font-size:12px}" +
     "#adminAuthFoot{margin-top:20px!important;margin-bottom:0!important;font-size:10px!important}" +
+    "#adminAuthBack{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;margin-top:12px;padding:0 18px;box-sizing:border-box;border:1px solid rgba(255,255,255,.24);border-radius:11px;background:linear-gradient(135deg,#2c72bf 0%,#164f8a 48%,#10365f 100%);color:#fff;font-family:inherit;font-size:13px;font-weight:800;letter-spacing:.55px;line-height:1;cursor:pointer;box-shadow:0 7px 16px rgba(16,54,95,.22),inset 0 1px 0 rgba(255,255,255,.2);transition:transform .18s ease,box-shadow .18s ease,filter .18s ease}" +
+    "#adminAuthBack svg{width:17px;height:17px;flex:0 0 17px;display:block;transition:transform .18s ease}" +
+    "#adminAuthBack:hover{filter:brightness(1.09);transform:translateY(-1px);box-shadow:0 10px 20px rgba(16,54,95,.28),inset 0 1px 0 rgba(255,255,255,.24)}" +
+    "#adminAuthBack:hover svg{transform:translateX(-2px)}" +
+    "#adminAuthBack:active{transform:translateY(0);filter:brightness(.97);box-shadow:0 3px 8px rgba(16,54,95,.2)}" +
+    "#adminAuthBack:focus-visible{outline:3px solid rgba(59,130,246,.35);outline-offset:3px}" +
+    "@media(prefers-reduced-motion:reduce){#adminAuthBack,#adminAuthBack svg{transition:none}}" +
     ".auth-nav-button{display:none;align-items:center;justify-content:center;gap:6px;padding:7px 14px;border:1px solid rgba(255,255,255,.3);border-radius:10px;background:rgba(255,255,255,.12);color:#fff;font-family:Inter,'Segoe UI',sans-serif;font-size:11px;font-weight:800;letter-spacing:.2px;white-space:nowrap;text-transform:uppercase;cursor:pointer;transition:background .2s ease,transform .2s ease,box-shadow .2s ease}" +
     ".auth-nav-button:hover{background:rgba(255,255,255,.24);transform:translateY(-1px)}" +
     ".auth-nav-users{background:rgba(37,99,235,.28);border-color:rgba(191,219,254,.55)}" +
@@ -28,15 +35,36 @@
     "#adminAuthCard .admin-password-eye{width:46px;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid #d0d5dd;border-left:0;border-radius:0 9px 9px 0;background:#f8fafc;color:#164875;cursor:pointer}" +
     "#adminAuthCard .admin-password-eye svg{width:20px;height:20px;display:block}" +
     "@media(max-width:700px){.top-bar-info-bloco .auth-nav-button{padding:7px 10px;font-size:10px}.top-bar-info-bloco{justify-content:center}.auth-page-actions{width:100%;margin-left:0;justify-content:flex-start}}";
-  style.textContent += "#adminAuthCard{width:min(470px,94vw);max-height:calc(100dvh - 32px);overflow:auto;padding:clamp(24px,5vw,38px);border:1px solid rgba(255,255,255,.65);box-shadow:0 28px 80px rgba(3,22,43,.38)}#adminAuthOverlay{padding:16px;overflow-y:auto}#adminAuthCard .admin-auth-brand{width:96px;height:96px;margin:0 auto 16px;border-radius:22px;display:block;object-fit:contain;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;pointer-events:none;filter:drop-shadow(0 4px 8px rgba(3,22,43,.16))}#adminAuthCard .admin-auth-remember{display:flex;gap:10px;margin:7px 0 12px;text-align:left}#adminAuthCard .admin-auth-remember label{display:flex;align-items:center;gap:9px;margin:0;text-transform:none;font-size:12px;letter-spacing:0;cursor:pointer}#adminAuthCard .admin-auth-remember input{width:16px;height:16px;accent-color:#1f6fd0;margin:0;padding:0}#adminAuthCard #adminAuthSubmit{transition:transform .2s,box-shadow .2s}#adminAuthCard #adminAuthSubmit:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(11,58,110,.24)}@media(max-width:520px){#adminAuthOverlay{align-items:flex-start;padding:12px}#adminAuthCard{width:100%;margin:auto 0;border-radius:16px;padding:24px 20px}#adminAuthCard h1{font-size:19px}#adminAuthCard p{font-size:12px;margin-bottom:18px}}";
+  style.textContent += "#adminAuthCard{width:min(470px,94vw);max-height:calc(100dvh - 32px);overflow:auto;padding:clamp(24px,5vw,38px);border:1px solid rgba(255,255,255,.65);box-shadow:0 28px 80px rgba(3,22,43,.38)}#adminAuthOverlay{padding:16px;overflow-y:auto}#adminAuthCard .admin-auth-brand{width:auto;height:auto;max-width:96px;max-height:96px;aspect-ratio:auto;object-fit:contain;object-position:center;margin:0 auto 16px;border-radius:22px;display:block;object-fit:contain;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;pointer-events:none;filter:drop-shadow(0 4px 8px rgba(3,22,43,.16))}#adminAuthCard .admin-auth-remember{display:flex;gap:10px;margin:7px 0 12px;text-align:left}#adminAuthCard .admin-auth-remember label{display:flex;align-items:center;gap:9px;margin:0;text-transform:none;font-size:12px;letter-spacing:0;cursor:pointer}#adminAuthCard .admin-auth-remember input{width:16px;height:16px;accent-color:#1f6fd0;margin:0;padding:0}#adminAuthCard #adminAuthSubmit{transition:transform .2s,box-shadow .2s}#adminAuthCard #adminAuthSubmit:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(11,58,110,.24)}@media(max-width:520px){#adminAuthOverlay{align-items:flex-start;padding:12px}#adminAuthCard{width:100%;margin:auto 0;border-radius:16px;padding:24px 20px}#adminAuthCard h1{font-size:19px}#adminAuthCard p{font-size:12px;margin-bottom:18px}}";
   style.textContent += "html.admin-auth-pending body>*:not(#adminAuthOverlay){visibility:hidden!important}";
+  style.textContent += "#adminAuthCard .admin-auth-fixed-profile{width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;margin:14px 0 0;padding:11px 12px;border:1px solid #d0d5dd;border-radius:9px;background:#f8fafc;color:#183657;text-align:center;font-size:13px;font-weight:800;letter-spacing:.25px}";
   document.head.appendChild(style);
 
   const overlay = document.createElement("div");
   overlay.id = "adminAuthOverlay";
-  overlay.innerHTML = '<form id="adminAuthCard" autocomplete="off"><img class="admin-auth-brand" src="https://logo-seap.vercel.app/logo.png" alt="Brasão do Sistema Penitenciário do Maranhão" draggable="false"><h1>CONTROLE GERAL — ADMIN</h1><p>Acesso restrito aos perfis autorizados do Controle Geral.</p><label for="adminAuthAccount">PERFIL / UNIDADE</label><select id="adminAuthAccount" required disabled><option value="">Carregando perfis disponíveis...</option></select><div class="admin-auth-remember"><label><input type="checkbox" id="adminRememberAccount"> <span>Salvar perfil neste dispositivo</span></label></div><label for="adminAuthPassword">Senha</label><div class="admin-password-control"><input id="adminAuthPassword" type="password" autocomplete="off" required><button class="admin-password-eye" type="button" id="toggleAdminPassword" aria-label="Mostrar senha" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button></div><div class="admin-auth-remember"><label><input type="checkbox" id="adminRememberPassword"> <span>Salvar senha neste dispositivo</span></label></div><button id="adminAuthSubmit" type="submit">ACESSAR PAINEL</button><div id="adminAuthError" role="alert"></div><p id="adminAuthFoot">SEAP · MARANHÃO · SESSÃO SEGURA</p></form>';
+  overlay.innerHTML = '<form id="adminAuthCard" autocomplete="off"><img class="admin-auth-brand" src="https://logo-seap.vercel.app/logo.png" alt="Brasão do Sistema Penitenciário do Maranhão" draggable="false"><h1>CONTROLE GERAL</h1><p>Acesso restrito aos perfis autorizados do Controle Geral.</p><label for="adminAuthAccount">PERFIL / UNIDADE</label><select id="adminAuthAccount" required disabled><option value="">Carregando perfis disponíveis...</option></select><div class="admin-auth-remember"><label><input type="checkbox" id="adminRememberAccount"> <span>Salvar perfil neste dispositivo</span></label></div><label for="adminAuthPassword">Senha</label><div class="admin-password-control"><input id="adminAuthPassword" type="password" autocomplete="off" required><button class="admin-password-eye" type="button" id="toggleAdminPassword" aria-label="Mostrar senha" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button></div><div class="admin-auth-remember"><label><input type="checkbox" id="adminRememberPassword"> <span>Salvar senha neste dispositivo</span></label></div><button id="adminAuthSubmit" type="submit">ACESSAR PAINEL</button><button id="adminAuthBack" type="button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg><span>VOLTAR</span></button><div id="adminAuthError" role="alert"></div><p id="adminAuthFoot">SEAP · MARANHÃO · SESSÃO SEGURA</p></form>';
   document.body.appendChild(overlay);
-  if (window.APP_CHAT_ADMIN_ONLY) { overlay.querySelector("h1").textContent = "CENTRAL DO CHAT — SUPERADMIN"; overlay.querySelector("p").textContent = "Acesso exclusivo à conta superadministradora."; }
+  if (window.APP_CHAT_ADMIN_ONLY) {
+    overlay.querySelector("h1").textContent = "CENTRAL DO CHAT GERAL";
+    overlay.querySelector("p").textContent = "Acesso exclusivo à conta administradora master.";
+    const profileLabel = overlay.querySelector('label[for="adminAuthAccount"]');
+    const accountSelect = overlay.querySelector("#adminAuthAccount");
+    const rememberAccountRow = overlay.querySelector("#adminRememberAccount")?.closest(".admin-auth-remember");
+    const fixedProfile = document.createElement("div");
+    fixedProfile.className = "admin-auth-fixed-profile";
+    fixedProfile.textContent = "ADMINISTRADOR MASTER — YURI CRUZ";
+    if (profileLabel) profileLabel.replaceWith(fixedProfile);
+    if (accountSelect) {
+      accountSelect.hidden = true;
+      accountSelect.removeAttribute("required");
+    }
+    if (rememberAccountRow) rememberAccountRow.style.display = "none";
+  }
+  const backButton = document.getElementById("adminAuthBack");
+  if (backButton) {
+    if (window.APP_CHAT_ADMIN_ONLY) backButton.style.display = "none";
+    else backButton.addEventListener("click", () => window.location.assign("/"));
+  }
 
   const usersLink = document.createElement("button");
   usersLink.type = "button";
@@ -61,6 +89,13 @@
   const rememberPasswordCheckbox = document.getElementById("adminRememberPassword");
 
   function persistRememberedAccount() {
+    if (window.APP_CHAT_ADMIN_ONLY) {
+      try {
+        localStorage.removeItem(ADMIN_REMEMBER_ACCOUNT_KEY);
+        localStorage.removeItem(ADMIN_ACCOUNT_KEY);
+      } catch (_) {}
+      return;
+    }
     try {
       if (rememberAccountCheckbox.checked && adminAccountSelect.value) {
         localStorage.setItem(ADMIN_REMEMBER_ACCOUNT_KEY,"1");
@@ -91,21 +126,48 @@
       // Remove any username saved by the previous login model.
       localStorage.removeItem("painel_tc_admin_usuario_v1");
       localStorage.removeItem("painel_tc_admin_lembrar_usuario_v1");
-      const savedAccount=localStorage.getItem(ADMIN_ACCOUNT_KEY)||"";
       const savedPassword=localStorage.getItem(ADMIN_PASSWORD_KEY)||"";
-      rememberAccountCheckbox.checked=localStorage.getItem(ADMIN_REMEMBER_ACCOUNT_KEY)==="1"||!!savedAccount;
+      if (window.APP_CHAT_ADMIN_ONLY) {
+        localStorage.removeItem(ADMIN_REMEMBER_ACCOUNT_KEY);
+        localStorage.removeItem(ADMIN_ACCOUNT_KEY);
+        rememberAccountCheckbox.checked=false;
+        rememberAccountCheckbox.disabled=true;
+      } else {
+        const savedAccount=localStorage.getItem(ADMIN_ACCOUNT_KEY)||"";
+        rememberAccountCheckbox.checked=localStorage.getItem(ADMIN_REMEMBER_ACCOUNT_KEY)==="1"||!!savedAccount;
+      }
       rememberPasswordCheckbox.checked=localStorage.getItem(ADMIN_REMEMBER_PASSWORD_KEY)==="1"||!!savedPassword;
       if(rememberPasswordCheckbox.checked&&savedPassword)adminPasswordInput.value=savedPassword;
     } catch (_) {}
   }
 
   function loadLoginAccounts() {
-    const savedAccount=rememberAccountCheckbox.checked?(localStorage.getItem(ADMIN_ACCOUNT_KEY)||""):"";
+    const savedAccount=!window.APP_CHAT_ADMIN_ONLY&&rememberAccountCheckbox.checked?(localStorage.getItem(ADMIN_ACCOUNT_KEY)||""):"";
     adminAccountSelect.disabled=true;
     adminAccountSelect.innerHTML='<option value="">Carregando perfis disponíveis...</option>';
     google.script.run
       .withSuccessHandler(result=>{
         const options=result&&result.success&&Array.isArray(result.options)?result.options:[];
+        if (window.APP_CHAT_ADMIN_ONLY) {
+          const masterOptions=options.filter(item=>item.role==="super_admin"&&String(item.label||"").toLocaleUpperCase("pt-BR").includes("YURI CRUZ"));
+          adminAccountSelect.innerHTML="";
+          if (masterOptions.length!==1) {
+            adminAccountSelect.disabled=true;
+            setError("Não foi possível localizar a conta única ADMINISTRADOR MASTER — YURI CRUZ.");
+            return;
+          }
+          const item=masterOptions[0];
+          const option=document.createElement("option");
+          option.value=item.key;
+          option.textContent=item.label;
+          option.dataset.role=item.role;
+          option.dataset.unitCode=item.unitCode||"";
+          option.dataset.userId=item.userId||"";
+          adminAccountSelect.appendChild(option);
+          adminAccountSelect.value=String(item.key);
+          adminAccountSelect.disabled=true;
+          return;
+        }
         adminAccountSelect.innerHTML='<option value="">Selecione seu perfil...</option>';
         options.forEach(item=>{
           const option=document.createElement("option");
@@ -117,7 +179,7 @@
           adminAccountSelect.appendChild(option);
         });
         adminAccountSelect.disabled=options.length===0;
-        if(savedAccount&&options.some(item=>item.key===savedAccount))adminAccountSelect.value=savedAccount;
+        if(savedAccount&&options.some(item=>String(item.key)===String(savedAccount)))adminAccountSelect.value=savedAccount;
         if(!options.length)setError("Não há perfis administrativos ativos disponíveis para acesso.");
         else adminAccountSelect.focus();
       })

@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Administração de usuários — Termo de Compromisso</title>
+  <link rel="icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
+  <link rel="shortcut icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
+  <link rel="apple-touch-icon" href="https://logo-seap.vercel.app/logo.png">
+  <meta name="theme-color" content="#1c4774">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -204,6 +208,13 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>window.APP_CONFIG={front:"admin"};</script>
 <script src="/shared/gs-bridge.js"></script>
+<script>document.documentElement.classList.add("admin-auth-pending");</script>
+<style>
+html.admin-auth-pending,html.admin-auth-pending body{background:#1c4774!important}
+html.admin-auth-pending body>*:not(#adminAuthOverlay){visibility:hidden!important}
+html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:19999;background:linear-gradient(135deg,#1c4774 0%,#597ba6 55%,#1b3e66 100%)}
+#adminAuthOverlay{z-index:20000}
+</style>
 </head>
 <body>
 <script src="/shared/password-change.js"></script>

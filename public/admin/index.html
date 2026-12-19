@@ -5,6 +5,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - Controle de Saída</title>
+  <link rel="icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
+  <link rel="shortcut icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
+  <link rel="apple-touch-icon" href="https://logo-seap.vercel.app/logo.png">
+  <meta name="theme-color" content="#1c4774">
 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
@@ -589,6 +593,13 @@
 </style>
   <script>window.APP_CONFIG = { front: "admin" };</script>
   <script src="/shared/gs-bridge.js"></script>
+<script>document.documentElement.classList.add("admin-auth-pending");</script>
+<style>
+html.admin-auth-pending,html.admin-auth-pending body{background:#1c4774!important}
+html.admin-auth-pending body>*:not(#adminAuthOverlay){visibility:hidden!important}
+html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:19999;background:linear-gradient(135deg,#1c4774 0%,#597ba6 55%,#1b3e66 100%)}
+#adminAuthOverlay{z-index:20000}
+</style>
 </head>
 <body>
   <script src="/shared/password-change.js"></script>
@@ -1691,7 +1702,22 @@
           td { border: 1px solid #000; padding: 5px 4px; font-size: 8px; text-align: center; }
           .linha-total td { font-weight: bold; background: #f0f0f0; }
           .footer-info { text-align: center; margin-top: 20px; font-size: 8px; color: #666; border-top: 1px solid #000; padding-top: 6px; }
-        </style></head><body>
+        </style><style id="brand-aspect-ratio-fix">
+/* Mantém o brasão da Central na proporção original, sem deformação. */
+.header-logo{
+  width:auto!important;
+  height:auto!important;
+  max-width:84px;
+  max-height:84px;
+  object-fit:contain!important;
+  object-position:center!important;
+  aspect-ratio:auto!important;
+}
+@media(max-width:768px){
+  .header-logo{max-width:60px;max-height:60px}
+}
+</style>
+</head><body>
         <h1>SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</h1>
         <h2>TOTAL DE TERMOS EMITIDOS POR UNIDADE — Gerado em ${dataFormatada}</h2>
         ${montarTabelaBloco('CENTRAL DE MONITORAMENTO - CME', grupoCME)}

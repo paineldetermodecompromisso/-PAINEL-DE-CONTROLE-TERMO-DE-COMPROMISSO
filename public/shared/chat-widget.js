@@ -77,7 +77,7 @@ document.head.appendChild(style);
     }
     return data;
   };
-  let conversation=null,poll=null,unreadPoll=null,unreadInFlight=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="",messagesInFlight=false;const audioControls=new Map();let lastDrawSignature="";
+  let conversation=null,conversationChecked=false,conversationCreatedForPendingSend=false,poll=null,unreadPoll=null,unreadInFlight=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="",messagesInFlight=false;const audioControls=new Map();let lastDrawSignature="";
   const stickers=["🙂","😀","😃","😄","😁","😆","😂","🤣","😊","😉","😍","🥰","😘","😎","🤔","😐","😴","😭","😡","😮","🥳","🤗","🙏","👏","👍","👎","🤝","💪","❤️","🧡","💛","💚","💙","💜","🖤","💯","🔥","✨","🎉","🎊","✅","☑️","❗","⚠️","📌","📄","📷","💬","👋","🙌","🤞","👌","🫡","💐","🌹","☀️","🌟","🚀","🛡️","🏛️","📢","🔔"];
   for(let i=0;i<48;i++){const bar=document.createElement("span");$("tcChatLiveWave").appendChild(bar);}
   stickers.forEach(s=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.setAttribute("aria-label","Inserir "+s);b.addEventListener("click",()=>insertSticker(s));$("tcChatStickerTray").appendChild(b);});
@@ -95,7 +95,28 @@ document.head.appendChild(style);
       (m.attachments||[]).forEach(a=>{const url="/api/chat/media/"+a.id+"?front="+chatFront;if(a.mime_type.startsWith("image/")){const im=document.createElement("img");im.src=url;im.className="tc-chat-media";im.alt="Imagem anexada";im.addEventListener("click",()=>imageZoom(url));bubble.appendChild(im);}else if(a.mime_type.startsWith("audio/")){bubble.appendChild(makeAudioControl(url).element);}});
       const meta=document.createElement("div");meta.className="tc-chat-meta";meta.textContent=new Date(m.created_at).toLocaleString("pt-BR",{hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"});if(mine){const t=document.createElement("span");t.className="tc-chat-tick"+(m.read_at?" read":m.delivered_at?" delivered":"");t.textContent=tick(m);meta.appendChild(t);}bubble.appendChild(meta);row.appendChild(bubble);area.appendChild(row);}
     if(atBottom||!known.size)area.scrollTop=area.scrollHeight;known=new Set(messages.map(m=>m.id));}
-  async function ensureConversation(){if(conversation&&conversation.id)return conversation;const d=await api("/api/chat/conversation");if(!d.conversation||!d.conversation.id)throw new Error("Não foi possível iniciar a conversa. Atualize a página e tente novamente.");conversation=d.conversation;return conversation;}
+  async function ensureConversation(create=false){
+    if(conversation&&conversation.id)return conversation;
+    if(conversationChecked&&!create)return null;
+    const d=await api("/api/chat/conversation",create?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({})}:{});
+    conversation=d.conversation&&d.conversation.id?d.conversation:null;
+    conversationChecked=true;
+    if(create&&conversation)conversationCreatedForPendingSend=true;
+    if(create&&!conversation)throw new Error("Não foi possível iniciar a conversa. Atualize a página e tente novamente.");
+    return conversation;
+  }
+  async function discardPendingConversation(){
+    if(!conversationCreatedForPendingSend||!conversation||!conversation.id)return false;
+    try{
+      const d=await api("/api/chat/conversation",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({})});
+      conversationCreatedForPendingSend=false;
+      if(d&&d.discarded){
+        conversation=null;conversationChecked=false;loadedMessages=[];messageCursor=null;statusCursor="";known.clear();lastDrawSignature="";
+        if(overlay.style.display==="flex")draw([]);
+      }
+      return !!(d&&d.discarded);
+    }catch(_){return false;}
+  }
   function isAppSessionActive(){const main=document.getElementById("mainContent");return !!main&&getComputedStyle(main).display!=="none"&&localStorage.getItem("sistemaLogado")==="true";}
   function setUnreadBadge(value){const count=Math.max(0,Number(value)||0);const badge=launch.querySelector(".tc-chat-unread-badge");badge.textContent=count>99?"99+":String(count);launch.classList.toggle("has-unread",count>0);launch.setAttribute("aria-label",count>0?"Abrir chat — "+count+" mensagem(ns) não lida(s)":"Abrir chat com o administrador");}
   async function updateUnread(){if(document.visibilityState!=="visible"||!isAppSessionActive()||unreadInFlight)return;unreadInFlight=true;try{const d=await api("/api/chat/unread");setUnreadBadge(d.unreadCount);}catch(_){}finally{unreadInFlight=false;}}
@@ -117,7 +138,8 @@ document.head.appendChild(style);
     if(messagesInFlight)return;
     messagesInFlight=true;
     try{
-      await ensureConversation();
+      const existing=await ensureConversation(false);
+      if(!existing){loadedMessages=[];messageCursor=null;statusCursor="";known.clear();lastDrawSignature="";draw([]);return;}
       const params=new URLSearchParams({conversationId:conversation.id,read:markRead?"1":"0"});
       if(incremental&&messageCursor){params.set("afterAt",messageCursor.createdAt);params.set("afterId",messageCursor.id||"");}
       if(incremental&&statusCursor)params.set("statusAfter",statusCursor);
@@ -134,8 +156,10 @@ document.head.appendChild(style);
     if(overlay.style.display==="flex")return;
     overlay.style.display="flex";notice("Carregando conversa...");
     try{
-      await ensureConversation();known.clear();lastDrawSignature="";loadedMessages=[];messageCursor=null;statusCursor="";
-      await refresh(true,false);notice("");
+      conversationChecked=false;
+      const existing=await ensureConversation(false);known.clear();lastDrawSignature="";loadedMessages=[];messageCursor=null;statusCursor="";
+      if(existing){await refresh(true,false);notice("");}
+      else{draw([]);notice("Envie uma mensagem para iniciar o atendimento com Yuri Cruz.");}
       if(poll)clearInterval(poll);
       poll=setInterval(()=>{if(document.visibilityState==="visible"&&overlay.style.display==="flex")refresh(true,true).catch(e=>notice(e.message));},1500);
       $("tcChatDraft").focus();
@@ -146,19 +170,24 @@ document.head.appendChild(style);
     clearAudio();clearImages();for(const control of audioControls.values()){control.audio.pause();try{control.audio.currentTime=0;}catch(_){}}
     loadedMessages=[];messageCursor=null;statusCursor="";updateUnread();
   }
-  async function send(type,body,attachments,stickerId){if(busy)return false;busy=true;notice("Enviando...");let persisted=false;try{await ensureConversation();await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type,body,attachments,stickerId})});persisted=true;$("tcChatDraft").value="";notice("Mensagem enviada.");try{await refresh(true,true);notice("");}catch(_){notice("Mensagem enviada, mas a atualização da conversa falhou. Recarregue para conferir.");}return true;}catch(e){notice(persisted?"Mensagem enviada, mas houve falha ao atualizar a conversa.":e.message);return persisted;}finally{busy=false;}}
+  async function send(type,body,attachments,stickerId){if(busy)return false;if(type==="text"&&!String(body||"").trim())return false;busy=true;notice("Enviando...");let persisted=false;try{await ensureConversation(true);await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type,body,attachments,stickerId})});persisted=true;conversationCreatedForPendingSend=false;$("tcChatDraft").value="";notice("Mensagem enviada.");try{await refresh(true,true);notice("");}catch(_){notice("Mensagem enviada, mas a atualização da conversa falhou. Recarregue para conferir.");}return true;}catch(e){if(!persisted)await discardPendingConversation();notice(persisted?"Mensagem enviada, mas houve falha ao atualizar a conversa.":e.message);return persisted;}finally{busy=false;}}
   async function compressImage(file){if(!file.type.startsWith("image/"))throw new Error("Selecione apenas imagens.");const bmp=await createImageBitmap(file),scale=Math.min(1,1800/Math.max(bmp.width,bmp.height)),canvas=document.createElement("canvas");canvas.width=Math.round(bmp.width*scale);canvas.height=Math.round(bmp.height*scale);canvas.getContext("2d").drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.78));if(!blob)throw new Error("Não foi possível preparar a imagem.");return new File([blob],file.name.replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});}
   async function upload(file){
-    await ensureConversation();
     const type=file.type.startsWith("image/")?"image":file.type.startsWith("audio/")?"audio":"";
     if(!type)throw new Error("Formato de arquivo não permitido.");
-    const ticket=await api("/api/chat/upload-ticket",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
-      conversationId:conversation.id,type,mimeType:file.type.split(";")[0],filename:file.name||"anexo",size:file.size
-    })});
-    const response=await fetch(ticket.uploadUrl,{method:"PUT",headers:{"content-type":file.type.split(";")[0]},body:file});
-    const result=await response.json().catch(()=>({}));
-    if(!response.ok||!result.success)throw new Error(result.error||"Falha no envio direto para o armazenamento do chat.");
-    return ticket.file;
+    try{
+      await ensureConversation(true);
+      const ticket=await api("/api/chat/upload-ticket",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
+        conversationId:conversation.id,type,mimeType:file.type.split(";")[0],filename:file.name||"anexo",size:file.size
+      })});
+      const response=await fetch(ticket.uploadUrl,{method:"PUT",headers:{"content-type":file.type.split(";")[0]},body:file});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||!result.success)throw new Error(result.error||"Falha no envio direto para o armazenamento do chat.");
+      return ticket.file;
+    }catch(error){
+      if(conversationCreatedForPendingSend)await discardPendingConversation();
+      throw error;
+    }
   }
   function renderImages(){const box=$("tcChatPreview");box.innerHTML="";box.style.display=images.length?"flex":"none";images.forEach((item,index)=>{const wrap=document.createElement("div");wrap.className="tc-chat-thumb";const im=document.createElement("img");im.src=item.url;im.alt="Imagem selecionada";im.addEventListener("click",()=>imageZoom(item.url));const rm=document.createElement("button");rm.type="button";rm.textContent="×";rm.setAttribute("aria-label","Remover imagem");rm.addEventListener("click",()=>{URL.revokeObjectURL(item.url);images.splice(index,1);renderImages();});wrap.append(im,rm);box.appendChild(wrap);});}
   function clearImages(){images.forEach(x=>URL.revokeObjectURL(x.url));images=[];renderImages();}

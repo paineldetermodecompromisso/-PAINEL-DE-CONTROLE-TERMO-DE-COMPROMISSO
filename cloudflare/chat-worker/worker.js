@@ -278,27 +278,28 @@ async function getChatSession(request, env) {
   return { ...user, chat_front: front };
 }
 
+async function findExistingChatConversation(env, user) {
+  if (user.role === "super_admin") return null;
+  if (!UNIT_ROLES.has(user.role) || !user.unit_code) return null;
+  const row = await env.DB.prepare("SELECT * FROM chat_conversations WHERE user_id=?").bind(user.id).first();
+  if (row && (row.user_role !== user.role || row.unit_code !== user.unit_code)) {
+    throw new ChatError(409, "CHAT_CONVERSATION_IDENTITY_MISMATCH", "O vínculo da conversa não corresponde à conta e à unidade autenticadas. O histórico foi preservado.", "conversation");
+  }
+  return row || null;
+}
+
 async function chatConversation(env, user) {
   if (user.role === "super_admin") return null;
   if (!UNIT_ROLES.has(user.role) || !user.unit_code) return null;
-  let row = await env.DB.prepare("SELECT * FROM chat_conversations WHERE user_id=?").bind(user.id).first();
-  if (row) {
-    if (row.user_role !== user.role || row.unit_code !== user.unit_code) {
-      throw new ChatError(409, "CHAT_CONVERSATION_IDENTITY_MISMATCH", "O vínculo da conversa não corresponde à conta e à unidade autenticadas. O histórico foi preservado.", "conversation");
-    }
-    return row;
-  }
+  let row = await findExistingChatConversation(env, user);
+  if (row) return row;
   const id = crypto.randomUUID();
   const createdAt = nowIso();
   const name = user.unit_name || user.display_name || user.username;
-  await env.DB.prepare(`
-    INSERT OR IGNORE INTO chat_conversations(id,user_id,user_role,user_name,unit_code,created_at,updated_at)
-    VALUES(?,?,?,?,?,?,?)
-  `).bind(id, user.id, user.role, name, user.unit_code, createdAt, createdAt).run();
-  row = await env.DB.prepare("SELECT * FROM chat_conversations WHERE user_id=?").bind(user.id).first();
-  if (!row || row.user_role !== user.role || row.unit_code !== user.unit_code) {
-    throw new ChatError(409, "CHAT_CONVERSATION_IDENTITY_MISMATCH", "Não foi possível validar o vínculo da conversa com esta unidade.", "conversation");
-  }
+  await env.DB.prepare("INSERT OR IGNORE INTO chat_conversations(id,user_id,user_role,user_name,unit_code,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
+    .bind(id, user.id, user.role, name, user.unit_code, createdAt, createdAt).run();
+  row = await findExistingChatConversation(env, user);
+  if (!row) throw new ChatError(409, "CHAT_CONVERSATION_CREATE_FAILED", "Não foi possível iniciar a conversa desta unidade.", "conversation");
   return row;
 }
 
@@ -437,7 +438,9 @@ async function createUploadTicket(request, env, user, url) {
 
 function allowedOrigin(origin) {
   if (!origin) return false;
-  return origin === "https://painel-termo-compromisso.vercel.app" ||
+  return origin === "https://paineltermocompromisso.vercel.app" ||
+    /^https:\/\/paineltermocompromisso-[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+    origin === "https://painel-termo-compromisso.vercel.app" ||
     /^https:\/\/painel-termo-compromisso-[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
     origin === "http://localhost:3000";
 }
@@ -908,9 +911,47 @@ async function handleChat(request, env, user, url) {
 
   if (path === "/api/chat/conversation" && request.method === "GET") {
     if (user.role === "super_admin") throw new ChatError(403, "CHAT_ADMIN_HAS_NO_UNIT_CONVERSATION", "A conta superadministradora é o destinatário do atendimento e não possui conversa operacional própria.", "conversation_authorization");
-    const conversation = await chatConversation(env, user);
-    if (!conversation) throw new ChatError(404, "CHAT_CONVERSATION_NOT_FOUND", "Não foi possível localizar a conversa desta unidade.", "conversation");
+    const conversation = await findExistingChatConversation(env, user);
     return json({ success: true, conversation });
+  }
+
+  if (path === "/api/chat/conversation" && request.method === "POST") {
+    if (user.role === "super_admin") throw new ChatError(403, "CHAT_ADMIN_HAS_NO_UNIT_CONVERSATION", "A conta superadministradora é o destinatário do atendimento e não possui conversa operacional própria.", "conversation_authorization");
+    const conversation = await chatConversation(env, user);
+    if (!conversation) throw new ChatError(404, "CHAT_CONVERSATION_NOT_FOUND", "Não foi possível iniciar a conversa desta unidade.", "conversation_authorization");
+    return json({ success: true, conversation });
+  }
+
+  if (path === "/api/chat/conversation" && request.method === "DELETE") {
+    if (user.role === "super_admin") throw new ChatError(403, "CHAT_ADMIN_HAS_NO_UNIT_CONVERSATION", "A conta superadministradora não possui conversa operacional própria.", "conversation_authorization");
+    const conversation = await findExistingChatConversation(env, user);
+    if (!conversation) return json({ success: true, discarded: false });
+    const tickets = await env.DB.prepare(`
+      SELECT object_key FROM chat_upload_tickets
+      WHERE conversation_id=? AND user_id=? AND attached_at IS NULL
+    `).bind(conversation.id, user.id).all();
+    const result = await env.DB.prepare(`
+      DELETE FROM chat_conversations
+      WHERE id=? AND user_id=?
+        AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE conversation_id=?)
+    `).bind(conversation.id, user.id, conversation.id).run();
+    const discarded = Number(result?.meta?.changes || 0) > 0;
+    if (discarded) {
+      for (const ticket of tickets.results || []) {
+        try {
+          if (env.CHAT_MEDIA && typeof env.CHAT_MEDIA.delete === "function") await env.CHAT_MEDIA.delete(ticket.object_key);
+        } catch (error) {
+          const info = safeUploadError(error);
+          diagnostic(request, {
+            step: "empty_conversation_media_cleanup", status: 500,
+            code: "CHAT_EMPTY_CONVERSATION_MEDIA_CLEANUP_FAILED",
+            d1Outcome: "conversation_discarded_media_cleanup_failed",
+            d1ErrorName: info.errorName, d1ErrorMessage: info.errorMessage, level: "error",
+          });
+        }
+      }
+    }
+    return json({ success: true, discarded });
   }
 
   if (path === "/api/chat/admin/conversations" && request.method === "GET") {
@@ -931,6 +972,7 @@ async function handleChat(request, env, user, url) {
         GROUP BY conversation_id
       ) unread ON unread.conversation_id=c.id
       WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL
+        AND EXISTS (SELECT 1 FROM chat_messages existing_message WHERE existing_message.conversation_id=c.id)
       ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500
     `).all();
     const conversations = rows.results || [];
@@ -966,8 +1008,15 @@ async function handleChat(request, env, user, url) {
     const id = url.searchParams.get("conversationId") || "";
     const conversation = id
       ? await requireConversation(env, user, id)
-      : user.role === "super_admin" ? null : await chatConversation(env, user);
-    if (!conversation) throw new ChatError(404, "CHAT_CONVERSATION_NOT_FOUND", "Conversa não encontrada ou fora do seu acesso.", "conversation_authorization");
+      : user.role === "super_admin" ? null : await findExistingChatConversation(env, user);
+    if (!conversation) {
+      if (!id && user.role !== "super_admin") {
+        const emptyAt = nowIso();
+        return json({ success: true, conversation: null, messages: [], statusUpdates: [],
+          messageCursor: { createdAt: emptyAt, id: "" }, statusCursor: emptyAt });
+      }
+      throw new ChatError(404, "CHAT_CONVERSATION_NOT_FOUND", "Conversa não encontrada ou fora do seu acesso.", "conversation_authorization");
+    }
     const markRead = url.searchParams.get("read") !== "0";
     const rawAfterAt = url.searchParams.get("afterAt") || "";
     const afterAt = rawAfterAt.length <= 40 && Number.isFinite(Date.parse(rawAfterAt)) ? rawAfterAt : "";

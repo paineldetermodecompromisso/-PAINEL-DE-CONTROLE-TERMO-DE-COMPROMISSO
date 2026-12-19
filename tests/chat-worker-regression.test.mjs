@@ -259,7 +259,7 @@ async function runUpload({ token = tokenFor(1), chunks, mimeType = 'image/jpeg',
   const request = new Request(`https://chat.example/api/chat/upload/${token}`, {
     method: 'PUT',
     headers: {
-      origin: 'https://painel-termo-compromisso.vercel.app',
+      origin: 'https://paineltermocompromisso.vercel.app',
       'content-type': mimeType,
     },
     body: body.stream,
@@ -269,6 +269,49 @@ async function runUpload({ token = tokenFor(1), chunks, mimeType = 'image/jpeg',
   const payload = await response.json();
   return { response, payload, db, r2, body, fixed: testRuntime.fixedInstances[0], diagnostics: testRuntime.diagnostics };
 }
+
+// O domínio oficial precisa passar pelo preflight antes de qualquer PUT.
+{
+  const origin = "https://paineltermocompromisso.vercel.app";
+  const request = new Request(`https://chat.example/api/chat/upload/${tokenFor(90)}`, {
+    method: "OPTIONS",
+    headers: {
+      origin,
+      "access-control-request-method": "PUT",
+      "access-control-request-headers": "content-type",
+    },
+  });
+  const response = await worker.fetch(request, {});
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), origin);
+  assert.match(response.headers.get("access-control-allow-methods") || "", /PUT/);
+  assert.match(response.headers.get("access-control-allow-headers") || "", /content-type/i);
+}
+console.log("PASS: domínio oficial recebe os cabeçalhos CORS necessários para o upload");
+
+// O domínio anterior permanece autorizado durante a transição.
+{
+  const origin = "https://painel-termo-compromisso.vercel.app";
+  const request = new Request(`https://chat.example/api/chat/upload/${tokenFor(91)}`, {
+    method: "OPTIONS",
+    headers: { origin, "access-control-request-method": "PUT" },
+  });
+  const response = await worker.fetch(request, {});
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), origin);
+}
+
+// Uma origem não cadastrada continua bloqueada.
+{
+  const request = new Request(`https://chat.example/api/chat/upload/${tokenFor(92)}`, {
+    method: "OPTIONS",
+    headers: { origin: "https://nao-autorizado.example", "access-control-request-method": "PUT" },
+  });
+  const response = await worker.fetch(request, {});
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+}
+console.log("PASS: preflight continua bloqueando origens que não estão na allowlist");
 
 function assertSourceSettled(state) {
   assert.ok(state.closed || state.cancelled || state.errored, 'request source must close, cancel, or error');
@@ -458,7 +501,7 @@ console.log('PASS: ambiguous D1 finalize response is reconciled without deleting
   const r2 = new MemoryR2({ overrideTicketHash: 'c'.repeat(64) });
   const body = makeBody(chunksFrom(Buffer.alloc(4), 4));
   const request = new Request(`https://chat.example/api/chat/upload/${token}`, {
-    method: 'PUT', headers: { origin: 'https://painel-termo-compromisso.vercel.app', 'content-type': 'image/jpeg' },
+    method: 'PUT', headers: { origin: 'https://paineltermocompromisso.vercel.app', 'content-type': 'image/jpeg' },
     body: body.stream, duplex: 'half',
   });
   testRuntime.fixedInstances = [];
@@ -477,7 +520,7 @@ console.log('PASS: cleanup preserves an object whose metadata does not prove own
   assert.equal(first.response.status, 200);
   const secondRequest = new Request(`https://chat.example/api/chat/upload/${token}`, {
     method: 'PUT',
-    headers: { origin: 'https://painel-termo-compromisso.vercel.app', 'content-type': 'image/jpeg' },
+    headers: { origin: 'https://paineltermocompromisso.vercel.app', 'content-type': 'image/jpeg' },
     body: new Blob([Buffer.alloc(5)]).stream(),
     duplex: 'half',
   });
@@ -493,6 +536,9 @@ class AdminD1 {
     this.failList = failList;
     this.failDeliveryUpdate = failDeliveryUpdate;
     this.role = role;
+    this.conversationInsertCount = 0;
+    this.conversationDeleteCount = 0;
+    this.lastListSql = "";
     this.deliveryUpdates = [];
     this.readUpdates = [];
     this.conversation = { id: 'conversation-A', user_role: 'unit', unit_code: 'A', user_id: 'unit-user-1' };
@@ -546,8 +592,11 @@ class AdminD1 {
             unit_name: isAdmin ? null : 'Unidade A',
           };
         }
+        if (sql.includes('SELECT * FROM chat_conversations') && sql.includes('WHERE user_id=?')) {
+          return db.conversation ? { ...db.conversation } : null;
+        }
         if (sql.includes('SELECT * FROM chat_conversations') && sql.includes('WHERE id=?')) {
-          return { ...db.conversation };
+          return db.conversation ? { ...db.conversation } : null;
         }
         if (sql.includes('SELECT COUNT(*) AS total')) return { total: 1 };
         if (sql.includes('SELECT created_at FROM chat_messages')) return null;
@@ -556,8 +605,13 @@ class AdminD1 {
       async all() {
         db.lastSql = sql;
         if (sql.includes('SELECT c.*')) {
+          db.lastListSql = sql;
           if (db.failList) throw new Error('simulated admin list SELECT failure');
-          return { results: db.list.map((item) => ({ ...item })) };
+          let rows = db.list.map((item) => ({ ...item }));
+          if (sql.includes('AND EXISTS (SELECT 1 FROM chat_messages')) {
+            rows = rows.filter(item => db.messages.some(message => message.conversation_id === item.id));
+          }
+          return { results: rows };
         }
         if (sql.includes('SELECT id,message_id,conversation_id')) return { results: [] };
         if (sql.includes('SELECT id,delivered_at,read_at')) {
@@ -587,6 +641,26 @@ class AdminD1 {
       async run() {
         db.lastSql = sql;
         db.lastValues = values;
+        if (sql.includes('INSERT OR IGNORE INTO chat_conversations')) {
+          const [id,userId,userRole,userName,unitCode,createdAt,updatedAt] = values;
+          if (!db.conversation) {
+            db.conversation = { id,user_id:userId,user_role:userRole,user_name:userName,unit_code:unitCode,created_at:createdAt,updated_at:updatedAt };
+            db.conversationInsertCount += 1;
+          }
+          return { meta: { changes: 1 } };
+        }
+        if (sql.includes('DELETE FROM chat_conversations')) {
+          const [conversationId,userId,guardConversationId] = values;
+          const canDelete = db.conversation && db.conversation.id === conversationId &&
+            db.conversation.user_id === userId &&
+            !db.messages.some(message => message.conversation_id === guardConversationId);
+          if (canDelete) {
+            db.conversation = null;
+            db.conversationDeleteCount += 1;
+            return { meta: { changes: 1 } };
+          }
+          return { meta: { changes: 0 } };
+        }
         if (sql.includes('UPDATE chat_messages') && sql.includes('read_at=CASE WHEN ?2=1')) {
           db.deliveryUpdates.push({ sql, values: [...values] });
           const [timestamp, markRead, conversationId, idsJson] = values;
@@ -661,6 +735,21 @@ async function adminRequest(db, route, role = 'super_admin') {
       cookie: `${cookieName}=test-service-session`,
     },
   });
+  return worker.fetch(request, { DB: db, CHAT_MEDIA: {}, CHAT_WORKER_PROXY_SECRET: 'test-proxy-secret' });
+}
+
+async function unitChatRequest(db, route, method = 'GET', body = undefined) {
+  const headers = {
+    'x-chat-proxy-secret': 'test-proxy-secret',
+    'x-chat-front': 'units',
+    cookie: '__Host-termo_chat_service_unit=test-service-session',
+  };
+  const init = { method, headers };
+  if (body !== undefined) {
+    headers['content-type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  const request = new Request('https://chat.example' + route, init);
   return worker.fetch(request, { DB: db, CHAT_MEDIA: {}, CHAT_WORKER_PROXY_SECRET: 'test-proxy-secret' });
 }
 
@@ -869,6 +958,72 @@ console.log('PASS: unread badge polling is read-only; opening the chat records d
   assert.equal(db.deliveryUpdates.length, 2, 'empty polling must not issue any delivery/read UPDATE');
 }
 console.log('PASS: incremental chat polling fetches only new messages and changed receipts; empty polls are read-only');
+
+// Opening a unit chat is read-only when the unit has no prior conversation.
+{
+  const db = new AdminD1({ role: 'unit' });
+  db.conversation = null;
+  const response = await unitChatRequest(db, '/api/chat/conversation');
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.success, true);
+  assert.equal(payload.conversation, null);
+  assert.equal(db.conversationInsertCount, 0);
+}
+console.log('PASS: opening a unit chat with no history does not create an empty conversation');
+
+// Creation happens only after an explicit action to start a conversation.
+{
+  const db = new AdminD1({ role: 'unit' });
+  db.conversation = null;
+  const response = await unitChatRequest(db, '/api/chat/conversation', 'POST', {});
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.success, true);
+  assert.ok(payload.conversation && payload.conversation.id);
+  assert.equal(payload.conversation.unit_code, 'A');
+  assert.equal(db.conversationInsertCount, 1);
+}
+console.log('PASS: explicit conversation creation remains unit-scoped');
+
+// Old empty rows are kept in D1 but excluded from the admin pending inbox.
+{
+  const db = new AdminD1();
+  db.list.push({ id: 'conversation-empty-codo' });
+  const response = await adminRequest(db, '/api/chat/admin/conversations');
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(payload.conversations.map(item => item.id), ['conversation-A', 'conversation-B']);
+  assert.match(db.lastListSql, /EXISTS \(SELECT 1 FROM chat_messages/);
+}
+console.log('PASS: empty conversation shells do not appear in the admin inbox');
+
+// A failed first upload can safely discard the conversation it just opened.
+{
+  const db = new AdminD1({ role: 'unit' });
+  db.messages = [];
+  const response = await unitChatRequest(db, '/api/chat/conversation', 'DELETE');
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.success, true);
+  assert.equal(payload.discarded, true);
+  assert.equal(db.conversation, null);
+  assert.equal(db.conversationDeleteCount, 1);
+}
+console.log('PASS: an unsent empty unit conversation can be discarded after a failed attachment upload');
+
+// A conversation with real messages can never be discarded by the cleanup route.
+{
+  const db = new AdminD1({ role: 'unit' });
+  const response = await unitChatRequest(db, '/api/chat/conversation', 'DELETE');
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.success, true);
+  assert.equal(payload.discarded, false);
+  assert.ok(db.conversation && db.conversation.id === 'conversation-A');
+  assert.equal(db.conversationDeleteCount, 0);
+}
+console.log('PASS: cleanup refuses to delete a conversation that already contains messages');
 
 console.error = originalConsoleError;
 console.warn = originalConsoleWarn;

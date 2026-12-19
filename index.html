@@ -5,6 +5,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>📊 PAINEL DE CONTROLE - TERMO DE COMPROMISSO</title>
+  <link rel="icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
+  <link rel="shortcut icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
+  <link rel="apple-touch-icon" href="https://logo-seap.vercel.app/logo.png">
+  <meta name="theme-color" content="#1c4774">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -759,7 +763,7 @@
       <div class="login-box" id="loginBox"><span class="lb-borda"></span><span class="lb-vidro"></span><span class="lb-aba lb-aba-tl"></span><span class="lb-aba lb-aba-br"></span><div class="lb-conteudo" id="loginConteudo"><h2>ACESSO RESTRITO</h2><div class="subtitle">Selecione sua unidade e informe a senha</div>
         <div class="form-group"><label>SELECIONE A UNIDADE</label><select id="loginUnidade" name="username" autocomplete="username"><option value="">Selecione...</option><option>CME - IMPERATRIZ</option><option>SME</option><option>UPR DE AÇAILÂNDIA</option><option>UPR DE BACABAL</option><option>UPR DE BALSAS</option><option>UPR DE BARRA DO CORDA</option><option>UPR DE BREJO</option><option>UPR DE CAROLINA</option><option>UPR DE CAXIAS</option><option>UPR DE CHAPADINHA</option><option>UPR DE CODÓ</option><option>UPR DE COLINAS</option><option>UPR DE COROATÁ</option><option>UPR DE GODOFREDO VIANA</option><option>UPR DE GOV. NUNES FREIRE</option><option>UPR DE GRAJAÚ</option><option>UPR DE ITAPECURU MIRIM</option><option>UPR DE PEDREIRAS</option><option>UPR DE PINHEIRO</option><option>UPR DE PORTO FRANCO</option><option>UPR DE PRESIDENTE DUTRA</option><option>UPR DE ROSÁRIO</option><option>UPR DE SANTA INÊS</option><option>UPR DE SÃO JOÃO DOS PATOS</option><option>UPR DE TIMON</option><option>UPR FEMININA DE TIMON</option><option>UPR DE VIANA</option><option>UPR DE ZÉ DOCA</option></select></div>
         <div class="form-group"><label>SENHA</label><input type="password" id="loginSenha" name="password" autocomplete="current-password" placeholder="Digite a senha" onkeypress="if(event.key === 'Enter') fazerLogin()"><div class="show-password-container"><button type="button" id="toggleLoginPassword" class="show-password-link" onclick="toggleSenha()" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button></div></div>
-        <button id="btnLogin" onclick="fazerLogin()"><span class="lb-cadeado" id="loginCadeado"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="lb-shackle" d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="#dbe3ec" stroke-width="2.4" stroke-linecap="round"/><rect x="5" y="11" width="14" height="10" rx="2.5" fill="#f2b13a" stroke="#c7861a" stroke-width="1"/><circle cx="12" cy="16" r="1.6" fill="#7a4e08"/></svg></span> ACESSAR SISTEMA</button><a class="admin-access-link" href="/admin/" aria-label="Acessar o Controle Geral Admin">CONTROLE GERAL — ADMIN</a><div id="loginError" class="login-error"></div><div class="login-footer">Digite a senha da unidade selecionada</div>
+        <button id="btnLogin" onclick="fazerLogin()"><span class="lb-cadeado" id="loginCadeado"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="lb-shackle" d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="#dbe3ec" stroke-width="2.4" stroke-linecap="round"/><rect x="5" y="11" width="14" height="10" rx="2.5" fill="#f2b13a" stroke="#c7861a" stroke-width="1"/><circle cx="12" cy="16" r="1.6" fill="#7a4e08"/></svg></span> ACESSAR SISTEMA</button><a class="admin-access-link" href="/admin/" aria-label="Acessar o Controle Geral">CONTROLE GERAL</a><div id="loginError" class="login-error"></div><div class="login-footer">Digite a senha da unidade selecionada</div>
         </div>
         <div class="lb-carregando" id="loginCarregando"><div class="lb-icone"></div><div class="lb-anel"></div><div class="lb-orbe"></div><div class="lb-terminal" id="loginTerminal"></div></div>
       </div>
@@ -2186,7 +2190,30 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
       .watermark { position: absolute; top: 32%; left: 50%; margin-left: -170px; width: 340px; opacity: 0.13; pointer-events: none; }
       @media print { body { background: none; padding: 0; } .page { box-shadow: none; margin: 0; width: 210mm; min-height: 297mm; } .footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; margin: 0; } }
     </style>
-  </head>
+  <style id="brand-aspect-ratio-fix">
+/* Mantém o brasão institucional na proporção original, sem esticar ou achatar. */
+#loginContainer .login-image img{
+  width:auto!important;
+  height:auto!important;
+  max-width:100%;
+  object-fit:contain!important;
+  object-position:center!important;
+  aspect-ratio:auto!important;
+}
+.header-logo{
+  width:auto!important;
+  height:auto!important;
+  max-width:200px;
+  max-height:200px;
+  object-fit:contain!important;
+  object-position:center!important;
+  aspect-ratio:auto!important;
+}
+@media(max-width:768px){
+  .header-logo{max-width:100px;max-height:100px}
+}
+</style>
+</head>
   <body>
     <div class="page">
       <img src="https://logo-seap-2.vercel.app/logo.png" alt="" class="watermark">

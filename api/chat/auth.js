@@ -14,6 +14,12 @@ module.exports = async function handler(req, res) {
     if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
     const upstream = await fetch(workerUrl.replace(/\/$/, "") + "/api/chat/session", { method: "POST", headers, body: "{}" });
     const raw = await upstream.text();
+    let payload = null;
+    try { payload = raw ? JSON.parse(raw) : null; } catch {}
+    if (upstream.status === 401 && payload && ["APP_SESSION_COOKIE_MISSING", "APP_SESSION_NOT_FOUND"].includes(payload.code)) {
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json({ success: false, authenticated: false, error: payload.error, code: payload.code });
+    }
     const setCookie = upstream.headers.get("set-cookie");
     if (setCookie) res.setHeader("Set-Cookie", setCookie);
     res.setHeader("Cache-Control", "no-store");

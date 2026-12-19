@@ -268,9 +268,10 @@ async function listAdminLoginOptions(env,front="admin") {
   `).all();
   const options=(rows.results||[]).map(row=>{
     const scopedSupervisor=["supervisor","supervisor_cme"].includes(row.role);
-    const scope=scopedSupervisor&&row.first_authorized_unit
-      ?" - "+String(row.first_authorized_unit).toLocaleUpperCase("pt-BR")+(Number(row.authorized_unit_count)>1?" (+"+(Number(row.authorized_unit_count)-1)+" UNIDADES)":"")
-      :"";
+    const authorizedUnitCount=Math.max(0,Number(row.authorized_unit_count)||0);
+    const scope=scopedSupervisor
+      ? " ("+authorizedUnitCount+" "+(authorizedUnitCount===1?"UNIDADE":"UNIDADES")+")"
+      : "";
     return {
       key:row.id,
       userId:row.id,
