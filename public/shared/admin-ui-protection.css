@@ -1,0 +1,28 @@
+/* Proteção comum de seleção/arraste para toda a área administrativa.
+   Inputs, textareas e conteúdo editável continuam selecionáveis.
+   A regra também cobre textos estáticos dos modais e de todas as abas. */
+body, body * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-user-drag: none !important;
+}
+
+body img {
+  pointer-events: none !important;
+  -webkit-user-drag: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+body input,
+body textarea,
+body [contenteditable="true"],
+body [contenteditable=""],
+body [contenteditable="plaintext-only"],
+body [contenteditable="true"] *,
+body [contenteditable=""] *,
+body [contenteditable="plaintext-only"] * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-user-drag: auto !important;
+}

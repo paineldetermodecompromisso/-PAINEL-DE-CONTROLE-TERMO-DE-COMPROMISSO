@@ -682,34 +682,12 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
 #modalObservacao .modal-close:hover{background:#dc2626!important;border-color:rgba(255,255,255,.4)!important;color:#fff!important;transform:scale(1.1)!important;box-shadow:0 4px 12px rgba(220,38,38,.2)!important}
 @media(prefers-reduced-motion:reduce){.modal-close{transition:none!important}.modal-close:hover{transform:none!important}}
 
-    /* Painel administrativo: textos informativos e imagens não devem ser selecionáveis.
-       Campos editáveis continuam com seleção; modais de preenchimento ficam fora do escopo. */
-    .admin-static-ui,
-    .admin-static-ui * {
-      -webkit-user-select: none !important;
-      user-select: none !important;
-      -webkit-user-drag: none !important;
-    }
-    .admin-static-ui img {
-      pointer-events: none !important;
-      -webkit-user-drag: none !important;
-      user-select: none !important;
-      -webkit-user-select: none !important;
-    }
-    .admin-static-ui input,
-    .admin-static-ui textarea,
-    .admin-static-ui [contenteditable="true"],
-    .admin-static-ui [contenteditable=""] {
-      -webkit-user-select: text !important;
-      user-select: text !important;
-      -webkit-user-drag: auto !important;
-    }
-
 </style>
+<link rel="stylesheet" href="/shared/admin-ui-protection.css">
 </head>
 <body>
   <script src="/shared/password-change.js"></script>
-  <div class="page admin-static-ui">
+  <div class="page">
 
     <!-- CABEÇALHO -->
     <div class="app-header">
@@ -850,7 +828,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
     </div>
   </div>
 
-  <div class="footer admin-static-ui">
+  <div class="footer">
     <div class="footer-divider"></div>
     <div class="footer-content">
       <p class="footer-nome">Desenvolvido e Elaborado por Uriandson's Cruz</p>
@@ -860,7 +838,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
   </div>
 
   <!-- PILHA LATERAL (Radar, Unidades, Maria da Penha e lista CME/SME) -->
-  <div class="lateral-pilha admin-static-ui" id="lateralPilha">
+  <div class="lateral-pilha" id="lateralPilha">
   <!-- LISTA LATERAL DAS UNIDADES (CME / SME) -->
   <aside class="lista-lateral-unidades" id="listaLateralUnidades">
     <div class="lista-lateral-head">
@@ -2351,34 +2329,6 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
 <script src="/shared/admin-auth.js"></script>
 <script src="/shared/pdf-institutional.js"></script>
 
-<script>
-/* Proteção da interface administrativa contra seleção e arraste acidentais.
-   Modais e campos de preenchimento permanecem livres para interação/edição. */
-(function () {
-  var protectedSelector = '.admin-static-ui';
-  var editableSelector = 'input, textarea, [contenteditable="true"], [contenteditable=""]';
-
-  function isProtectedTarget(target) {
-    return target instanceof Element && !!target.closest(protectedSelector);
-  }
-
-  function isEditableTarget(target) {
-    return target instanceof Element && !!target.closest(editableSelector);
-  }
-
-  document.addEventListener('selectstart', function (event) {
-    if (isProtectedTarget(event.target) && !isEditableTarget(event.target)) {
-      event.preventDefault();
-    }
-  }, true);
-
-  document.addEventListener('dragstart', function (event) {
-    if (isProtectedTarget(event.target) && !isEditableTarget(event.target)) {
-      event.preventDefault();
-    }
-  }, true);
-})();
-</script>
-
+<script src="/shared/admin-ui-protection.js"></script>
 </body>
 </html>

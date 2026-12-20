@@ -215,6 +215,7 @@ html.admin-auth-pending body>*:not(#adminAuthOverlay):not(#forcePasswordOverlay)
 html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:19999;background:linear-gradient(135deg,#1c4774 0%,#597ba6 55%,#1b3e66 100%)}
 #adminAuthOverlay{z-index:20000}
 </style>
+<link rel="stylesheet" href="/shared/admin-ui-protection.css">
 </head>
 <body>
 <script src="/shared/password-change.js"></script>
@@ -1387,5 +1388,6 @@ el("createUserForm").addEventListener("submit",event=>{
 
 window.APP_AUTH.guard(startPage);
 </script>
+<script src="/shared/admin-ui-protection.js"></script>
 </body>
 </html>
