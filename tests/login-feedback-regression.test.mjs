@@ -12,8 +12,10 @@ const passwordScript = readFileSync(new URL('../public/shared/password-change.js
 const workerScript = readFileSync(new URL('../cloudflare/worker/worker.js', import.meta.url), 'utf8');
 
 for (const [screen, html] of [['login principal', rootHtml], ['/unidades/', unitsHtml]]) {
-  test(screen + ': confirmação verde e erro vermelho usam o mesmo componente', () => {
-    assert.ok(html.includes('.login-error.success'));
+  test(screen + ': mantém feedback de erro vermelho, sem confirmação verde nas unidades', () => {
+    assert.ok(html.includes('.login-error {'));
+    assert.ok(!html.includes('.login-error.success'));
+    assert.ok(!html.includes('mostrarFeedbackLogin("Acesso confirmado com sucesso!","success")'));
     assert.ok(html.includes('mostrarFeedbackLogin(erroMsg,"error")'));
     assert.ok(html.includes('mostrarFeedbackLogin("Selecione uma unidade!","error")'));
     assert.ok(html.includes('mostrarFeedbackLogin("Digite a senha!","error")'));
@@ -41,12 +43,16 @@ for (const [screen, html] of [['login principal', rootHtml], ['/unidades/', unit
   });
 }
 
-test('/unidades/: mantém a animação de entrada, sem modal verde adicional, e exibe o acesso admin', () => {
+test('telas de unidades mantêm a animação, não exibem confirmação verde e mostram o acesso admin completo', () => {
   assert.ok(unitsHtml.includes('function loginAnimSucesso(fn)'));
   assert.ok(unitsHtml.includes('function loginTerminal(unidade,fim)'));
-  assert.ok(!unitsHtml.includes('mostrarFeedbackLogin("Acesso confirmado com sucesso!","success")'));
+  for (const html of [rootHtml, unitsHtml]) {
+    assert.ok(!html.includes('mostrarFeedbackLogin("Acesso confirmado com sucesso!","success")'));
+    assert.ok(!html.includes('.login-error.success'));
+    assert.ok(html.includes('CONTROLE GERAL - ADMIN</a>'));
+    assert.ok(html.includes('aria-label="Acessar o Controle Geral - Admin"'));
+  }
   assert.ok(!unitsHtml.includes("mostrarModalInfo('LOGIN REALIZADO COM SUCESSO!'"));
-  assert.ok(unitsHtml.includes('CONTROLE GERAL / ADMIN'));
 });
 
 test('/admin/: saudação superior usa perfil autenticado e horário de São Luís', () => {
@@ -99,6 +105,16 @@ test('login administrativo mantém a senha digitada após autenticação bem-suc
   assert.ok(successBranch.includes('authenticated(result.user, false, true);'));
   assert.ok(!successBranch.includes('adminAuthPassword").value = ""'));
   assert.ok(authScript.includes('document.getElementById("adminAuthPassword").value = "";'));
+});
+
+test('confirmação verde de acesso concluído permanece exclusiva do login admin', () => {
+  assert.ok(authScript.includes('function showAdminLoginSuccessNotice()'));
+  assert.ok(authScript.includes('if (!isAdminDashboardRoute) return Promise.resolve();'));
+  assert.ok(authScript.includes('if (showLoginSuccessNotice && isAdminDashboardRoute)'));
+  assert.ok(authScript.includes('showAdminLoginSuccessNotice().then(() => revealAdminDashboard());'));
+  assert.ok(authScript.includes('message.textContent = "Acesso confirmado com sucesso!";'));
+  assert.ok(!rootHtml.includes('mostrarFeedbackLogin("Acesso confirmado com sucesso!","success")'));
+  assert.ok(!unitsHtml.includes('mostrarFeedbackLogin("Acesso confirmado com sucesso!","success")'));
 });
 
 test('login de diretor mantém a troca obrigatória visível sobre a tela de login admin', () => {
