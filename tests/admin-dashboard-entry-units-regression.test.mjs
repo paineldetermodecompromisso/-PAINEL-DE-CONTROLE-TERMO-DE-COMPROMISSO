@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const adminHtml = readFileSync(new URL('../admin/index.html', import.meta.url), 'utf8');
+const adminHtml = readFileSync(new URL('../public/admin/index.html', import.meta.url), 'utf8');
 const authScript = readFileSync(new URL('../public/shared/admin-auth.js', import.meta.url), 'utf8');
 const bridgeScript = readFileSync(new URL('../public/shared/gs-bridge.js', import.meta.url), 'utf8');
 
