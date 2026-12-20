@@ -1,6 +1,26 @@
 (function () {
   const EYE_OPEN='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
   const EYE_OFF='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg>';
+  function passwordRuleStatus(value) {
+    const password=String(value||"");
+    return {
+      length:Array.from(password).length>=8,
+      uppercase:/\p{Lu}/u.test(password),
+      lowercase:/\p{Ll}/u.test(password),
+      number:/\p{Nd}/u.test(password),
+      special:/[\p{P}\p{S}]/u.test(password)
+    };
+  }
+  function passwordPolicyError(value) {
+    const rules=passwordRuleStatus(value);
+    if(!rules.length)return "A nova senha precisa ter no mínimo 8 caracteres.";
+    if(!rules.uppercase)return "Inclua pelo menos uma letra maiúscula.";
+    if(!rules.lowercase)return "Inclua pelo menos uma letra minúscula.";
+    if(!rules.number)return "Inclua pelo menos um número.";
+    if(!rules.special)return "Inclua pelo menos um caractere especial, como @, ! ou #.";
+    return "";
+  }
+  
   const style=document.createElement("style");
   style.textContent=`
   #forcePasswordOverlay{position:fixed;inset:0;z-index:25000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(8,32,60,.78);backdrop-filter:blur(6px);font-family:Inter,'Segoe UI',sans-serif}
@@ -11,7 +31,12 @@
   .force-password-control{display:flex;align-items:stretch}.force-password-control input{flex:1;min-width:0;border-radius:9px 0 0 9px!important}
   .force-password-eye{width:48px;min-width:48px;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid #ccd8e5;border-left:0;border-radius:0 9px 9px 0;background:#f8fafc;color:#164875;cursor:pointer}
   .force-password-eye svg{width:20px;height:20px;display:block}#forcePasswordError{display:none;margin-top:12px;padding:10px;border-radius:8px;background:#fff0f0;color:#b42318;font-size:12px}
-  #forcePasswordHint{font-size:10px;color:#667085;margin:8px 0 0}.force-password-match{display:none;margin-top:6px;color:#b42318;font-size:11px;font-weight:700}.force-password-match.ok{color:#15803d}
+  .force-password-rules{display:grid;gap:5px;margin:9px 0 2px;padding:10px 11px;border:1px solid #e0e8f2;border-radius:9px;background:#f7faff}
+  .force-password-rules [data-password-rule]{display:flex;align-items:center;gap:7px;color:#77869a;font-size:10px;line-height:1.35}
+  .force-password-rules [data-password-rule]::before{content:"○";width:12px;flex:0 0 12px;font-size:12px}
+  .force-password-rules [data-password-rule].ok{color:#15803d;font-weight:700}
+  .force-password-rules [data-password-rule].ok::before{content:"✓"}
+  .force-password-match{display:none;margin-top:6px;color:#b42318;font-size:11px;font-weight:700}.force-password-match.ok{color:#15803d}
   .force-password-actions{display:flex;gap:10px;margin-top:18px}.force-password-actions button{flex:1;height:44px;border:0;border-radius:9px;font-weight:800;cursor:pointer}
   #forcePasswordSubmit{background:linear-gradient(135deg,#1f6fd0,#0b3a6e);color:#fff}.forcePasswordExit{background:#e7eef8;color:#164875}
   #passwordSelfServiceStack{display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:max-content}
@@ -21,14 +46,15 @@
   `;
   document.head.appendChild(style);
   const overlay=document.createElement("div");overlay.id="forcePasswordOverlay";
-  overlay.innerHTML='<form id="forcePasswordCard" autocomplete="off"><div style="text-align:center;font-size:30px;margin-bottom:10px">🔐</div><h2 id="forcePasswordTitle">ATUALIZAÇÃO OBRIGATÓRIA DE SENHA</h2><p id="forcePasswordDescription">Defina uma senha individual antes de acessar o sistema.</p><div id="forceCurrentWrap"><label for="forceCurrentPassword">Senha atual</label><div class="force-password-control"><input id="forceCurrentPassword" type="password" autocomplete="current-password"><button class="force-password-eye" type="button" data-eye="forceCurrentPassword" aria-label="Mostrar senha">'+EYE_OFF+'</button></div></div><label for="forceNewPassword">Nova senha</label><div class="force-password-control"><input id="forceNewPassword" type="password" autocomplete="new-password" minlength="4" required><button class="force-password-eye" type="button" data-eye="forceNewPassword" aria-label="Mostrar senha">'+EYE_OFF+'</button></div><label for="forceConfirmPassword">Confirme a nova senha</label><div class="force-password-control"><input id="forceConfirmPassword" type="password" autocomplete="new-password" minlength="4" required><button class="force-password-eye" type="button" data-eye="forceConfirmPassword" aria-label="Mostrar senha">'+EYE_OFF+'</button></div><div id="forcePasswordMatch" class="force-password-match" aria-live="polite"></div><div id="forcePasswordHint">Use pelo menos 4 caracteres.</div><div id="forcePasswordError" role="alert"></div><div class="force-password-actions"><button class="forcePasswordExit" id="forcePasswordExit" type="button">SAIR</button><button id="forcePasswordSubmit" type="submit">CONFIRMAR</button></div></form>';
+  overlay.innerHTML='<form id="forcePasswordCard" autocomplete="off"><div style="text-align:center;font-size:30px;margin-bottom:10px">🔐</div><h2 id="forcePasswordTitle">ATUALIZAÇÃO OBRIGATÓRIA DE SENHA</h2><p id="forcePasswordDescription">Defina uma senha individual antes de acessar o sistema.</p><div id="forceCurrentWrap"><label for="forceCurrentPassword">Senha atual</label><div class="force-password-control"><input id="forceCurrentPassword" type="password" autocomplete="current-password"><button class="force-password-eye" type="button" data-eye="forceCurrentPassword" aria-label="Mostrar senha">'+EYE_OFF+'</button></div></div><label for="forceNewPassword">Nova senha</label><div class="force-password-control"><input id="forceNewPassword" type="password" autocomplete="new-password" minlength="8" required><button class="force-password-eye" type="button" data-eye="forceNewPassword" aria-label="Mostrar senha">'+EYE_OFF+'</button></div><label for="forceConfirmPassword">Confirme a nova senha</label><div class="force-password-control"><input id="forceConfirmPassword" type="password" autocomplete="new-password" minlength="8" required><button class="force-password-eye" type="button" data-eye="forceConfirmPassword" aria-label="Mostrar senha">'+EYE_OFF+'</button></div><div id="forcePasswordMatch" class="force-password-match" aria-live="polite"></div><div id="forcePasswordRules" class="force-password-rules" aria-label="Requisitos da nova senha" aria-live="polite"><div data-password-rule="length">Mínimo de 8 caracteres</div><div data-password-rule="uppercase">Pelo menos uma letra maiúscula</div><div data-password-rule="lowercase">Pelo menos uma letra minúscula</div><div data-password-rule="number">Pelo menos um número</div><div data-password-rule="special">Pelo menos um caractere especial (ex.: @, !, #)</div></div><div id="forcePasswordError" role="alert"></div><div class="force-password-actions"><button class="forcePasswordExit" id="forcePasswordExit" type="button">SAIR</button><button id="forcePasswordSubmit" type="submit">CONFIRMAR</button></div></form>';
   document.body.appendChild(overlay);
   let busy=false,forced=false,afterSave=null;
   const byId=id=>document.getElementById(id);
   overlay.querySelectorAll("[data-eye]").forEach(button=>button.addEventListener("click",()=>{
     const input=byId(button.dataset.eye),show=input.type==="password";input.type=show?"text":"password";button.innerHTML=show?EYE_OPEN:EYE_OFF;button.setAttribute("aria-label",show?"Ocultar senha":"Mostrar senha");
   }));
-  function match(){const a=byId("forceNewPassword").value,b=byId("forceConfirmPassword").value,box=byId("forcePasswordMatch");if(!a&&!b){box.style.display="none";return;}box.style.display="block";if(a===b){box.textContent="✓ As senhas coincidem.";box.classList.add("ok");}else{box.textContent="As senhas não coincidem.";box.classList.remove("ok");}}
+  function updatePasswordRules(){const rules=passwordRuleStatus(byId("forceNewPassword").value);overlay.querySelectorAll("[data-password-rule]").forEach(item=>item.classList.toggle("ok",!!rules[item.dataset.passwordRule]));return Object.values(rules).every(Boolean);}
+  function match(){updatePasswordRules();const a=byId("forceNewPassword").value,b=byId("forceConfirmPassword").value,box=byId("forcePasswordMatch");if(!a&&!b){box.style.display="none";return;}box.style.display="block";if(a===b){box.textContent="✓ As senhas coincidem.";box.classList.add("ok");}else{box.textContent="As senhas não coincidem.";box.classList.remove("ok");}}
   byId("forceNewPassword").addEventListener("input",match);byId("forceConfirmPassword").addEventListener("input",match);
   function hide(){overlay.style.display="none";byId("forceCurrentPassword").value="";byId("forceNewPassword").value="";byId("forceConfirmPassword").value="";}
   function logout(){const btn=byId("forcePasswordExit");btn.disabled=true;btn.textContent="SAINDO...";google.script.run.withSuccessHandler(()=>{hide();location.reload();}).withFailureHandler(()=>{btn.disabled=false;btn.textContent="SAIR";byId("forcePasswordError").textContent="Não foi possível encerrar a sessão. Tente novamente.";byId("forcePasswordError").style.display="block";}).logoutSession();}
@@ -37,7 +63,7 @@
     event.preventDefault();if(busy)return;
     const current=forced?"":byId("forceCurrentPassword").value,next=byId("forceNewPassword").value,confirm=byId("forceConfirmPassword").value,err=byId("forcePasswordError"),btn=byId("forcePasswordSubmit");
     if(!forced&&!current){err.textContent="Informe sua senha atual.";err.style.display="block";return;}
-    if(next.length<4){err.textContent="A nova senha precisa ter pelo menos 4 caracteres.";err.style.display="block";return;}
+    const policyError=passwordPolicyError(next);if(policyError){err.textContent=policyError;err.style.display="block";return;}
     if(next!==confirm){err.textContent="A confirmação não corresponde à nova senha.";err.style.display="block";return;}
     busy=true;btn.disabled=true;btn.textContent="SALVANDO...";err.style.display="none";
     google.script.run.withSuccessHandler(result=>{
@@ -46,7 +72,7 @@
       else{err.textContent=result&&result.error?result.error:"Não foi possível atualizar a senha.";err.style.display="block";}
     }).withFailureHandler(error=>{busy=false;btn.disabled=false;btn.textContent="CONFIRMAR";err.textContent=error&&error.message?error.message:"Falha de comunicação.";err.style.display="block";}).changePassword(current,next);
   });
-  function open(isForced,onComplete){forced=!!isForced;afterSave=onComplete||null;byId("forcePasswordTitle").textContent=forced?"ATUALIZAÇÃO OBRIGATÓRIA DE SENHA":"ALTERAR MINHA SENHA";byId("forcePasswordDescription").textContent=forced?"Você precisa criar uma nova senha para continuar utilizando o sistema.":"Informe sua senha atual e escolha uma nova senha.";byId("forceCurrentWrap").style.display=forced?"none":"block";byId("forcePasswordExit").textContent=forced?"SAIR":"CANCELAR";byId("forcePasswordSubmit").textContent="CONFIRMAR";byId("forcePasswordError").style.display="none";byId("forcePasswordMatch").style.display="none";overlay.style.display="flex";setTimeout(()=>byId(forced?"forceNewPassword":"forceCurrentPassword").focus(),50);}
+  function open(isForced,onComplete){forced=!!isForced;afterSave=onComplete||null;byId("forcePasswordTitle").textContent=forced?"ATUALIZAÇÃO OBRIGATÓRIA DE SENHA":"ALTERAR MINHA SENHA";byId("forcePasswordDescription").textContent=forced?"Você precisa criar uma nova senha para continuar utilizando o sistema.":"Informe sua senha atual e escolha uma nova senha.";byId("forceCurrentWrap").style.display=forced?"none":"block";byId("forcePasswordExit").textContent=forced?"SAIR":"CANCELAR";byId("forcePasswordSubmit").textContent="CONFIRMAR";byId("forcePasswordError").style.display="none";byId("forcePasswordMatch").style.display="none";updatePasswordRules();overlay.style.display="flex";setTimeout(()=>byId(forced?"forceNewPassword":"forceCurrentPassword").focus(),50);}
   function attachSelfService(){
     const logout=byId("btnSair")||document.querySelector(".auth-nav-logout")||document.querySelector(".auth-page-logout");
     if(!logout||!logout.parentElement)return false;

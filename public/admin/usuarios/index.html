@@ -142,6 +142,11 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .modal-actions{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
 .modal-actions .btn{min-width:100px}
 #resetError{display:none;color:#b42318;background:#fff0f0;border-radius:8px;padding:9px;font-size:11px;margin-top:10px}
+.password-policy-rules{display:grid;gap:6px;margin:8px 0 12px;padding:11px 12px;border:1px solid #e1e9f3;border-radius:10px;background:#f8fbff}
+.password-policy-rules [data-password-rule]{display:flex;align-items:center;gap:7px;color:#77869a;font-size:10px;line-height:1.35}
+.password-policy-rules [data-password-rule]::before{content:"○";width:12px;flex:0 0 12px;font-size:12px}
+.password-policy-rules [data-password-rule].ok{color:#187345;font-weight:700}
+.password-policy-rules [data-password-rule].ok::before{content:"✓"}
 .status-confirm-card{max-width:440px;text-align:center;padding:30px}
 .status-confirm-icon{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 15px;background:#fff0ee;color:#b42318;font-size:30px;font-weight:900}
 #accountStatusOverlay.is-safe .status-confirm-icon{background:#e8f5e9;color:#166534}
@@ -447,14 +452,15 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
     <div class="field">
       <label for="resetPassword">Nova senha</label>
       <div class="password-control">
-        <input id="resetPassword" type="password" minlength="4" autocomplete="new-password" required>
+        <input id="resetPassword" type="password" minlength="8" autocomplete="new-password" required>
         <button class="eye-btn" type="button" data-toggle-password="resetPassword" aria-label="Mostrar nova senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
       </div>
     </div>
+    <div class="password-policy-rules" id="resetPasswordRules" aria-label="Requisitos da nova senha" aria-live="polite"><div data-password-rule="length">Mínimo de 8 caracteres</div><div data-password-rule="uppercase">Pelo menos uma letra maiúscula</div><div data-password-rule="lowercase">Pelo menos uma letra minúscula</div><div data-password-rule="number">Pelo menos um número</div><div data-password-rule="special">Pelo menos um caractere especial (ex.: @, !, #)</div></div>
     <div class="field">
       <label for="resetPasswordConfirm">Repetir nova senha</label>
       <div class="password-control">
-        <input id="resetPasswordConfirm" type="password" minlength="4" autocomplete="new-password" required>
+        <input id="resetPasswordConfirm" type="password" minlength="8" autocomplete="new-password" required>
         <button class="eye-btn" type="button" data-toggle-password="resetPasswordConfirm" aria-label="Mostrar confirmação de senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button>
       </div>
       <div id="resetPasswordMatch" class="match-message" aria-live="polite"></div>
@@ -489,6 +495,30 @@ const EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" str
 function showPassword(id,button){const input=el(id);const visible=input.type==="password";input.type=visible?"text":"password";button.innerHTML=visible?EYE_OPEN:EYE_OFF;button.setAttribute("aria-label",visible?"Ocultar senha":"Mostrar senha");button.setAttribute("aria-pressed",String(visible));}
 document.querySelectorAll("[data-toggle-password]").forEach(button=>button.addEventListener("click",()=>showPassword(button.dataset.togglePassword,button)));
 
+function passwordRuleStatus(value) {
+  const password=String(value||"");
+  return {
+    length:Array.from(password).length>=8,
+    uppercase:/\p{Lu}/u.test(password),
+    lowercase:/\p{Ll}/u.test(password),
+    number:/\p{Nd}/u.test(password),
+    special:/[\p{P}\p{S}]/u.test(password)
+  };
+}
+function passwordPolicyError(value) {
+  const rules=passwordRuleStatus(value);
+  if(!rules.length)return "A nova senha precisa ter no mínimo 8 caracteres.";
+  if(!rules.uppercase)return "Inclua pelo menos uma letra maiúscula.";
+  if(!rules.lowercase)return "Inclua pelo menos uma letra minúscula.";
+  if(!rules.number)return "Inclua pelo menos um número.";
+  if(!rules.special)return "Inclua pelo menos um caractere especial, como @, ! ou #.";
+  return "";
+}
+function updatePasswordRules(){
+  const rules=passwordRuleStatus(el("resetPassword").value);
+  el("resetPasswordRules").querySelectorAll("[data-password-rule]").forEach(item=>item.classList.toggle("ok",!!rules[item.dataset.passwordRule]));
+  return Object.values(rules).every(Boolean);
+}
 function updateMatch(firstId,secondId,messageId){
   const a=el(firstId).value,b=el(secondId).value,box=el(messageId);
   if(!a&&!b){box.style.display="none";box.textContent="";box.classList.remove("ok");return false;}
@@ -1110,7 +1140,7 @@ function openReset(user){
   resetTarget=user;
   el("resetTitle").textContent="REDEFINIR SENHA";
   el("resetDescription").textContent="Nova senha para "+accountLabel(user)+". A sessão atual desta conta será encerrada.";
-  el("resetPassword").value="";el("resetPasswordConfirm").value="";el("resetError").style.display="none";el("resetPasswordMatch").style.display="none";
+  el("resetPassword").value="";el("resetPasswordConfirm").value="";el("resetError").style.display="none";el("resetPasswordMatch").style.display="none";updatePasswordRules();
   el("resetOverlay").style.display="flex";el("resetPassword").focus();
 }
 function closeReset(){el("resetOverlay").style.display="none";resetTarget=null;}
@@ -1331,14 +1361,14 @@ el("statusConfirmCancel").addEventListener("click",closeStatusConfirm);
 el("statusConfirmButton").addEventListener("click",submitStatusConfirm);
 el("accountStatusOverlay").addEventListener("click",event=>{if(event.target===el("accountStatusOverlay"))closeStatusConfirm();});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&el("accountStatusOverlay").style.display==="flex")closeStatusConfirm();});
-el("resetPassword").addEventListener("input",()=>updateMatch("resetPassword","resetPasswordConfirm","resetPasswordMatch"));
+el("resetPassword").addEventListener("input",()=>{updatePasswordRules();updateMatch("resetPassword","resetPasswordConfirm","resetPasswordMatch");});
 el("resetPasswordConfirm").addEventListener("input",()=>updateMatch("resetPassword","resetPasswordConfirm","resetPasswordMatch"));
 el("cancelReset").addEventListener("click",closeReset);
 el("resetOverlay").addEventListener("click",event=>{if(event.target===el("resetOverlay"))closeReset();});
 el("resetForm").addEventListener("submit",event=>{
   event.preventDefault();if(!resetTarget)return;
   const first=el("resetPassword").value,second=el("resetPasswordConfirm").value;
-  if(first.length<4){el("resetError").textContent="A nova senha precisa ter pelo menos 4 caracteres.";el("resetError").style.display="block";return;}
+  const policyError=passwordPolicyError(first);if(policyError){el("resetError").textContent=policyError;el("resetError").style.display="block";return;}
   if(first!==second){el("resetError").textContent="As senhas não coincidem. Confira os dois campos.";el("resetError").style.display="block";return;}
   const btn=el("resetSubmit");btn.disabled=true;btn.textContent="SALVANDO...";
   google.script.run.withSuccessHandler(r=>{

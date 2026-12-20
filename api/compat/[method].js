@@ -1,3 +1,13 @@
+function passwordPolicyError(value) {
+  const password=String(value ?? "");
+  if(Array.from(password).length<8)return "A nova senha precisa ter no mínimo 8 caracteres.";
+  if(!/\p{Lu}/u.test(password))return "Inclua pelo menos uma letra maiúscula.";
+  if(!/\p{Ll}/u.test(password))return "Inclua pelo menos uma letra minúscula.";
+  if(!/\p{Nd}/u.test(password))return "Inclua pelo menos um número.";
+  if(!/[\p{P}\p{S}]/u.test(password))return "Inclua pelo menos um caractere especial, como @, ! ou #.";
+  return "";
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -8,6 +18,15 @@ export default async function handler(req, res) {
   if (!workerUrl || !proxySecret) return res.status(503).json({ success: false, error: "A API ainda não foi configurada no ambiente." });
   const method = Array.isArray(req.query.method) ? req.query.method[0] : req.query.method;
   if (!method || !/^[A-Za-z][A-Za-z0-9_]*$/.test(method)) return res.status(400).json({ success: false, error: "Operação inválida." });
+  const payload = req.body || {};
+  const args = Array.isArray(payload.args) ? payload.args : [];
+  let passwordToValidate = null;
+  if (method === "changePassword") passwordToValidate = String(args[1] ?? "");
+  else if (method === "resetUserPassword" && !["unit_default", "standard_default"].includes(String(args[1] || "custom"))) passwordToValidate = String(args[2] ?? "");
+  if (passwordToValidate !== null) {
+    const passwordError = passwordPolicyError(passwordToValidate);
+    if (passwordError) return res.status(400).json({ success:false, error:passwordError });
+  }
   const upstreamUrl = workerUrl.replace(/\/$/, "") + "/api/compat/" + encodeURIComponent(method);
   try {
     const headers = { "content-type":"application/json", "x-vercel-proxy-secret":proxySecret };
@@ -15,7 +34,6 @@ export default async function handler(req, res) {
     if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
     if (req.headers["x-forwarded-for"]) headers["x-forwarded-for"] = req.headers["x-forwarded-for"];
     if (req.headers["x-app-front"]) headers["x-app-front"] = req.headers["x-app-front"];
-    const payload = req.body || {};
     const upstream = await fetch(upstreamUrl, { method:"POST", headers, body:JSON.stringify(payload) });
     const raw = await upstream.text();
     let data = null;
