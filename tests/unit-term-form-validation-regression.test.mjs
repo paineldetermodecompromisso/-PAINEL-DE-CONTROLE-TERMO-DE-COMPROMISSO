@@ -222,3 +222,23 @@ test('demonstrativo mostra todos os registros ao abrir e quando a carga termina,
     assert.equal(duranteCarga.elements.pdfResultados.innerHTML, 'Total de registros: 31', file + ': atualiza quando os dados chegam com o modal aberto');
   }
 });
+
+
+test('Novo Registro mostra um único asterisco vermelho e a legenda no rodapé nas duas rotas', () => {
+  for (const [file, html] of pages) {
+    const start = html.indexOf('<div class="form-panel" id="formPanel">');
+    const end = html.indexOf('\n    <div class="footer">', start);
+    assert.ok(start >= 0 && end > start, file + ': formulário Novo Registro encontrado');
+    const form = html.slice(start, end);
+    const requiredLabels = [...form.matchAll(new RegExp('<label class="(?:required|required-observacao|required-tipo|required-monitorado)">([^<]*)</label>', 'g'))];
+    assert.equal(requiredLabels.length, 10, file + ': todos os rótulos obrigatórios preservados');
+    for (const label of requiredLabels) {
+      assert.equal(label[1].includes('*'), false, file + ': sem asterisco duplicado no texto do rótulo');
+    }
+    assert.equal((form.split('class="termo-required-legend"').length - 1), 1, file + ': uma única legenda');
+    assert.ok(form.includes('<div class="termo-required-legend"><span aria-hidden="true">*</span> Itens obrigatórios de preenchimento</div>'));
+    assert.ok(form.indexOf('id="btnSalvar"') < form.indexOf('class="termo-required-legend"'), file + ': legenda abaixo das ações do formulário');
+    assert.ok(html.includes('.form-group label.required::after { content: " *"; color: #dc3545; }'), file + ': asterisco vermelho preservado');
+    assert.ok(html.includes('.form-panel .termo-required-legend { margin: 10px 0 0; }'), file + ': espaçamento da legenda preservado');
+  }
+});
