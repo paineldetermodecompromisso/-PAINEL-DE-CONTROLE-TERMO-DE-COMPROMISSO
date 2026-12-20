@@ -878,6 +878,7 @@ async function sendMessage(request, env, user) {
   statements.push(env.DB.prepare(`
     UPDATE chat_conversations SET updated_at=?,last_message_at=?,last_message_sender_role=? WHERE id=?
   `).bind(createdAt, createdAt, user.role, conversation.id));
+  if (user.role === "super_admin") statements.push(env.DB.prepare("UPDATE chat_admin_conversation_meta SET status_override=NULL,updated_at=?,updated_by=? WHERE conversation_id=?").bind(createdAt,user.id,conversation.id));
   await env.DB.batch(statements);
   return json({ success: true, messageId });
 }
@@ -954,13 +955,118 @@ async function handleChat(request, env, user, url) {
     return json({ success: true, discarded });
   }
 
+
+  if (path === "/api/chat/admin/management") {
+    if (user.role !== "super_admin" || user.chat_front !== "chat_admin") throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "Acesso exclusivo ao superadministrador.", "authorization");
+    const kind = url.searchParams.get("kind") || "";
+    let conversationId = String(url.searchParams.get("conversationId") || "");
+    const getConversation = async () => {
+      if (!conversationId || conversationId.length > 80) throw new ChatError(400, "CHAT_ADMIN_CONVERSATION_REQUIRED", "Selecione uma conversa válida.", "validation");
+      const conversation = await requireConversation(env, user, conversationId);
+      if (!conversation) throw new ChatError(404, "CHAT_CONVERSATION_NOT_FOUND", "Conversa não encontrada.", "conversation_authorization");
+      return conversation;
+    };
+    if (request.method === "GET") {
+      if (kind === "replies") {
+        const rows = await env.DB.prepare("SELECT id,title,body,created_at,updated_at FROM chat_admin_quick_replies ORDER BY title COLLATE NOCASE,id").all();
+        return json({success:true,replies:rows.results || []});
+      }
+      if (kind === "notes") {
+        const conversation = await getConversation();
+        const rows = await env.DB.prepare("SELECT id,author_name,body,created_at FROM chat_admin_notes WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 100").bind(conversation.id).all();
+        return json({success:true,notes:rows.results || []});
+      }
+      if (kind === "activity") {
+        const conversation = await getConversation();
+        const rows = await env.DB.prepare("SELECT id,event_type,actor_name,detail_json,created_at FROM chat_admin_activity WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 100").bind(conversation.id).all();
+        return json({success:true,activity:(rows.results || []).map(row=>({...row,detail:row.detail_json?JSON.parse(row.detail_json):null}))});
+      }
+      if (kind === "details") {
+        const conversation = await getConversation();
+        const row = await env.DB.prepare("SELECT c.id,c.user_id,c.user_role,c.user_name,c.unit_code,c.created_at,c.updated_at,u.username,u.display_name,u.active,units.name AS unit_name FROM chat_conversations c LEFT JOIN users u ON u.id=c.user_id LEFT JOIN units ON units.code=c.unit_code WHERE c.id=?").bind(conversation.id).first();
+        return json({success:true,details:row || null});
+      }
+      if (kind === "overview") {
+        const row = await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN COALESCE(meta.status_override,'')='pending' OR last.sender_role<>'super_admin' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN COALESCE(meta.status_override,'')<>'pending' AND last.sender_role='super_admin' THEN 1 ELSE 0 END) AS answered,SUM(CASE WHEN COALESCE(meta.priority,'normal') IN ('high','urgent') THEN 1 ELSE 0 END) AS priority,SUM(COALESCE(unread.count,0)) AS unread FROM chat_conversations c JOIN chat_messages last ON last.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id LEFT JOIN (SELECT conversation_id,COUNT(*) AS count FROM chat_messages WHERE sender_role IN ('unit','operator') AND read_at IS NULL GROUP BY conversation_id) unread ON unread.conversation_id=c.id WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL").first();
+        return json({success:true,overview:{total:Number(row?.total||0),pending:Number(row?.pending||0),answered:Number(row?.answered||0),priority:Number(row?.priority||0),unread:Number(row?.unread||0)}});
+      }
+      throw new ChatError(400, "CHAT_ADMIN_MANAGEMENT_KIND_INVALID", "Consulta administrativa inválida.", "validation");
+    }
+    if (request.method === "POST") {
+      const body = await request.json().catch(()=>null);
+      if (!body) throw new ChatError(400,"CHAT_ADMIN_MANAGEMENT_BODY_INVALID","Dados inválidos.","validation");
+      if (body.conversationId) conversationId=String(body.conversationId);
+      if (kind === "note") {
+        const conversation = await getConversation();
+        const note = String(body.body || "").trim();
+        if (!note || note.length > 2000) throw new ChatError(400,"CHAT_ADMIN_NOTE_INVALID","A anotação deve ter entre 1 e 2.000 caracteres.","validation");
+        const id=crypto.randomUUID(),createdAt=nowIso(),authorName=user.display_name||user.username||CHAT_ADMIN_NAME;
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO chat_admin_notes(id,conversation_id,author_id,author_name,body,created_at) VALUES(?,?,?,?,?,?)").bind(id,conversation.id,user.id,authorName,note,createdAt),
+          env.DB.prepare("INSERT INTO chat_admin_activity(id,conversation_id,event_type,actor_id,actor_name,detail_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),conversation.id,"note_added",user.id,authorName,JSON.stringify({preview:note.slice(0,160)}),createdAt),
+        ]);
+        return json({success:true,note:{id,author_name:authorName,body:note,created_at:createdAt}});
+      }
+      if (kind === "reply") {
+        const title=String(body.title||"").trim(),replyBody=String(body.body||"").trim();
+        if(!title||title.length>80||!replyBody||replyBody.length>1000)throw new ChatError(400,"CHAT_ADMIN_REPLY_INVALID","Informe um título e uma resposta de até 1.000 caracteres.","validation");
+        const id=crypto.randomUUID(),createdAt=nowIso();
+        await env.DB.prepare("INSERT INTO chat_admin_quick_replies(id,title,body,created_at,updated_at) VALUES(?,?,?,?,?)").bind(id,title,replyBody,createdAt,createdAt).run();
+        return json({success:true,reply:{id,title,body:replyBody,created_at:createdAt,updated_at:createdAt}});
+      }
+      throw new ChatError(400,"CHAT_ADMIN_MANAGEMENT_ACTION_INVALID","Ação administrativa inválida.","validation");
+    }
+    if (request.method === "PATCH") {
+      const body=await request.json().catch(()=>null);
+      if(!body)throw new ChatError(400,"CHAT_ADMIN_MANAGEMENT_BODY_INVALID","Dados inválidos.","validation");
+      if (body.action === "reply") {
+        const id=String(body.id||""),title=String(body.title||"").trim(),replyBody=String(body.body||"").trim();
+        if(!id||id.length>80||!title||title.length>80||!replyBody||replyBody.length>1000)throw new ChatError(400,"CHAT_ADMIN_REPLY_INVALID","Dados da resposta rápida inválidos.","validation");
+        const result=await env.DB.prepare("UPDATE chat_admin_quick_replies SET title=?,body=?,updated_at=? WHERE id=?").bind(title,replyBody,nowIso(),id).run();
+        if(!Number(result.meta?.changes||0))throw new ChatError(404,"CHAT_ADMIN_REPLY_NOT_FOUND","Resposta rápida não encontrada.","not_found");
+        return json({success:true});
+      }
+      if (body.conversationId) conversationId=String(body.conversationId);
+      const conversation=await getConversation();
+      const authorName=user.display_name||user.username||CHAT_ADMIN_NAME,at=nowIso();
+      if(body.action==="priority"){
+        const priority=String(body.priority||"");
+        if(!["normal","high","urgent"].includes(priority))throw new ChatError(400,"CHAT_ADMIN_PRIORITY_INVALID","Prioridade inválida.","validation");
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO chat_admin_conversation_meta(conversation_id,priority,updated_at,updated_by) VALUES(?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET priority=excluded.priority,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(conversation.id,priority,at,user.id),
+          env.DB.prepare("INSERT INTO chat_admin_activity(id,conversation_id,event_type,actor_id,actor_name,detail_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),conversation.id,"priority_changed",user.id,authorName,JSON.stringify({priority}),at),
+        ]);
+        return json({success:true,priority});
+      }
+      if(body.action==="reopen"){
+        const last=await env.DB.prepare("SELECT sender_role FROM chat_messages WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(conversation.id).first();
+        if(!last||last.sender_role!=="super_admin")throw new ChatError(409,"CHAT_ADMIN_REOPEN_NOT_ANSWERED","Só é possível reabrir uma conversa respondida.","state");
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO chat_admin_conversation_meta(conversation_id,priority,status_override,updated_at,updated_by) VALUES(?, 'normal','pending',?,?) ON CONFLICT(conversation_id) DO UPDATE SET status_override='pending',updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(conversation.id,at,user.id),
+          env.DB.prepare("INSERT INTO chat_admin_activity(id,conversation_id,event_type,actor_id,actor_name,detail_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),conversation.id,"conversation_reopened",user.id,authorName,null,at),
+        ]);
+        return json({success:true,status:"pendente"});
+      }
+      throw new ChatError(400,"CHAT_ADMIN_MANAGEMENT_ACTION_INVALID","Ação administrativa inválida.","validation");
+    }
+    if (request.method === "DELETE") {
+      const body=await request.json().catch(()=>null);
+      const id=String(body?.id||"");
+      if(kind!=="reply"||!id||id.length>80)throw new ChatError(400,"CHAT_ADMIN_REPLY_INVALID","Resposta rápida inválida.","validation");
+      await env.DB.prepare("DELETE FROM chat_admin_quick_replies WHERE id=?").bind(id).run();
+      return json({success:true});
+    }
+    throw new ChatError(405,"CHAT_METHOD_NOT_ALLOWED","Método não permitido.","method");
+  }
+
   if (path === "/api/chat/admin/completed-conversations" && request.method === "GET") {
     if (user.role !== "super_admin" || user.chat_front !== "chat_admin") throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "Acesso exclusivo ao superadministrador.", "authorization");
     const rows = await env.DB.prepare(`
-      SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,'respondido' AS status
+      SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,COALESCE(meta.priority,'normal') AS priority,'respondido' AS status
       FROM chat_conversations c
       JOIN chat_messages m ON m.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1)
-      WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL AND m.sender_role='super_admin'
+      LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id
+      WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL AND m.sender_role='super_admin' AND COALESCE(meta.status_override,'')<>'pending'
       ORDER BY COALESCE(c.last_message_at,c.updated_at,c.created_at) DESC,c.id
     `).all();
     return json({ success: true, conversations: rows.results || [] });
@@ -1022,24 +1128,11 @@ async function handleChat(request, env, user, url) {
   if (path === "/api/chat/admin/conversations" && request.method === "GET") {
     if (user.role !== "super_admin") throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "Acesso exclusivo ao superadministrador.", "authorization");
     // Primeiro confirma que a leitura da lista terminou. Uma falha nesta consulta não marca nada como entregue.
-    const rows = await env.DB.prepare(`
-      SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,
-        COALESCE(unread.unread_count,0) AS unread_count,
-        CASE WHEN m.sender_role='super_admin' THEN 'respondido' ELSE 'pendente' END AS status
-      FROM chat_conversations c
-      LEFT JOIN chat_messages m ON m.id=(
-        SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1
-      )
-      LEFT JOIN (
-        SELECT conversation_id,COUNT(*) AS unread_count
-        FROM chat_messages
-        WHERE sender_role IN ('unit','operator') AND read_at IS NULL
-        GROUP BY conversation_id
-      ) unread ON unread.conversation_id=c.id
-      WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL
-        AND EXISTS (SELECT 1 FROM chat_messages existing_message WHERE existing_message.conversation_id=c.id)
-      ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500
-    `).all();
+    const searchTerm=String(url.searchParams.get("q")||"").trim().slice(0,100);
+    const searchClause=searchTerm ? "AND (c.user_name LIKE ? OR c.unit_code LIKE ? OR u.username LIKE ? OR u.display_name LIKE ? OR units.name LIKE ? OR m.body LIKE ? OR EXISTS (SELECT 1 FROM chat_messages searched WHERE searched.conversation_id=c.id AND searched.body LIKE ?))" : "";
+    const searchLike="%"+searchTerm+"%";
+    const listQuery="SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,COALESCE(unread.unread_count,0) AS unread_count,COALESCE(meta.priority,'normal') AS priority,CASE WHEN COALESCE(meta.status_override,'')='pending' THEN 'pendente' WHEN m.sender_role='super_admin' THEN 'respondido' ELSE 'pendente' END AS status,u.username AS account_username,u.display_name AS account_display_name,units.name AS unit_name FROM chat_conversations c LEFT JOIN chat_messages m ON m.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) LEFT JOIN (SELECT conversation_id,COUNT(*) AS unread_count FROM chat_messages WHERE sender_role IN ('unit','operator') AND read_at IS NULL GROUP BY conversation_id) unread ON unread.conversation_id=c.id LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id LEFT JOIN users u ON u.id=c.user_id LEFT JOIN units ON units.code=c.unit_code WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL AND EXISTS (SELECT 1 FROM chat_messages existing_message WHERE existing_message.conversation_id=c.id) "+searchClause+" ORDER BY CASE WHEN COALESCE(meta.priority,'normal')='urgent' THEN 0 WHEN COALESCE(meta.priority,'normal')='high' THEN 1 ELSE 2 END,COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500";
+    const rows = searchTerm ? await env.DB.prepare(listQuery).bind(searchLike,searchLike,searchLike,searchLike,searchLike,searchLike,searchLike).all() : await env.DB.prepare(listQuery).all();
     const conversations = rows.results || [];
     const conversationIds = conversations
       .map((conversation) => conversation.id)
@@ -1066,7 +1159,9 @@ async function handleChat(request, env, user, url) {
         });
       }
     }
-    return json({ success: true, conversations });
+    const overview = await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN COALESCE(meta.status_override,'')='pending' OR last.sender_role<>'super_admin' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN COALESCE(meta.status_override,'')<>'pending' AND last.sender_role='super_admin' THEN 1 ELSE 0 END) AS answered,SUM(CASE WHEN COALESCE(meta.priority,'normal') IN ('high','urgent') THEN 1 ELSE 0 END) AS priority,SUM(COALESCE(unread.unread_count,0)) AS unread FROM chat_conversations c JOIN chat_messages last ON last.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id LEFT JOIN (SELECT conversation_id,COUNT(*) AS unread_count FROM chat_messages WHERE sender_role IN ('unit','operator') AND read_at IS NULL GROUP BY conversation_id) unread ON unread.conversation_id=c.id WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL").first();
+    return json({ success: true, conversations, overview:{total:Number(overview?.total||0),pending:Number(overview?.pending||0),answered:Number(overview?.answered||0),priority:Number(overview?.priority||0),unread:Number(overview?.unread||0)} });
+
   }
 
   if (path === "/api/chat/messages" && request.method === "GET") {

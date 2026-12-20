@@ -51,6 +51,50 @@
 .completed-confirm-card{width:min(420px,92vw);padding:26px 26px 22px;border:1px solid #fff;border-radius:18px;background:linear-gradient(155deg,#fff,#f7f9fc);box-shadow:0 24px 70px rgba(0,0,0,.32);text-align:center}.completed-confirm-icon{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;margin:0 auto 12px;border:1px solid #f1c3c7;border-radius:50%;background:#fff0f1;color:#bb2635;font-size:23px;font-weight:900}.completed-confirm-card h3{margin:0;color:#193b56;font-size:17px;font-weight:900}.completed-confirm-card p{margin:9px 0 20px;color:#6f8294;font-size:11px;line-height:1.55}.completed-confirm-actions{display:flex;justify-content:center;gap:10px}.completed-confirm-actions button{min-width:120px;min-height:40px;padding:0 18px;border-radius:9px;font-size:11px;font-weight:900;cursor:pointer}.completed-confirm-no{border:1px solid #cdd8e2;background:#f5f8fa;color:#37556c}.completed-confirm-yes{border:1px solid #b91f2c;background:linear-gradient(135deg,#dc3545,#b91f2c);color:#fff;box-shadow:0 4px 11px rgba(185,31,44,.18)}.completed-confirm-actions button:disabled{opacity:.55;cursor:wait}
 @media(max-width:650px){.completed-modal-overlay,.completed-confirm-overlay{padding:8px}.completed-modal-card{width:100%;max-height:92vh;border-radius:15px}.completed-modal-header{padding:17px 16px 14px}.completed-modal-heading h2{font-size:18px}.completed-modal-toolbar{align-items:flex-start;flex-direction:column;padding:11px 15px;gap:9px}.completed-modal-tools{width:100%}#completedConversationSearch{width:100%;flex:1}.completed-modal-list{padding:9px}.completed-conversation-row{padding:10px}.completed-modal-footer{padding:12px 15px 15px;align-items:stretch;flex-direction:column}.completed-delete-button{width:100%}}
 @media(prefers-reduced-motion:reduce){#completedConversationsModal .modal-close,.completed-delete-button,.completed-conversation-row{transition:none}#completedConversationsModal .modal-close:hover,.completed-delete-button:hover{transform:none}}
+
+/* Central de acompanhamento: recursos administrativos adicionais */
+.overview-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;flex:none}
+.overview-card{background:#fff;border:1px solid #dce6ef;border-radius:11px;padding:9px 13px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.overview-card span{font-size:9px;font-weight:800;letter-spacing:.04em;color:#60768b}
+.overview-card strong{font-size:20px;color:#174d70;font-variant-numeric:tabular-nums}
+#periodFilter{width:100%;height:34px;margin-top:7px;border:1px solid #d7e1ea;border-radius:8px;padding:0 9px;background:#fff;color:#31516e;font:11px Inter}
+.filters button{min-width:0}
+.chat-item-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:9px;color:#71869a}
+.chat-priority{font-size:9px;font-weight:800;border-radius:5px;padding:3px 6px;background:#fff0df;color:#97520c}
+.chat-priority.urgent{background:#fee5e5;color:#a12222}
+.chat-admin-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.chat-admin-actions button,.chat-admin-actions select{height:32px;border:1px solid #d4e0e9;border-radius:7px;background:#f7fafc;color:#244660;font:700 10px Inter;padding:0 9px;cursor:pointer}
+.chat-admin-actions button:disabled,.chat-admin-actions select:disabled{opacity:.45;cursor:not-allowed}
+#reopenConversation{background:#fff2df;border-color:#f1d3a9;color:#89500b}
+#prioritySelect{max-width:105px}
+.tools #quickReplySelect{height:34px;max-width:190px;border:1px solid #d8e2ec;border-radius:7px;background:#fff;color:#31516e;font:11px Inter;padding:0 7px}
+.tools #saveQuickReply,.tools #deleteQuickReply{font-size:10px;padding:0 8px}
+.silent-alert{display:none;position:fixed;z-index:90;right:22px;top:85px;max-width:min(420px,calc(100vw - 32px));padding:12px 16px;background:#123f60;color:#fff;border:1px solid #4c88aa;border-radius:10px;box-shadow:0 12px 32px rgba(15,46,70,.24);font-size:12px;font-weight:700}
+.admin-tools-overlay{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(12,30,48,.64)}
+.admin-tools-card{width:min(700px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:15px;border:1px solid #dce6ef;box-shadow:0 22px 70px rgba(0,0,0,.25)}
+.admin-tools-header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:16px 19px;background:#f6f9fc;border-bottom:1px solid #e1eaf1}
+.admin-tools-header h2{font-size:17px;margin:0;color:#173b57}
+.admin-tools-header p{font-size:11px;color:#6d8296;margin:4px 0 0}
+.admin-tools-header button{width:34px;height:34px;border:1px solid #dae4ec;border-radius:8px;background:#fff;color:#31516e;font-size:22px;cursor:pointer}
+.admin-tools-section{padding:15px 19px;border-bottom:1px solid #eaf0f5}
+.admin-tools-section h3{margin:0 0 9px;font-size:13px;color:#244660}
+.admin-unit-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.admin-unit-field{border:1px solid #e6edf3;border-radius:8px;padding:8px 10px;min-width:0}
+.admin-unit-field span{display:block;font-size:9px;color:#75899b;font-weight:700;text-transform:uppercase;margin-bottom:4px}
+.admin-unit-field strong{font-size:12px;color:#244660;overflow-wrap:anywhere}
+.admin-private-hint{font-size:10px;color:#8a5b27;margin:0 0 9px}
+.admin-record-list{display:flex;flex-direction:column;gap:7px;max-height:190px;overflow:auto;margin-bottom:10px}
+.admin-record{background:#f7f9fb;border:1px solid #e6edf3;border-radius:8px;padding:9px 10px}
+.admin-record p{margin:0;font-size:11px;line-height:1.5;color:#29465f;white-space:pre-wrap;overflow-wrap:anywhere}
+.admin-record small{display:block;margin-top:5px;font-size:9px;color:#71869a}
+.admin-record-empty{font-size:11px;color:#8798a8;padding:8px}
+#adminNoteDraft{width:100%;min-height:76px;resize:vertical;border:1px solid #d8e2eb;border-radius:8px;padding:10px;font:12px Inter;color:#244660}
+.admin-primary-action{margin-top:8px;border:0;border-radius:8px;padding:9px 14px;background:#176487;color:#fff;font-size:11px;font-weight:800;cursor:pointer}
+.admin-primary-action:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:900px){.overview-cards{grid-template-columns:repeat(3,minmax(0,1fr))}.chat-admin-actions{gap:4px}.chat-admin-actions button,.chat-admin-actions select{font-size:9px;padding:0 6px}}
+@media(max-width:650px){.overview-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.overview-card{padding:8px 10px}.overview-card span{font-size:8px}.overview-card strong{font-size:17px}.chat-admin-actions{width:100%;justify-content:flex-start;margin-top:6px}.conv-head{flex-wrap:wrap}.admin-tools-overlay{padding:8px}.admin-tools-card{max-height:94vh}.admin-tools-section{padding:12px}.admin-unit-details{grid-template-columns:1fr}.tools #quickReplySelect{max-width:100%;flex:1}}
+@media(prefers-reduced-motion:reduce){.silent-alert{transition:none}}
+
 </style><script>window.APP_CHAT_ADMIN_ONLY=true;window.APP_CONFIG={front:"chat_admin"};</script><script src="/shared/gs-bridge.js"></script><style id="modal-close-standard">#imageLightbox .modal-close{position:absolute;top:16px;right:16px;z-index:5;border-radius:10px;transform:none;transform-origin:center;transition:transform .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease}#imageLightbox .modal-close svg{width:19px;height:19px;display:block;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;fill:none}#imageLightbox .modal-close:hover{transform:scale(1.1);background:rgba(255,255,255,.30);border-color:rgba(255,255,255,.78);box-shadow:0 4px 12px rgba(255,255,255,.16)}@media(max-width:600px){#imageLightbox .modal-close{top:12px;right:12px;width:36px;height:36px}}@media(prefers-reduced-motion:reduce){#imageLightbox .modal-close{transition:none}#imageLightbox .modal-close:hover{transform:none;transform-origin:center}}#imageLightbox .modal-close{position:absolute;top:16px;right:16px;z-index:5;transform-origin:center;transition:transform .2s ease,background-color .12s ease,border-color .12s ease,color .12s ease}
 #imageLightbox .modal-close:hover{transform:scale(1.1);box-shadow:0 4px 10px rgba(255,255,255,.12)}
 @media(prefers-reduced-motion:reduce){#imageLightbox .modal-close{transition:none}#imageLightbox .modal-close:hover{transform:none!important}}
@@ -59,9 +103,25 @@
 </style>
 </head><body>
 <div class="page"><header class="header"><div><h1>Central do Chat Geral</h1><p>SEAP Maranhão · Atendimento centralizado por Yuri Cruz</p></div><div class="auth-page-actions"><button id="openCompletedConversations" class="auth-nav-button auth-nav-conversations" type="button" aria-haspopup="dialog" aria-controls="completedConversationsModal" style="display:none">▣ CONVERSAS</button></div></header>
-<div class="layout"><aside class="sidebar"><div class="side-head"><h2>Conversas</h2><div class="filters" role="group" aria-label="Filtrar conversas"><button class="active" data-filter="pendente" aria-pressed="true">PENDENTES</button><button data-filter="respondido" aria-pressed="false">RESPONDIDAS</button><button data-filter="todas" aria-pressed="false">TODAS</button></div><input id="search" placeholder="Buscar unidade ou usuário..."></div><div id="conversationList"><div class="empty">Carregando conversas...</div></div></aside>
-<main class="conversation"><div class="conv-head"><div><strong id="currentName">Selecione uma conversa</strong><small id="currentInfo">As mensagens aparecerão aqui.</small></div><span id="currentStatus" class="status"></span><button id="closeConversation" type="button" aria-label="Fechar conversa" title="Voltar à lista">×</button></div><div id="messages"><div class="empty">Selecione uma conversa na lista.</div></div><div class="composer"><div id="stickerTray"></div><div id="preview"></div><div id="audioRecording"><div class="recording-head"><span class="rec-dot"></span>GRAVANDO ÁUDIO — NÍVEL DO MICROFONE</div><div id="audioLiveWave"></div></div><div id="audioPreview"><audio id="audioPlayer" controls preload="metadata"></audio><button id="audioSend" type="button">Enviar áudio</button><button id="audioDiscard" type="button">Descartar</button></div><textarea id="draft" maxlength="5000" placeholder="Escreva uma resposta..." disabled></textarea><div class="tools"><button id="stickers" aria-controls="stickerTray" aria-expanded="false" disabled>☺ Figurinhas</button><button id="images" disabled>▧ Imagens</button><button id="audioBtn" disabled>● Gravar áudio</button><button id="send" class="send" disabled>Enviar resposta</button><input id="files" type="file" accept="image/*" multiple hidden></div><div id="notice"></div></div></main></div></div>
+<section id="overviewCards" class="overview-cards" aria-label="Resumo do atendimento">
+ <div class="overview-card"><span>CONVERSAS</span><strong id="overviewTotal">0</strong></div>
+ <div class="overview-card"><span>PENDENTES</span><strong id="overviewPending">0</strong></div>
+ <div class="overview-card"><span>RESPONDIDAS</span><strong id="overviewAnswered">0</strong></div>
+ <div class="overview-card"><span>NAO LIDAS</span><strong id="overviewUnread">0</strong></div>
+ <div class="overview-card"><span>COM PRIORIDADE</span><strong id="overviewPriority">0</strong></div>
+</section>
+<div id="silentAlert" class="silent-alert" role="status" aria-live="polite"></div>
+<div class="layout"><aside class="sidebar"><div class="side-head"><h2>Conversas</h2><div class="filters" role="group" aria-label="Filtrar conversas"><button class="active" data-filter="pendente" aria-pressed="true">PENDENTES</button><button data-filter="respondido" aria-pressed="false">RESPONDIDAS</button><button data-filter="todas" aria-pressed="false">TODAS</button><button data-filter="nao_lidas" aria-pressed="false">NAO LIDAS</button><button data-filter="prioridade" aria-pressed="false">PRIORIDADE</button></div><input id="search" placeholder="Buscar unidade, usuario ou mensagem..."><select id="periodFilter" aria-label="Filtrar por periodo"><option value="all">Qualquer periodo</option><option value="today">Hoje</option><option value="7">Ultimos 7 dias</option><option value="30">Ultimos 30 dias</option></select></div><div id="conversationList"><div class="empty">Carregando conversas...</div></div></aside>
+<main class="conversation"><div class="conv-head"><div><strong id="currentName">Selecione uma conversa</strong><small id="currentInfo">As mensagens aparecerão aqui.</small></div><span id="currentStatus" class="status"></span><div class="chat-admin-actions"><select id="prioritySelect" aria-label="Prioridade da conversa" disabled><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select><button id="reopenConversation" type="button" style="display:none">Reabrir</button><button id="openAdminTools" type="button" disabled>Notas / detalhes</button></div><button id="closeConversation" type="button" aria-label="Fechar conversa" title="Voltar à lista">×</button></div><div id="messages"><div class="empty">Selecione uma conversa na lista.</div></div><div class="composer"><div id="stickerTray"></div><div id="preview"></div><div id="audioRecording"><div class="recording-head"><span class="rec-dot"></span>GRAVANDO ÁUDIO — NÍVEL DO MICROFONE</div><div id="audioLiveWave"></div></div><div id="audioPreview"><audio id="audioPlayer" controls preload="metadata"></audio><button id="audioSend" type="button">Enviar áudio</button><button id="audioDiscard" type="button">Descartar</button></div><textarea id="draft" maxlength="5000" placeholder="Escreva uma resposta..." disabled></textarea><div class="tools"><select id="quickReplySelect" disabled aria-label="Respostas rapidas"><option value="">Respostas rapidas...</option></select><button id="saveQuickReply" type="button" disabled>Salvar modelo</button><button id="deleteQuickReply" type="button" disabled>Remover modelo</button><button id="stickers" aria-controls="stickerTray" aria-expanded="false" disabled>☺ Figurinhas</button><button id="images" disabled>▧ Imagens</button><button id="audioBtn" disabled>● Gravar áudio</button><button id="send" class="send" disabled>Enviar resposta</button><input id="files" type="file" accept="image/*" multiple hidden></div><div id="notice"></div></div></main></div></div>
 
+<div id="adminToolsModal" class="admin-tools-overlay" role="dialog" aria-modal="true" aria-labelledby="adminToolsTitle" style="display:none">
+ <div class="admin-tools-card">
+  <header class="admin-tools-header"><div><h2 id="adminToolsTitle">Dados e acompanhamento</h2><p>Informacoes e anotacoes exclusivas do AdminMaster.</p></div><button id="closeAdminTools" type="button" aria-label="Fechar">×</button></header>
+  <section class="admin-tools-section"><h3>Dados da unidade</h3><div id="adminUnitDetails" class="admin-unit-details">Carregando...</div></section>
+  <section class="admin-tools-section"><h3>Anotacoes internas</h3><p class="admin-private-hint">Estas anotacoes nao sao enviadas para a unidade e nao aparecem no historico de mensagens.</p><div id="adminNotesList" class="admin-record-list"></div><textarea id="adminNoteDraft" maxlength="2000" placeholder="Registrar observacao privada..." rows="3"></textarea><button id="saveAdminNote" type="button" class="admin-primary-action" disabled>Salvar anotacao</button></section>
+  <section class="admin-tools-section"><h3>Historico de movimentacoes</h3><div id="adminActivityList" class="admin-record-list">Carregando...</div></section>
+ </div>
+</div>
 <div id="completedConversationsModal" class="completed-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="completedModalTitle" aria-describedby="completedModalDescription" style="display:none">
 <section class="completed-modal-card"><header class="completed-modal-header"><div class="completed-modal-heading"><span class="completed-modal-eyebrow">ADMINISTRADOR MASTER</span><h2 id="completedModalTitle">Conversas concluídas</h2><p id="completedModalDescription">Selecione uma ou mais conversas respondidas para excluir definitivamente.</p></div><button id="closeCompletedConversations" class="modal-close" type="button" aria-label="Fechar conversas concluídas" title="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header>
 <div class="completed-modal-toolbar"><div class="completed-modal-count"><strong id="completedConversationCount">0</strong><span>conversas respondidas</span></div><div class="completed-modal-tools"><button id="selectAllCompleted" class="completed-select-all" type="button">Selecionar todas</button><input id="completedConversationSearch" type="search" placeholder="Buscar unidade ou mensagem..." aria-label="Buscar conversas concluídas"></div></div>
@@ -92,7 +152,7 @@
   if(!r.ok||d.success===false){const e=new Error(d.error||"Falha na central.");e.code=d.code||"CHAT_REQUEST_FAILED";e.status=r.status;throw e;}
   return d;
  };
- let conversations=[],completedConversations=[],completedSelectedIds=new Set(),completedListBusy=false,completedDeleteBusy=false,selected=null,filter="pendente",poll=null,messagePoll=null,listPollBusy=false,messagePollBusy=false,recorder=null,chunks=[],busy=false,seen=new Set(),images=[],audioBlob=null,audioUrl=null,stream=null,analyser=null,audioContext=null,sourceNode=null,raf=0,cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="";const audioControls=new Map();let lastDrawSignature="",stickerIdleTimer=null;
+ let conversations=[],completedConversations=[],completedSelectedIds=new Set(),completedListBusy=false,completedDeleteBusy=false,selected=null,filter="pendente",poll=null,messagePoll=null,listPollBusy=false,messagePollBusy=false,recorder=null,chunks=[],busy=false,seen=new Set(),images=[],audioBlob=null,audioUrl=null,stream=null,analyser=null,audioContext=null,sourceNode=null,raf=0,cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="";const audioControls=new Map();let lastDrawSignature="",stickerIdleTimer=null;let quickReplies=[],searchTimer=null,previousUnreadCounts=new Map(),initialListLoaded=false,silentAlertTimer=null;const baseChatTitle=document.title;
  let webmDurationFixerPromise=null,audioPreparationToken=0,recordingStartedAt=0,recordingEndedAt=0;
  function ensureWebmDurationFixer(){
   if(typeof window.ysFixWebmDuration==="function")return Promise.resolve(true);
@@ -120,13 +180,17 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
  function zoom(url){lightbox.querySelector("img").src=url;lightbox.style.display="flex";}
  for(let i=0;i<48;i++){const s=document.createElement("span");$("audioLiveWave").appendChild(s);}
  function notice(t){$("notice").textContent=String(t||"");}
+function renderOverview(data){const d=data||{};for(const [id,key] of [["overviewTotal","total"],["overviewPending","pending"],["overviewAnswered","answered"],["overviewUnread","unread"],["overviewPriority","priority"]])$(id).textContent=String(Number(d[key]||0));const unread=Number(d.unread||0);document.title=unread?"("+unread+") "+baseChatTitle:baseChatTitle;}
+function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)return;box.textContent=(conversation.unit_name||conversation.user_name||"Uma unidade")+" enviou "+count+" nova(s) mensagem(ns).";box.style.display="block";if(silentAlertTimer)clearTimeout(silentAlertTimer);silentAlertTimer=setTimeout(()=>{box.style.display="none";},6500);}
+function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinite(stamp))return "";const minutes=Math.max(0,Math.floor((Date.now()-stamp)/60000));if(minutes<1)return "agora";if(minutes<60)return minutes+" min";const hours=Math.floor(minutes/60);if(hours<24)return hours+" h";return Math.floor(hours/24)+" d";}
+
   function closeStickerTray(){if(stickerIdleTimer){clearTimeout(stickerIdleTimer);stickerIdleTimer=null;}$("stickerTray").style.display="none";document.querySelector(".composer").classList.remove("stickers-open");$("stickers").setAttribute("aria-expanded","false");}
   function resetStickerIdleTimer(){if(stickerIdleTimer)clearTimeout(stickerIdleTimer);stickerIdleTimer=setTimeout(closeStickerTray,5000);}
   function openStickerTray(){$("stickerTray").style.display="flex";document.querySelector(".composer").classList.add("stickers-open");$("stickers").setAttribute("aria-expanded","true");resetStickerIdleTimer();}
   function insertSticker(emoji){const field=$("draft");const start=Number.isInteger(field.selectionStart)?field.selectionStart:field.value.length;const end=Number.isInteger(field.selectionEnd)?field.selectionEnd:start;field.value=field.value.slice(0,start)+emoji+field.value.slice(end);const cursor=start+emoji.length;closeStickerTray();field.focus();field.setSelectionRange(cursor,cursor);field.dispatchEvent(new Event("input",{bubbles:true}));}
  function drawList(){
   const q=$("search").value.trim().toLocaleLowerCase("pt-BR");
-  const list=conversations.filter(c=>(filter==="todas"||c.status===filter)&&((c.user_name+" "+(c.unit_code||"")).toLocaleLowerCase("pt-BR").includes(q)));
+  const period=$("periodFilter").value,now=Date.now();const list=conversations.filter(c=>{const statusOK=filter==="todas"||filter==="nao_lidas"&&Number(c.unread_count||0)>0||filter==="prioridade"&&["high","urgent"].includes(c.priority)||c.status===filter;if(!statusOK)return false;if(period==="all")return true;const stamp=Date.parse(c.last_message_at||c.updated_at||c.created_at||"");if(!Number.isFinite(stamp))return false;if(period==="today"){const d=new Date(stamp),n=new Date();return d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth()&&d.getDate()===n.getDate();}return now-stamp<=Number(period)*86400000;});
   const box=$("conversationList");box.innerHTML="";
   if(!list.length){box.innerHTML='<div class="empty">Nenhuma conversa nesta categoria.</div>';return;}
   list.forEach(c=>{
@@ -152,7 +216,10 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
     const preview=document.createElement("span");preview.className="chat-item-preview";
     const fallback=c.last_type==="sticker"?"Figurinha enviada":c.last_type==="image"?"Imagem enviada":c.last_type==="audio"?"Áudio enviado":"Ainda sem mensagens";
     preview.textContent=c.last_body||fallback;
-    b.append(top,preview);b.onclick=()=>selectConversation(c);box.appendChild(b);
+    const meta=document.createElement("span");meta.className="chat-item-meta";
+    const waiting=document.createElement("span");waiting.textContent=(pending?"Aguardando ha ":"Atualizada ha ")+timeWaiting(c.last_message_at||c.updated_at||c.created_at);meta.appendChild(waiting);
+    if(c.priority==="urgent"||c.priority==="high"){const chip=document.createElement("span");chip.className="chat-priority"+(c.priority==="urgent"?" urgent":"");chip.textContent=c.priority==="urgent"?"URGENTE":"PRIORIDADE ALTA";meta.appendChild(chip);}
+    b.append(top,preview,meta);b.onclick=()=>selectConversation(c);box.appendChild(b);
   });
 }
  function completedEscape(v){return String(v??"").trim();}
@@ -168,13 +235,49 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
   if(!adminAuthReady||document.visibilityState!=="visible"||listPollBusy)return false;
   listPollBusy=true;
   try{
-   const d=await api("/api/chat/admin/conversations");
-   conversations=(d.conversations||[]).filter(c=>c.user_role!=="super_admin"&&c.unit_code);
-   if(selected){const newer=conversations.find(c=>c.id===selected.id);if(newer&&(filter==="todas"||newer.status===filter))selected=newer;else clearSelection();}
+   const term=$("search").value.trim(),query=term?"?q="+encodeURIComponent(term):"";
+   const d=await api("/api/chat/admin/conversations"+query);
+   const next=(d.conversations||[]).filter(c=>c.user_role!=="super_admin"&&c.unit_code);
+   if(initialListLoaded){for(const c of next){const value=Number(c.unread_count||0),previous=previousUnreadCounts.get(c.id);if(previous!==undefined&&value>previous&&document.visibilityState==="visible")showSilentAlert(c,value-previous);previousUnreadCounts.set(c.id,value);}}
+   else{for(const c of next)previousUnreadCounts.set(c.id,Number(c.unread_count||0));initialListLoaded=true;}
+   conversations=next;renderOverview(d.overview);
+   if(selected){const newer=conversations.find(c=>c.id===selected.id);if(newer&&(filter==="todas"||filter==="nao_lidas"||filter==="prioridade"||newer.status===filter)){selected=newer;$("prioritySelect").value=newer.priority||"normal";$("currentStatus").textContent=newer.status||"pendente";$("reopenConversation").style.display=newer.status==="respondido"?"inline-flex":"none";$("reopenConversation").disabled=newer.status!=="respondido";}else clearSelection();}
    drawList();return true;
   }catch(e){notice("Não foi possível atualizar a lista de atendimentos ("+e.message+").");return false;}
   finally{listPollBusy=false;}
  }
+
+function adminDate(v){return formatCompletedDate(v)||"Data indisponivel";}
+function adminRecord(text,date,sub){const row=document.createElement("div");row.className="admin-record";const p=document.createElement("p");p.textContent=text||"";row.appendChild(p);const small=document.createElement("small");small.textContent=(sub?sub+" · ":"")+adminDate(date);row.appendChild(small);return row;}
+async function loadAdminTools(){
+ if(!selected)return;
+ const id=encodeURIComponent(selected.id);
+ try{
+  const [details,notes,activity]=await Promise.all([
+   api("/api/chat/admin/management?kind=details&conversationId="+id),
+   api("/api/chat/admin/management?kind=notes&conversationId="+id),
+   api("/api/chat/admin/management?kind=activity&conversationId="+id)
+  ]);
+  const d=details.details||{},box=$("adminUnitDetails");box.innerHTML="";
+  const fields=[["Unidade",d.unit_name||selected.unit_name||selected.user_name],["Codigo",d.unit_code||selected.unit_code],["Conta",d.display_name||d.username||selected.account_display_name||"—"],["Perfil",d.user_role||selected.user_role],["Usuario",d.username||"—"],["Situacao da conta",Number(d.active)===1?"Ativa":d.active===0?"Inativa":"—"],["Inicio da conversa",adminDate(d.created_at)]];
+  fields.forEach(([label,value])=>{const field=document.createElement("div");field.className="admin-unit-field";const name=document.createElement("span");name.textContent=label;const val=document.createElement("strong");val.textContent=String(value||"—");field.append(name,val);box.appendChild(field);});
+  const notesBox=$("adminNotesList");notesBox.innerHTML="";
+  if(!(notes.notes||[]).length){const empty=document.createElement("div");empty.className="admin-record-empty";empty.textContent="Nenhuma anotacao interna registrada.";notesBox.appendChild(empty);}
+  else notes.notes.forEach(n=>notesBox.appendChild(adminRecord(n.body,n.created_at,n.author_name)));
+  const activityBox=$("adminActivityList");activityBox.innerHTML="";
+  const labels={note_added:"Anotacao interna adicionada",priority_changed:"Prioridade alterada",conversation_reopened:"Conversa reaberta"};
+  if(!(activity.activity||[]).length){const empty=document.createElement("div");empty.className="admin-record-empty";empty.textContent="Nenhuma movimentacao registrada.";activityBox.appendChild(empty);}
+  else activity.activity.forEach(a=>{const detail=a.detail||{},extra=a.event_type==="priority_changed"?"Prioridade: "+({normal:"Normal",high:"Alta",urgent:"Urgente"}[detail.priority]||detail.priority||""):detail.preview||"";activityBox.appendChild(adminRecord((labels[a.event_type]||"Movimentacao administrativa")+(extra?" — "+extra:""),a.created_at,a.actor_name));});
+ }catch(e){$("adminUnitDetails").textContent="Nao foi possivel carregar os detalhes: "+e.message;}
+}
+async function openAdminTools(){if(!selected)return;$("adminToolsModal").style.display="flex";$("adminNoteDraft").value="";$("saveAdminNote").disabled=true;await loadAdminTools();$("closeAdminTools").focus();}
+function closeAdminTools(){$("adminToolsModal").style.display="none";}
+async function saveAdminNote(){if(!selected)return;const body=$("adminNoteDraft").value.trim();if(!body)return;const id=selected.id;$("saveAdminNote").disabled=true;try{await api("/api/chat/admin/management?kind=note",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:id,body})});$("adminNoteDraft").value="";await loadAdminTools();notice("Anotacao interna salva.");}catch(e){notice(e.message);}finally{$("saveAdminNote").disabled=!selected||!$("adminNoteDraft").value.trim();}}
+async function changePriority(){if(!selected)return;const priority=$("prioritySelect").value;try{await api("/api/chat/admin/management",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action:"priority",conversationId:selected.id,priority})});selected.priority=priority;const item=conversations.find(c=>c.id===selected.id);if(item)item.priority=priority;drawList();notice("Prioridade atualizada.");if($("adminToolsModal").style.display==="flex")await loadAdminTools();await loadConversations();}catch(e){notice(e.message);$("prioritySelect").value=selected.priority||"normal";}}
+async function reopenSelectedConversation(){if(!selected||selected.status!=="respondido")return;if(!confirm("Reabrir esta conversa e devolve-la a fila de pendentes?"))return;try{await api("/api/chat/admin/management",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reopen",conversationId:selected.id})});selected.status="pendente";const item=conversations.find(c=>c.id===selected.id);if(item)item.status="pendente";filter="pendente";document.querySelectorAll("[data-filter]").forEach(b=>{const active=b.dataset.filter===filter;b.classList.toggle("active",active);b.setAttribute("aria-pressed",active?"true":"false");});$("currentStatus").textContent="pendente";$("reopenConversation").style.display="none";drawList();notice("Conversa reaberta e devolvida a fila de pendentes.");if($("adminToolsModal").style.display==="flex")await loadAdminTools();await loadConversations();}catch(e){notice(e.message);}}
+async function loadQuickReplies(){try{const d=await api("/api/chat/admin/management?kind=replies");quickReplies=d.replies||[];const select=$("quickReplySelect"),current=select.value;select.innerHTML='<option value="">Respostas rapidas...</option>';quickReplies.forEach(r=>{const option=document.createElement("option");option.value=r.id;option.textContent=r.title;select.appendChild(option);});if(quickReplies.some(r=>r.id===current))select.value=current;}catch(e){notice("Nao foi possivel carregar as respostas rapidas: "+e.message);}}
+async function saveQuickReply(){const body=$("draft").value.trim();if(!body)return notice("Escreva a resposta antes de salvar um modelo.");const title=prompt("Nome da resposta rapida:");if(!title||!title.trim())return;try{await api("/api/chat/admin/management?kind=reply",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({title:title.trim(),body})});await loadQuickReplies();notice("Resposta rapida salva.");}catch(e){notice(e.message);}}
+async function deleteQuickReply(){const id=$("quickReplySelect").value;if(!id)return;const item=quickReplies.find(r=>r.id===id);if(!confirm("Remover a resposta rapida "+(item?.title||"selecionada")+"?"))return;try{await api("/api/chat/admin/management?kind=reply",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({id})});await loadQuickReplies();notice("Modelo removido.");}catch(e){notice(e.message);}}
  function mergeMessageBatch(incoming,statusUpdates){
   const byId=new Map(loadedMessages.map(message=>[message.id,message]));
   for(const message of incoming||[]){
@@ -215,8 +318,8 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
   }catch(e){if(selected&&selected.id===id)notice(e.message);}
   finally{messagePollBusy=false;}
  }
- function clearSelection(){closeStickerTray();pauseAudioControls();selected=null;loadedMessages=[];messageCursor=null;statusCursor="";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("messages").innerHTML='<div class="empty">Selecione uma conversa na lista.</div>';$("currentName").textContent="Selecione uma conversa";$("currentInfo").textContent="As mensagens aparecerão aqui.";$("currentStatus").textContent="";$("closeConversation").style.display="none";["draft","stickers","images","audioBtn","send"].forEach(id=>$(id).disabled=true);drawList();notice("");}
- async function selectConversation(c){closeStickerTray();pauseAudioControls();selected=c;loadedMessages=[];messageCursor=null;statusCursor="";$("closeConversation").style.display="inline-flex";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("messages").innerHTML="";$("currentName").textContent=c.user_name||"Conta";$("currentInfo").textContent=(c.unit_code?"Unidade: "+c.unit_code+" · ":"")+"Conversa com "+(c.user_role||"conta");$("currentStatus").textContent=c.status||"pendente";["draft","stickers","images","audioBtn","send"].forEach(id=>$(id).disabled=false);drawList();await refreshMessages(false);}
+ function clearSelection(){closeStickerTray();pauseAudioControls();selected=null;loadedMessages=[];messageCursor=null;statusCursor="";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("messages").innerHTML='<div class="empty">Selecione uma conversa na lista.</div>';$("currentName").textContent="Selecione uma conversa";$("currentInfo").textContent="As mensagens aparecerão aqui.";$("currentStatus").textContent="";$("closeConversation").style.display="none";["draft","stickers","images","audioBtn","send","prioritySelect","openAdminTools","reopenConversation","quickReplySelect","saveQuickReply","deleteQuickReply"].forEach(id=>{if($(id))$(id).disabled=true;});$("reopenConversation").style.display="none";$("prioritySelect").value="normal";drawList();notice("");}
+ async function selectConversation(c){closeStickerTray();pauseAudioControls();selected=c;loadedMessages=[];messageCursor=null;statusCursor="";$("closeConversation").style.display="inline-flex";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("messages").innerHTML="";$("currentName").textContent=c.user_name||"Conta";$("currentInfo").textContent=(c.unit_code?"Unidade: "+c.unit_code+" · ":"")+"Conversa com "+(c.user_role||"conta");$("currentStatus").textContent=c.status||"pendente";["draft","stickers","images","audioBtn","send","prioritySelect","openAdminTools","quickReplySelect","saveQuickReply","deleteQuickReply"].forEach(id=>$(id).disabled=false);$("prioritySelect").value=c.priority||"normal";$("reopenConversation").style.display=c.status==="respondido"?"inline-flex":"none";$("reopenConversation").disabled=c.status!=="respondido";$("deleteQuickReply").disabled=!$("quickReplySelect").value;drawList();await refreshMessages(false);}
  async function send(type,body,attachments,stickerId){if(!selected||busy)return false;busy=true;notice("Enviando resposta...");let persisted=false;try{await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:selected.id,type,body,attachments,stickerId})});persisted=true;$("draft").value="";notice("Mensagem enviada.");try{await refreshMessages(true);}catch(_){}await loadConversations();notice("");return true;}catch(e){notice(persisted?"Mensagem enviada, mas a atualização da conversa falhou. Recarregue para conferir.":e.message);return persisted;}finally{busy=false;}}
  async function upload(file){
   if(!selected)throw new Error("Selecione uma conversa primeiro.");
@@ -284,6 +387,11 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
  $("audioSend").onclick=async()=>{if(!audioBlob)return;try{const ext=(audioBlob.type.split("/")[1]||"webm").split(";")[0],f=new File([audioBlob],"resposta."+ext,{type:audioBlob.type||"audio/webm"}),item=await upload(f);const ok=await send("audio","",[item]);if(ok)clearAudio();}catch(e){notice(e.message);}};
  $("audioDiscard").onclick=clearAudio;
  $("closeConversation").onclick=clearSelection;
+ $("openAdminTools").onclick=openAdminTools;$("closeAdminTools").onclick=closeAdminTools;$("saveAdminNote").onclick=saveAdminNote;
+ $("adminNoteDraft").addEventListener("input",()=>{$("saveAdminNote").disabled=!selected||!$("adminNoteDraft").value.trim();});
+ $("prioritySelect").onchange=changePriority;$("reopenConversation").onclick=reopenSelectedConversation;
+ $("quickReplySelect").onchange=()=>{const reply=quickReplies.find(r=>r.id===$("quickReplySelect").value);$("deleteQuickReply").disabled=!reply||!selected;if(reply){$("draft").value=reply.body;$("draft").focus();}};
+ $("saveQuickReply").onclick=saveQuickReply;$("deleteQuickReply").onclick=deleteQuickReply;
  $("openCompletedConversations").onclick=openCompletedConversations;
  $("closeCompletedConversations").onclick=closeCompletedConversations;
 
@@ -292,11 +400,11 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
  $("deleteCompletedButton").onclick=()=>{if(!completedSelectedIds.size||completedDeleteBusy)return;$("confirmDeleteCompletedDescription").textContent="Você selecionou "+completedSelectedIds.size+" conversa(s). Todas as mensagens e mídias associadas serão apagadas definitivamente do histórico. Esta ação não pode ser desfeita.";$("confirmDeleteCompletedModal").style.display="flex";$("confirmDeleteCompleted").focus();};
  $("cancelDeleteCompleted").onclick=closeCompletedConfirm;$("confirmDeleteCompleted").onclick=deleteSelectedCompletedConversations;
  document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if($("confirmDeleteCompletedModal").style.display==="flex"){e.preventDefault();closeCompletedConfirm();return;}if($("completedConversationsModal").style.display==="flex"){e.preventDefault();closeCompletedConversations();return;}if(selected){e.preventDefault();clearSelection();}});
- document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>{const active=x===b;x.classList.toggle("active",active);x.setAttribute("aria-pressed",active?"true":"false");});if(selected&&filter!=="todas"&&selected.status!==filter)clearSelection();else drawList();});$("search").oninput=drawList;
+ document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>{const active=x===b;x.classList.toggle("active",active);x.setAttribute("aria-pressed",active?"true":"false");});if(selected&&["pendente","respondido"].includes(filter)&&selected.status!==filter)clearSelection();else drawList();});$("search").oninput=()=>{drawList();if(searchTimer)clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadConversations(),350);};$("periodFilter").onchange=drawList;
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"||!adminAuthReady)return;loadConversations();if(selected)refreshMessages(!!messageCursor);});
  window.APP_AUTH.guard(user=>{
   if(!user||user.role!=="super_admin"){adminAuthReady=false;chatSessionReady=false;return;}
-  adminAuthReady=true;chatSessionReady=true;$("openCompletedConversations").style.display="inline-flex";loadConversations();startPolling();
+  adminAuthReady=true;chatSessionReady=true;$("openCompletedConversations").style.display="inline-flex";loadConversations();loadQuickReplies();startPolling();
  });
 })();
 </script></body></html>
