@@ -79,6 +79,18 @@ assert.ok(html.includes('className="chat-item-status-stack"'), "the red draft ba
 assert.ok(html.includes("imagePreparationBusy=false,audioPreparing=false"), "attachment preparation state must be tracked per active conversation");
 assert.ok(html.includes("if(busy||imagePreparationBusy||audioPreparing)"), "conversation switching must wait for media preparation to finish");
 assert.ok(html.includes('window.addEventListener("pagehide",()=>{if(selected)saveCurrentDraft();})'), "the current draft must be flushed when leaving the page");
+
+const deleteReplyStart=html.indexOf("function deleteQuickReply()");
+const deleteReplyEnd=html.indexOf("function mergeMessageBatch(",deleteReplyStart);
+assert.ok(deleteReplyStart>=0&&deleteReplyEnd>deleteReplyStart,"the quick-reply delete flow must be declared before message polling setup");
+const deleteReplySource=html.slice(deleteReplyStart,deleteReplyEnd);
+assert.match(deleteReplySource,/function closeDeleteQuickReplyModal\\(\\)/,"the custom delete-modal close handler must be defined");
+assert.match(deleteReplySource,/async function confirmDeleteQuickReply\\(\\)/,"the custom delete-modal confirm handler must be defined");
+assert.match(deleteReplySource,/function deleteQuickReply\\(\\)[\\s\\S]*?modal\\.style\\.display="flex"/,"removing a model must open the custom site modal");
+assert.doesNotMatch(deleteReplySource,/confirm\\(/,"the remove flow must not call the browser-native confirm");
+assert.ok(html.indexOf("function closeDeleteQuickReplyModal()")<html.indexOf('$("cancelDeleteQuickReply").onclick=closeDeleteQuickReplyModal'),"the close handler must exist before it is wired");
+assert.ok(html.indexOf("async function confirmDeleteQuickReply()")<html.indexOf('$("confirmDeleteQuickReply").onclick=confirmDeleteQuickReply'),"the confirm handler must exist before it is wired");
+
 console.log("PASS: conversation drafts, quick-reply confirmation, and model-toggle availability are wired");
 
 

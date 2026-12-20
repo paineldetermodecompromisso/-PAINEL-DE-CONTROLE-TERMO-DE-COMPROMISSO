@@ -485,7 +485,44 @@ function toggleQuickReplyManage(){const group=$("quickReplyManage"),toggle=$("qu
 function toggleQuickReplyMenu(){const trigger=$("quickReplyTrigger"),picker=$("quickReplyPicker"),menu=$("quickReplyMenu");if(trigger.disabled)return;if(!menu.hidden){closeQuickReplyMenu();return;}menu.hidden=false;picker.classList.add("open");trigger.setAttribute("aria-expanded","true");}
 async function loadQuickReplies(){try{const d=await api("/api/chat/admin/management?kind=replies");quickReplies=Array.isArray(d.replies)?d.replies:[];const select=$("quickReplySelect"),current=select.value;select.innerHTML='<option value="">Respostas rápidas...</option>';quickReplies.forEach(r=>{const option=document.createElement("option");option.value=r.id;option.textContent=r.title;select.appendChild(option);});select.value=quickReplies.some(r=>String(r.id)===String(current))?current:"";updateQuickReplyPicker();}catch(e){notice("Nao foi possivel carregar as respostas rapidas: "+e.message);}}
 async function saveQuickReply(){const body=$("draft").value.trim();if(!body)return notice("Escreva a resposta antes de salvar um modelo.");const title=prompt("Nome da resposta rapida:");if(!title||!title.trim())return;try{await api("/api/chat/admin/management?kind=reply",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({title:title.trim(),body})});await loadQuickReplies();notice("Resposta rapida salva.");}catch(e){notice(e.message);}}
-async function deleteQuickReply(){const id=$("quickReplySelect").value;if(!id)return;const item=quickReplies.find(r=>r.id===id);if(!confirm("Remover a resposta rapida "+(item?.title||"selecionada")+"?"))return;try{await api("/api/chat/admin/management?kind=reply",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({id})});await loadQuickReplies();notice("Modelo removido.");}catch(e){notice(e.message);}}
+function deleteQuickReply(){
+ const id=$("quickReplySelect").value;
+ if(!id||!selected)return;
+ const item=quickReplies.find(r=>String(r.id)===String(id));
+ if(!item)return;
+ const modal=$("deleteQuickReplyModal");
+ modal.dataset.replyId=String(id);
+ $("deleteQuickReplyDescription").textContent="O modelo “"+(item.title||"Resposta rápida")+"” será removido da lista. Esta ação não pode ser desfeita.";
+ modal.style.display="flex";
+ $("cancelDeleteQuickReply").focus();
+}
+function closeDeleteQuickReplyModal(){
+ const modal=$("deleteQuickReplyModal");
+ modal.style.display="none";
+ delete modal.dataset.replyId;
+ const button=$("confirmDeleteQuickReply");
+ button.disabled=false;
+ button.textContent="Remover modelo";
+}
+async function confirmDeleteQuickReply(){
+ const modal=$("deleteQuickReplyModal"),id=modal.dataset.replyId;
+ if(!id)return;
+ const item=quickReplies.find(r=>String(r.id)===String(id));
+ if(!item){closeDeleteQuickReplyModal();return;}
+ const button=$("confirmDeleteQuickReply");
+ button.disabled=true;
+ button.textContent="Removendo...";
+ try{
+  await api("/api/chat/admin/management?kind=reply",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({id})});
+  closeDeleteQuickReplyModal();
+  await loadQuickReplies();
+  notice("Modelo removido.");
+ }catch(e){
+  notice(e.message);
+ }finally{
+  if(modal.style.display==="flex"){button.disabled=false;button.textContent="Remover modelo";}
+ }
+}
  function mergeMessageBatch(incoming,statusUpdates){
   const byId=new Map(loadedMessages.map(message=>[message.id,message]));
   for(const message of incoming||[]){
