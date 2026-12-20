@@ -112,3 +112,113 @@ test('contador de observações respeita 500 caracteres e muda de cor perto do l
     assert.equal(counter.classes.has('limite'), true);
   }
 });
+
+
+function getPdfFunctionSource(html, name) {
+  const start = html.indexOf(`function ${name}(`);
+  const end = html.indexOf('\nfunction ', start + 1);
+  assert.ok(start >= 0 && end > start, name + ' deve estar presente');
+  return html.slice(start, end);
+}
+
+function createPdfModalHarness(html, initialRecords, serverRecords) {
+  const elements = {
+    modalFiltrosPDF: { style: { display: 'none' } },
+    pdfBusca: { value: '' },
+    pdfListaRegistros: { innerHTML: '', style: { display: 'none' } },
+    pdfRegistroSelecionadoDisplay: { innerHTML: '', style: { display: 'none' } },
+    pdfResultados: { innerHTML: 'Total de registros: 0' },
+    pdfUnidadeDisplay: { innerHTML: '' }
+  };
+  const values = {
+    pdf_situacao: ['', 'FALTA DE CONTATO', 'FALTA DE EQUIPAMENTO', 'AUSÊNCIA DE SINAL'],
+    pdf_status: ['', 'CONCLUÍDO', 'REQUER ATENÇÃO', 'AGUARDANDO', 'SEM STATUS'],
+    pdf_tipoTermo: ['', 'MANUTENÇÃO', 'RÉU SOLTO'],
+    pdf_tipoMonitorado: ['', 'MARIA DA PENHA/MEDIDA PROTETIVA', 'MEDIDA CAUTELAR DIVERSA DA PRISÃO']
+  };
+  const groups = Object.fromEntries(Object.entries(values).map(([name, options]) => [
+    name, options.map(value => ({ value, checked: false }))
+  ]));
+  const getName = selector => {
+    const match = selector.match(/name="([^"]+)"/);
+    return match ? match[1] : '';
+  };
+  const document = {
+    getElementById(id) { return elements[id] || null; },
+    querySelectorAll(selector) { return groups[getName(selector)] || []; },
+    querySelector(selector) {
+      const group = groups[getName(selector)] || [];
+      return group.find(item => item.checked) || null;
+    }
+  };
+  const makeRunner = () => {
+    let successHandler = null;
+    return {
+      withSuccessHandler(fn) { successHandler = fn; return this; },
+      withFailureHandler() { return this; },
+      buscarTodosRegistros() {
+        successHandler({ success: true, data: serverRecords, stats: {} });
+        return this;
+      },
+      obterEstatisticas() {
+        successHandler({ success: true, stats: {} });
+        return this;
+      }
+    };
+  };
+  const google = { script: { get run() { return makeRunner(); } } };
+  const context = {
+    document, google, unidadeLogada: 'SME', todosRegistros: initialRecords,
+    pdfRegistroSelecionado: null, pdfRegistroSelecionadoNome: null,
+    aplicarOcultosVisual: data => data,
+    atualizarStats() {}, atualizarRadarPendencias() {},
+    atualizarDropdownsDinamicos() {}, atualizarTotalMariaPenha() {},
+    mostrarAlerta() {}, setTimeout() { return 1; }
+  };
+  const source = ['limparBuscaPDF', 'filtrarPDF', 'abrirModalFiltrosPDF', 'carregarDados']
+    .map(name => getPdfFunctionSource(html, name)).join('\n');
+  vm.runInNewContext(source + '\nthis.__pdfApi = { open: abrirModalFiltrosPDF, clear: limparBuscaPDF, filter: filtrarPDF, load: carregarDados };', context);
+  return { api: context.__pdfApi, elements, groups, context };
+}
+
+test('demonstrativo mostra todos os registros ao abrir e quando a carga termina, nas duas rotas', () => {
+  const registrosSME = Array.from({ length: 31 }, (_, index) => ({
+    colA_id: String(100000 + index),
+    colB: 'MONITORADO ' + index,
+    colC_situacao: 'FALTA DE CONTATO',
+    colG_status: index < 10 ? 'CONCLUÍDO' : 'AGUARDANDO',
+    colM_tipoTermo: 'MANUTENÇÃO',
+    colN_tipoMonitorado: 'MARIA DA PENHA/MEDIDA PROTETIVA',
+    colI_local: 'SME'
+  }));
+  const registrosServidor = [...registrosSME, {
+    colA_id: '999999', colB: 'OUTRA UNIDADE', colG_status: 'CONCLUÍDO', colI_local: 'OUTRA UNIDADE'
+  }];
+
+  for (const [file, html] of pages) {
+    const pronto = createPdfModalHarness(html, registrosServidor, registrosServidor);
+    pronto.api.open();
+    assert.equal(pronto.elements.pdfResultados.innerHTML, 'Total de registros: 31', file + ': total inicial da SME');
+    for (const group of Object.values(pronto.groups)) {
+      assert.equal(group.find(item => item.value === '').checked, true, file + ': opção TODOS marcada');
+    }
+
+    pronto.groups.pdf_status.forEach(item => { item.checked = item.value === 'CONCLUÍDO'; });
+    pronto.api.filter();
+    assert.equal(pronto.elements.pdfResultados.innerHTML, 'Total de registros: 10', file + ': filtro reduz a contagem');
+    pronto.api.open();
+    assert.equal(pronto.elements.pdfResultados.innerHTML, 'Total de registros: 31', file + ': reabrir restaura TODOS');
+
+    pronto.elements.pdfBusca.value = '100000';
+    pronto.api.filter();
+    assert.equal(pronto.elements.pdfResultados.innerHTML, 'Total de registros: 1', file + ': busca individual');
+    pronto.api.clear();
+    assert.equal(pronto.elements.pdfResultados.innerHTML, 'Total de registros: 31', file + ': limpar busca restaura o total');
+
+    const duranteCarga = createPdfModalHarness(html, [], registrosServidor);
+    duranteCarga.api.open();
+    assert.equal(duranteCarga.elements.pdfResultados.innerHTML, 'Total de registros: 0', file + ': antes da resposta ainda não há dados');
+    duranteCarga.api.load();
+    assert.equal(duranteCarga.elements.pdfResultados.innerHTML, 'Total de registros: 31', file + ': atualiza quando os dados chegam com o modal aberto');
+  }
+});
