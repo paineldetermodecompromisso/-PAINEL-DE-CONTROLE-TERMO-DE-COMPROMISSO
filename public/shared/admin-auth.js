@@ -451,7 +451,12 @@
     };
     if (user && user.mustChangePassword) {
       if (window.APP_PASSWORD && typeof window.APP_PASSWORD.requireChange === "function") {
-        window.APP_PASSWORD.requireChange(user, () => bootstrapChat(user));
+        window.APP_PASSWORD.requireChange(user, () => {
+          // A troca foi confirmada pelo servidor; entregue ao dashboard o estado atualizado
+          // sem solicitar um segundo login com a senha recém-criada.
+          const updatedUser = { ...user, mustChangePassword:false };
+          bootstrapChat(updatedUser);
+        });
       } else {
         setError("A tela de troca obrigatória de senha não foi carregada. Atualize a página e tente novamente.");
         showOverlay();
