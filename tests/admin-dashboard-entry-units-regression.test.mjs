@@ -74,7 +74,11 @@ test('confirmação de acesso fica no rodapé da tela de login antes de abrir o 
   assert.ok(authScript.includes('footer.parentNode.insertBefore(notice, footer)'));
   assert.ok(authScript.includes('showAdminLoginSuccessNotice().then(() => revealAdminDashboard())'));
   assert.ok(authScript.includes('aria-live", "polite"'));
-  assert.ok(authScript.includes('setTimeout(resolve, 2100)'));
+  assert.ok(authScript.includes('notice.classList.add("saindo")'));
+  assert.ok(authScript.includes('notice.remove()'));
+  assert.ok(authScript.includes('}, 450);'));
+  assert.ok(authScript.includes('}, 2000);'));
+  assert.ok(authScript.includes('#adminAuthSuccessNotice.saindo'));
   assert.equal(authScript.includes('position: fixed; left: 50%; bottom: 24px'), false);
 });
 
@@ -86,6 +90,17 @@ test('abertura do dashboard é gradual e respeita movimento reduzido', () => {
   assert.ok(authScript.includes('admin-auth-closing'));
   assert.ok(authScript.includes('prefers-reduced-motion: reduce'));
   assert.ok(authScript.includes('function revealAdminDashboard()'));
+});
+
+test('erro de acesso no admin entra com destaque e desaparece suavemente após dois segundos', () => {
+  assert.ok(authScript.includes('function clearAdminAuthError()'));
+  assert.ok(authScript.includes('function setError(message)'));
+  assert.ok(authScript.includes('el.classList.add("saindo")'));
+  assert.ok(authScript.includes('adminAuthErrorTimer = window.setTimeout'));
+  assert.ok(authScript.includes('adminAuthErrorExitTimer = window.setTimeout'));
+  assert.ok(authScript.includes('#adminAuthError.visivel'));
+  assert.ok(authScript.includes('#adminAuthError.saindo'));
+  assert.ok(authScript.includes('clearAdminAuthError();'));
 });
 
 test('bridge anterior da tela principal foi restaurado e não injeta o aviso admin nela', () => {

@@ -34,9 +34,30 @@
     #loginContainer .admin-access-link { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 12px; padding: 12px 16px; border: 1px solid rgba(255,255,255,0.78); border-radius: 12px; background: rgba(8,42,92,0.22); color: #ffffff; text-decoration: none; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: 1.5px; transition: transform 0.25s ease, background 0.25s ease, box-shadow 0.25s ease; }
     #loginContainer .admin-access-link:hover { background: rgba(8,42,92,0.48); transform: translateY(-2px); box-shadow: 0 10px 22px rgba(4,30,60,0.24); }
     #loginContainer .admin-access-link:focus-visible { outline: 3px solid rgba(255,255,255,0.9); outline-offset: 3px; }
-    .login-error { background: #f8d7da; color: #721c24; padding: 10px; border-radius: 8px; margin-top: 15px; font-size: 13px; display: none; }
-    @keyframes blinkError { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
-    .login-error.blinking { display: block; animation: blinkError 0.8s ease-in-out 5; }
+    .login-error {
+      display: none; position: relative; margin-top: 15px; padding: 13px 15px 13px 45px;
+      border: 1px solid #fca5a5; border-radius: 12px;
+      background: linear-gradient(135deg, #fff1f2 0%, #fee2e2 100%); color: #991b1b;
+      box-shadow: 0 8px 20px rgba(185, 28, 28, .13);
+      font-size: 13px; font-weight: 750; line-height: 1.45; text-align: left;
+      opacity: 0; transform: translateY(8px) scale(.99);
+      transition: opacity .42s ease, transform .48s cubic-bezier(.16,1,.3,1);
+    }
+    .login-error::before {
+      content: '!'; position: absolute; left: 14px; top: 50%;
+      display: grid; place-items: center; width: 22px; height: 22px;
+      border-radius: 50%; background: #dc2626; color: #fff;
+      font-size: 15px; font-weight: 900; line-height: 1;
+      transform: translateY(-50%);
+    }
+    .login-error.success {
+      border-color: #4ade80; background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+      color: #166534; box-shadow: 0 8px 22px rgba(21, 128, 61, .16);
+    }
+    .login-error.success::before { content: '✓'; background: #15803d; font-size: 13px; }
+    .login-error.visivel { opacity: 1; transform: translateY(0) scale(1); }
+    .login-error.saindo { opacity: 0; transform: translateY(-5px) scale(.99); pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) { .login-error { transition: none !important; } }
     .login-footer { margin-top: 20px; font-size: 11px; color: #999; }
     .login-credits { margin-top: 25px; text-align: center; color: white; font-size: 12px; opacity: 0.9; }
     .login-credits .credits-dev { font-size: 14px; font-weight: 600; margin-bottom: 5px; }
@@ -57,7 +78,12 @@
     .header-titles { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin-bottom: 20px; padding-left: 0; }
     .header h1 { color: #1b2f4a; font-size: 32px; font-weight: 700; margin: 0; white-space: nowrap; line-height: 1.1; text-align: left; }
     .header-subtitle { color: #555; font-size: 15px; font-weight: 600; margin: 0; text-align: left; line-height: 1; text-transform: uppercase; letter-spacing: 0.5px; }
-    .header-subtitle2 { color: #777; font-size: 13px; font-weight: 500; margin: 0; text-align: left; line-height: 1; text-transform: uppercase; letter-spacing: 0.3px; }
+    .header-subtitle2 { color: #68798a; font-size: 12px; font-weight: 600; margin: 0; text-align: left; line-height: 1.25; text-transform: uppercase; letter-spacing: 0.3px; }
+    .header-titles { gap: 7px; margin-bottom: 22px; }
+    .header-titles h1 { margin: 0 0 2px; line-height: 1.2; }
+    .header-subtitle { color: #455b70; font-size: 14px; font-weight: 750; line-height: 1.25; letter-spacing: .45px; }
+    .header-subtitle-central { color: #245984; font-size: 13px; font-weight: 750; margin: 0; text-align: left; line-height: 1.25; text-transform: uppercase; letter-spacing: .4px; }
+    @media (max-width:700px) { .header-titles {gap:5px;margin-bottom:18px}.header-subtitle{font-size:12.5px}.header-subtitle-central{font-size:12px}.header-subtitle2{font-size:11px} }
     .header-controls { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 10px; }
     .header-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .header-totals { display: flex; gap: 20px; flex-wrap: wrap; font-size: 12px; font-weight: 600; margin-top: 8px; width: 100%; }
@@ -764,6 +790,13 @@ body [contenteditable=""] {
   user-select: text !important;
   -webkit-user-drag: auto !important;
 }
+
+    .btn.btn-logout { display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:112px;min-height:42px;padding:0 18px;border:1px solid #fecaca;border-radius:11px;background:linear-gradient(135deg,#ef4444 0%,#b91c1c 100%);color:#fff!important;font-size:12px;font-weight:850;letter-spacing:.45px;text-transform:uppercase;box-shadow:0 5px 14px rgba(185,28,28,.2),inset 0 1px 0 rgba(255,255,255,.18);transition:transform .2s ease,box-shadow .2s ease,filter .2s ease }
+    .btn.btn-logout:hover { background:linear-gradient(135deg,#f05252 0%,#c52222 100%);color:#fff!important;transform:translateY(-1px);box-shadow:0 8px 18px rgba(185,28,28,.27) }
+    .btn.btn-logout:active { transform:translateY(0);filter:brightness(.96) }
+    .btn.btn-logout:focus-visible { outline:3px solid rgba(239,68,68,.3);outline-offset:3px }
+    .btn.btn-logout:disabled { opacity:.65;cursor:wait;transform:none }
+    @media(prefers-reduced-motion:reduce){.btn.btn-logout{transition:none}}
 </style>
   <script>window.APP_CONFIG = { front: "units" };</script>
   <script src="/shared/gs-bridge.js"></script>
@@ -805,7 +838,7 @@ body [contenteditable=""] {
       <div class="login-box" id="loginBox"><span class="lb-borda"></span><span class="lb-vidro"></span><span class="lb-aba lb-aba-tl"></span><span class="lb-aba lb-aba-br"></span><div class="lb-conteudo" id="loginConteudo"><h2>ACESSO RESTRITO</h2><div class="subtitle">Selecione sua unidade e informe a senha</div>
         <div class="form-group"><label>SELECIONE A UNIDADE</label><select id="loginUnidade" name="username" autocomplete="username"><option value="">Selecione...</option><option>CME - IMPERATRIZ</option><option>SME</option><option>UPR DE AÇAILÂNDIA</option><option>UPR DE BACABAL</option><option>UPR DE BALSAS</option><option>UPR DE BARRA DO CORDA</option><option>UPR DE BREJO</option><option>UPR DE CAROLINA</option><option>UPR DE CAXIAS</option><option>UPR DE CHAPADINHA</option><option>UPR DE CODÓ</option><option>UPR DE COLINAS</option><option>UPR DE COROATÁ</option><option>UPR DE GODOFREDO VIANA</option><option>UPR DE GOV. NUNES FREIRE</option><option>UPR DE GRAJAÚ</option><option>UPR DE ITAPECURU MIRIM</option><option>UPR DE PEDREIRAS</option><option>UPR DE PINHEIRO</option><option>UPR DE PORTO FRANCO</option><option>UPR DE PRESIDENTE DUTRA</option><option>UPR DE ROSÁRIO</option><option>UPR DE SANTA INÊS</option><option>UPR DE SÃO JOÃO DOS PATOS</option><option>UPR DE TIMON</option><option>UPR FEMININA DE TIMON</option><option>UPR DE VIANA</option><option>UPR DE ZÉ DOCA</option></select></div>
         <div class="form-group"><label>SENHA</label><input type="password" id="loginSenha" name="password" autocomplete="current-password" placeholder="Digite a senha" onkeypress="if(event.key === 'Enter') fazerLogin()"><div class="show-password-container"><span class="show-password-link" onclick="toggleSenha()">👁️ MOSTRAR SENHA</span></div></div>
-        <button id="btnLogin" onclick="fazerLogin()"><span class="lb-cadeado" id="loginCadeado"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="lb-shackle" d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="#dbe3ec" stroke-width="2.4" stroke-linecap="round"/><rect x="5" y="11" width="14" height="10" rx="2.5" fill="#f2b13a" stroke="#c7861a" stroke-width="1"/><circle cx="12" cy="16" r="1.6" fill="#7a4e08"/></svg></span> ACESSAR SISTEMA</button><a class="admin-access-link" href="/admin/" aria-label="Acessar o Controle Geral Admin">CONTROLE GERAL — ADMIN</a><div id="loginError" class="login-error"></div><div class="login-footer">Digite a senha da unidade selecionada</div>
+        <button id="btnLogin" onclick="fazerLogin()"><span class="lb-cadeado" id="loginCadeado"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="lb-shackle" d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="#dbe3ec" stroke-width="2.4" stroke-linecap="round"/><rect x="5" y="11" width="14" height="10" rx="2.5" fill="#f2b13a" stroke="#c7861a" stroke-width="1"/><circle cx="12" cy="16" r="1.6" fill="#7a4e08"/></svg></span> ACESSAR SISTEMA</button><a class="admin-access-link" href="/admin/" aria-label="Acessar o Controle Geral Admin">CONTROLE GERAL — ADMIN</a><div id="loginError" class="login-error" role="status" aria-live="polite" aria-atomic="true"></div><div class="login-footer">Digite a senha da unidade selecionada</div>
         </div>
         <div class="lb-carregando" id="loginCarregando"><div class="lb-icone"></div><div class="lb-anel"></div><div class="lb-orbe"></div><div class="lb-terminal" id="loginTerminal"></div></div>
       </div>
@@ -822,10 +855,10 @@ body [contenteditable=""] {
       <div class="header">
         <img src="https://logo-seap.vercel.app/logo.png" alt="Logo" class="header-logo">
         <div class="header-content">
-          <div class="header-titles"><h1>PAINEL DE CONTROLE - TERMO DE COMPROMISSO</h1><p class="header-subtitle">SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</p><p class="header-subtitle2">SECRETARIA DE ESTADO DE ADMINISTRAÇÃO PENITENCIÁRIA</p></div>
+          <div class="header-titles"><h1>PAINEL DE CONTROLE - TERMO DE COMPROMISSO</h1><p class="header-subtitle">SUPERVISÃO DE MONITORAMENTO ELETRÔNICO</p><p class="header-subtitle-central">CENTRAL DE MONITORAÇÃO ELETRÔNICA</p><p class="header-subtitle2">SECRETARIA DE ESTADO DE ADMINISTRAÇÃO PENITENCIÁRIA</p></div>
           <div class="header-controls">
             <div class="header-info"><div class="unidade-info" id="unidadeLogadaDisplay"></div><div class="inactivity-timer" id="inactivityTimer">⏱️ Inatividade: <span id="inactivitySeconds">05:00</span></div><div class="timer" id="timer">🔄 Atualizando em: <span id="timerSeconds">60</span>s</div></div>
-            <div class="btn-group"><button class="btn btn-info" id="btnForcarEnvio" onclick="solicitarSenhaForcarEnvio()">🔄 Forçar Envio</button><button class="btn btn-secondary" id="btnLimparCache" onclick="limparCache()">🧹 Limpar Cache</button><button class="btn btn-secondary" id="btnSair" onclick="fazerLogout()">🚪 Sair</button></div>
+            <div class="btn-group"><button class="btn btn-info" id="btnForcarEnvio" onclick="solicitarSenhaForcarEnvio()">🔄 Forçar Envio</button><button class="btn btn-secondary" id="btnLimparCache" onclick="limparCache()">🧹 Limpar Cache</button><button class="btn btn-logout" id="btnSair" onclick="fazerLogout()" aria-label="Encerrar sessão" title="Encerrar sessão">🚪 Sair</button></div>
           </div>
           <div class="header-totals">
             <span class="falta-contato">📞 Falta de contato: <span id="faltaContatoTotal" class="valor">0</span></span>
@@ -1528,8 +1561,39 @@ function inicializarSistema(){
   document.getElementById('loginContainer').style.display='none';document.getElementById('mainContent').style.display='flex';document.getElementById('unidadeLogadaDisplay').innerHTML=unidadeLogada;document.getElementById('local').value=unidadeLogada;document.getElementById('local').disabled=true;['nome','situacao','dataInicial','dataPrimeiroTermo','finalizado','servidor','observacoes'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=true;});document.getElementsByName('tipoTermo').forEach(r=>{r.disabled=true;r.checked=false;});document.getElementsByName('tipoMonitorado').forEach(r=>{r.disabled=true;r.checked=false;});const ss=document.getElementById('finalizado');if(ss){ss.disabled=true;ss.value='PENDENTE';}carregarDados();iniciarTimer();setupEnterNavigation();iniciarMonitoramentoInatividade();const ci=document.getElementById('id');if(ci){ci.addEventListener('blur',verificarDuplicidadeAoSair);ci.addEventListener('keypress',function(e){if(e.key==='Enter'){e.preventDefault();verificarDuplicidadeAoSair();}});}document.getElementById('btnSimDuplicidade').onclick=function(){if(registroDuplicadoEncontrado){document.getElementById('modalDuplicidade').style.display='none';editarRegistro(registroDuplicadoEncontrado.rowNumber);registroDuplicadoEncontrado=null;}aguardandoConfirmacaoDuplicidade=false;};document.getElementById('btnNaoDuplicidade').onclick=function(){document.getElementById('modalDuplicidade').style.display='none';registroDuplicadoEncontrado=null;aguardandoConfirmacaoDuplicidade=false;document.getElementById('id').value='';verificarHabilitarNome();document.getElementById('id').focus();};if(!sessaoRestaurada){setTimeout(function(){mostrarModalInfo('LOGIN REALIZADO COM SUCESSO!',`<div class="info-text"><span class="atencao-vermelho">⚠️ ATENÇÃO ⚠️</span><p>Antes de prosseguir, verifique cuidadosamente as informações inseridas no sistema.</p><p>• Confira se todos os dados foram preenchidos corretamente.</p><p>• Certifique-se de que as datas informadas estão corretas.</p><p>• Revise todas as informações antes de salvar.</p><p>• Utilize as funcionalidades do sistema de forma responsável.</p></div><div class="info-highlight"><strong>ATENÇÃO — NOVO CANAL DE SUPORTE</strong><br>O atendimento de suporte <strong>não é mais realizado por telefone</strong>. A partir de agora, todas as dúvidas, dificuldades ou solicitações de suporte deverão ser encaminhadas pelo:<br><strong>CHAT OPERACIONAL</strong><br>Para solicitar atendimento, acesse o Chat Operacional, disponível no painel, e envie sua mensagem diretamente ao Analista <strong>YURI CRUZ</strong>.<br><strong>Este é o canal oficial de comunicação e atendimento das Unidades.</strong></div>`,'success',true);},500);}sessaoRestaurada=false;}
 
 let loginEmAndamento=false,loginAnimInicio=0,loginAnimSeguranca=null;
+let loginFeedbackTimer=null,loginFeedbackExitTimer=null;
+function limparFeedbackLogin(){
+  if(loginFeedbackTimer){clearTimeout(loginFeedbackTimer);loginFeedbackTimer=null;}
+  if(loginFeedbackExitTimer){clearTimeout(loginFeedbackExitTimer);loginFeedbackExitTimer=null;}
+  const el=document.getElementById('loginError');
+  if(!el)return;
+  el.classList.remove('visivel','saindo','success','blinking');
+  el.style.display='none';
+  el.textContent='';
+}
+function mostrarFeedbackLogin(mensagem,tipo){
+  const el=document.getElementById('loginError');
+  if(!el)return;
+  limparFeedbackLogin();
+  el.textContent=String(mensagem||'');
+  el.classList.toggle('success',tipo==='success');
+  el.style.display='block';
+  void el.offsetWidth;
+  window.requestAnimationFrame(function(){el.classList.add('visivel');});
+  loginFeedbackTimer=window.setTimeout(function(){
+    el.classList.add('saindo');
+    loginFeedbackExitTimer=window.setTimeout(function(){
+      el.classList.remove('visivel','saindo','success');
+      el.style.display='none';
+      el.textContent='';
+      loginFeedbackExitTimer=null;
+    },450);
+    loginFeedbackTimer=null;
+  },2000);
+}
+
 function loginAnimClasses(add,remove){const b=document.getElementById('loginBox'),c=document.getElementById('loginContainer'),btn=document.getElementById('btnLogin');(add||[]).forEach(function(x){if(x==='verificando'||x==='aberto'||x==='erro'){if(btn)btn.classList.add(x);}else{if(b)b.classList.add(x);if(c)c.classList.add(x);}});(remove||[]).forEach(function(x){if(x==='verificando'||x==='aberto'||x==='erro'){if(btn)btn.classList.remove(x);}else{if(b)b.classList.remove(x);if(c)c.classList.remove(x);}});}
-function loginAnimIniciar(){loginEmAndamento=true;loginAnimInicio=Date.now();loginAnimClasses(['verificando'],['aberto','erro','carregando']);const _le=document.getElementById('loginError');if(_le)_le.style.display='none';if(loginAnimSeguranca)clearTimeout(loginAnimSeguranca);loginAnimSeguranca=setTimeout(function(){if(loginEmAndamento)loginAnimFalha(function(){const e=document.getElementById('loginError');e.innerText="❌ Tempo de resposta esgotado. Tente novamente.";e.style.display='block';});},30000);}
+function loginAnimIniciar(){loginEmAndamento=true;loginAnimInicio=Date.now();limparFeedbackLogin();loginAnimClasses(['verificando'],['aberto','erro','carregando']);if(loginAnimSeguranca)clearTimeout(loginAnimSeguranca);loginAnimSeguranca=setTimeout(function(){if(loginEmAndamento)loginAnimFalha(function(){mostrarFeedbackLogin("Tempo de resposta esgotado. Tente novamente.","error");});},30000);}
 function loginAnimFinalizar(){loginEmAndamento=false;if(loginAnimSeguranca){clearTimeout(loginAnimSeguranca);loginAnimSeguranca=null;}loginAnimClasses([],['verificando','aberto','carregando','saindo']);}
 function loginAnimFalha(fn){const espera=Math.max(0,700-(Date.now()-loginAnimInicio));setTimeout(function(){loginAnimFinalizar();loginAnimClasses(['erro'],[]);setTimeout(function(){loginAnimClasses([],['erro']);},550);try{fn();}catch(err){console.error(err);}},espera);}
 const LOGIN_PASSOS=['Carregando unidades','Verificando unidade selecionada','Analisando a senha criptografada','Comunicando servidor','Identificando IP','Realizando liberação do acesso'];
@@ -1538,11 +1602,10 @@ function loginAnimSucesso(fn){if(loginAnimSeguranca){clearTimeout(loginAnimSegur
 function fazerLogin(){
   const u=document.getElementById('loginUnidade').value;
   const s=document.getElementById('loginSenha').value;
-  const e=document.getElementById('loginError');
   
   if(loginEmAndamento)return;
-  if(!u){ e.innerText="❌ Selecione uma unidade!"; e.style.display='block'; return; }
-  if(!s){ e.innerText="❌ Digite a senha!"; e.style.display='block'; return; }
+  if(!u){ mostrarFeedbackLogin("Selecione uma unidade!","error"); return; }
+  if(!s){ mostrarFeedbackLogin("Digite a senha!","error"); return; }
   
   loginAnimIniciar();
   
@@ -1551,27 +1614,28 @@ function fazerLogin(){
     loginAnimFalha(function(){      if(erroMsg.includes("não pertence à unidade")){
         mostrarModalInfo('ACESSO NEGADO',`<div class="info-text" style="text-align:center;"><p style="font-size:16px;color:#dc3545;"><strong>Esta planilha não pertence à unidade selecionada.</strong></p><p style="font-size:12px;color:#666;">Verifique se está acessando o link correto da sua unidade.</p></div>`,'error',false);
       } else {
-        e.innerText="❌ "+erroMsg;
-        e.classList.remove('blinking');
-        void e.offsetWidth;
-        e.classList.add('blinking');
-        e.style.display='block';
+        mostrarFeedbackLogin(erroMsg,"error");
       }
       document.getElementById('loginSenha').value='';
       document.getElementById('loginSenha').focus();
     });
   };
   const sucesso=function(result){
+    mostrarFeedbackLogin("Acesso confirmado com sucesso!","success");
     loginAnimSucesso(function(){
       unidadeLogada=u;
       window.APP_AUTH_USER=result && result.user ? result.user : null;
       if(window.APP_PASSWORD && window.APP_PASSWORD.attachSelfService) window.APP_PASSWORD.attachSelfService();
-      e.style.display='none';
       salvarSessao(u);
       sessaoRestaurada=false;
       const iniciar = function(){ inicializarSistema(); };
-      if(result && result.user && result.user.mustChangePassword && window.APP_PASSWORD){
-        window.APP_PASSWORD.requireChange(result.user, iniciar);
+      if(result && result.user && result.user.mustChangePassword){
+        if(window.APP_PASSWORD && typeof window.APP_PASSWORD.requireChange === 'function'){
+          window.APP_PASSWORD.requireChange(result.user, iniciar);
+        } else {
+          loginAnimClasses([],['saindo']);
+          mostrarFeedbackLogin("A tela de troca obrigatória de senha não foi carregada. Atualize a página e tente novamente.","error");
+        }
       } else {
         iniciar();
       }
