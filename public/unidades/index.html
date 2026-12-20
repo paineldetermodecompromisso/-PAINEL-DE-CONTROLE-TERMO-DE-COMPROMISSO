@@ -1535,18 +1535,32 @@ function confirmarOficio(){const oc=document.getElementById('oficioConcluir');co
 
 function manterComoPendenteDireto(){const m=document.getElementById('modalOficio');if(m)m.style.display='none';executarSalvarOficio(false);}
 
-function manterComoPendenteConfirmacao(){document.getElementById('modalConfirmarConclusao').style.display='none';const me=document.getElementById('modalEdicao');if(me)me.style.display='none';fecharModalObs();executarSalvarOficio(false);}
-
+function manterComoPendenteConfirmacao(){executarSalvarOficio(false);}
 function fecharModalConfirmarConclusao(){document.getElementById('modalConfirmarConclusao').style.display='none';}
 
-function confirmarConclusaoFinal(){document.getElementById('modalConfirmarConclusao').style.display='none';const me=document.getElementById('modalEdicao');if(me)me.style.display='none';fecharModalObs();ocultarRegistroVisual(document.getElementById('edit_id').value);executarSalvarOficio(true);}
-
-function executarSalvarOficio(concluir){const rn=document.getElementById('editRowNumberModal').value;if(!rn){mostrarAlerta('Erro: Nenhum registro selecionado','error');fecharModalOficio();return;}
-  const situacaoFinal = concluir ? 'FINALIZADO' : 'PENDENTE';
-  const agoraOficio=new Date();const dataOficioFormatada='OFÍCIO EMITIDO / '+String(agoraOficio.getDate()).padStart(2,'0')+'/'+String(agoraOficio.getMonth()+1).padStart(2,'0')+'/'+agoraOficio.getFullYear();
-  const d={rowNumber:parseInt(rn),id:document.getElementById('edit_id').value,nome:document.getElementById('edit_nome').value,situacao:document.getElementById('edit_situacao').value,dataInicial:document.getElementById('edit_dataInicial').value,local:document.getElementById('edit_local').value,finalizado:situacaoFinal,servidor:document.getElementById('edit_servidor').value,observacoes:document.getElementById('edit_observacoes').value,dataPrimeiroTermo:document.getElementById('edit_dataPrimeiroTermo').value,oficioEmitido:dataOficioFormatada,tipoMonitorado:getTipoMonitoradoSelecionado('edit_')};
-  google.script.run.withSuccessHandler(function(r){if(r&&r.success){fecharModalOficio();fecharModalEdicao();fecharModalObs();carregarDadosSilencioso();if(concluir){abrirModalPendenciaFinalizada();}else{mostrarAlerta('Ofício emitido com sucesso!','success');}}else{if(concluir){desocultarRegistroVisual(d.id);carregarDadosSilencioso();}if(r){mostrarAlerta(r.error||'Erro','error');}}}).withFailureHandler(function(e){if(concluir){desocultarRegistroVisual(d.id);carregarDadosSilencioso();}mostrarAlerta('Erro ao salvar: '+(e&&e.message?e.message:e),'error');}).editarRegistro(d);}
-
+function confirmarConclusaoFinal(){executarSalvarOficio(true);}
+function executarSalvarOficio(concluir){
+ const modal=document.getElementById('modalConfirmarConclusao'),rn=document.getElementById('editRowNumberModal').value;
+ const actionButtons=Array.from(modal.querySelectorAll('button'));
+ const restore=()=>actionButtons.forEach(button=>button.disabled=false);
+ if(!rn){TCModalFeedback.show(modal,'Erro: nenhum registro selecionado.','error');return;}
+ TCModalFeedback.clear(modal);actionButtons.forEach(button=>button.disabled=true);
+ const situacaoFinal=concluir?'FINALIZADO':'PENDENTE',agoraOficio=new Date();
+ const dataOficioFormatada='OFÍCIO EMITIDO / '+String(agoraOficio.getDate()).padStart(2,'0')+'/'+String(agoraOficio.getMonth()+1).padStart(2,'0')+'/'+agoraOficio.getFullYear();
+ const d={rowNumber:parseInt(rn),id:document.getElementById('edit_id').value,nome:document.getElementById('edit_nome').value,situacao:document.getElementById('edit_situacao').value,dataInicial:document.getElementById('edit_dataInicial').value,local:document.getElementById('edit_local').value,finalizado:situacaoFinal,servidor:document.getElementById('edit_servidor').value,observacoes:document.getElementById('edit_observacoes').value,dataPrimeiroTermo:document.getElementById('edit_dataPrimeiroTermo').value,oficioEmitido:dataOficioFormatada,tipoMonitorado:getTipoMonitoradoSelecionado('edit_')};
+ const reportError=message=>{TCModalFeedback.show(modal,message,'error');restore();};
+ google.script.run.withSuccessHandler(result=>{
+  if(result&&result.success){
+   if(concluir)ocultarRegistroVisual(d.id);
+   carregarDadosSilencioso();
+   TCModalFeedback.show(modal,result.message||(concluir?'Pendência concluída e ofício emitido com sucesso.':'Ofício emitido com sucesso. O registro permanece pendente.'),'success',{duration:1800,onClose:()=>{
+    restore();fecharModalConfirmarConclusao();fecharModalEdicao();fecharModalObs();
+   }});
+   return;
+  }
+  reportError((result&&result.error)||'Não foi possível concluir a operação. Nenhuma alteração foi confirmada.');
+ }).withFailureHandler(error=>reportError((error&&error.message)||'Falha de comunicação ao salvar o ofício. Tente novamente.')).editarRegistro(d);
+}
 function iniciarTimerLimpezaBusca(){if(searchCleanupTimer)clearTimeout(searchCleanupTimer);searchCleanupTimer=setTimeout(()=>{const searchInput=document.getElementById('searchInput');if(searchInput&&searchInput.value.trim()!==''){searchInput.value='';}},60000);}
 function iniciarTimerLimpezaModalBusca(){if(modalSearchCleanupTimer)clearTimeout(modalSearchCleanupTimer);if(modalCloseTimer)clearTimeout(modalCloseTimer);modalSearchCleanupTimer=setTimeout(()=>{const modalSearchInput=document.getElementById('modalSearchInput');if(modalSearchInput&&modalSearchInput.value.trim()!==''){modalSearchInput.value='';filtrarTabelaModal();modalCloseTimer=setTimeout(()=>{fecharModalListagem();},5000);}},60000);}
 
@@ -1776,8 +1790,28 @@ function atualizarRotaTransferencia(){const destino=document.getElementById('tra
 
 function buscarParaTransferir(){const busca=document.getElementById('transferirBusca').value.trim().toUpperCase();verificarOrientacaoTransferir();if(!busca||busca.length<1){document.getElementById('transferirInfoCard').style.display='none';document.getElementById('transferirCamposExtras').style.display='none';document.getElementById('btnConfirmarTransferir').style.display='none';document.getElementById('transferirRotaInfo').style.display='none';registroParaTransferir=null;return;}const encontrado=todosRegistros.find(r=>(r.colA_id&&r.colA_id.toString().toUpperCase().includes(busca))||(r.colB&&r.colB.toUpperCase().includes(busca)));if(encontrado){registroParaTransferir=encontrado;document.getElementById('transf_id').innerText='Nº '+(encontrado.colA_id||'-');document.getElementById('transf_nome').innerText=encontrado.colB||'-';document.getElementById('transf_situacao').innerText=encontrado.colC_situacao||'-';document.getElementById('transf_data').innerText=formatarDataBrasil(encontrado.colD_dataInicial)||'-';document.getElementById('transf_unidade').innerText=encontrado.colI_local||'-';document.getElementById('transf_tipo').innerText=encontrado.colM_tipoTermo||'-';document.getElementById('transf_status').innerText=encontrado.colH_finalizado||'-';document.getElementById('transferirInfoCard').style.display='block';document.getElementById('transferirCamposExtras').style.display='block';document.getElementById('btnConfirmarTransferir').style.display='inline-flex';document.getElementById('transferirAlerta').style.display='none';const selectDestino=document.getElementById('transferirUnidadeDestino');const unidadeAtual=encontrado.colI_local||'';for(let i=0;i<selectDestino.options.length;i++){selectDestino.options[i].style.display='';if(selectDestino.options[i].value===unidadeAtual&&selectDestino.options[i].value!==''){selectDestino.options[i].style.display='none';}}selectDestino.value='';document.getElementById('transferirRotaInfo').style.display='none';}else{document.getElementById('transferirInfoCard').style.display='none';document.getElementById('transferirCamposExtras').style.display='none';document.getElementById('btnConfirmarTransferir').style.display='none';document.getElementById('transferirRotaInfo').style.display='none';registroParaTransferir=null;}}
 
-function confirmarTransferencia(){if(!registroParaTransferir){mostrarAlertaTransferir('Nenhum registro selecionado!','error');return;}const servidorTransferencia=document.getElementById('transferirServidor').value.trim();if(!servidorTransferencia){mostrarAlertaTransferir('Informe o nome do servidor que está transferindo!','error');document.getElementById('transferirServidor').focus();return;}const unidadeDestino=document.getElementById('transferirUnidadeDestino').value;if(!unidadeDestino){mostrarAlertaTransferir('Selecione a unidade de destino!','error');return;}if(unidadeDestino===registroParaTransferir.colI_local){mostrarAlertaTransferir('A unidade de destino deve ser diferente da unidade atual!','error');return;}const btn=document.getElementById('btnConfirmarTransferir');const textoOriginal=btn.innerHTML;btn.innerHTML='⏳ TRANSFERINDO...';btn.disabled=true;const historicoTransferencia=(registroParaTransferir.colI_local||unidadeLogada)+' / '+unidadeDestino;google.script.run.withSuccessHandler(function(result){btn.innerHTML=textoOriginal;btn.disabled=false;if(result&&result.success){fecharModalTransferir();document.getElementById('transferirSucessoMensagem').innerHTML=`Registro <strong>${registroParaTransferir.colA_id} - ${registroParaTransferir.colB}</strong><br>transferido de <strong>${registroParaTransferir.colI_local||unidadeLogada}</strong> para <strong>${unidadeDestino}</strong><br>por <strong>${servidorTransferencia}</strong>.`;document.getElementById('modalTransferirSucesso').style.display='flex';setTimeout(()=>{carregarDadosSilencioso();},1000);}else{mostrarAlertaTransferir(result?result.error:'Erro ao transferir','error');}}).transferirRegistro(registroParaTransferir.colA_id,unidadeLogada,unidadeDestino,servidorTransferencia,historicoTransferencia);}
-
+function confirmarTransferencia(){
+ if(!registroParaTransferir){mostrarAlertaTransferir('Nenhum registro selecionado!','error');return;}
+ const servidorTransferencia=document.getElementById('transferirServidor').value.trim();
+ if(!servidorTransferencia){mostrarAlertaTransferir('Informe o nome do servidor que está transferindo!','error');document.getElementById('transferirServidor').focus();return;}
+ const unidadeDestino=document.getElementById('transferirUnidadeDestino').value;
+ if(!unidadeDestino){mostrarAlertaTransferir('Selecione a unidade de destino!','error');return;}
+ if(unidadeDestino===registroParaTransferir.colI_local){mostrarAlertaTransferir('A unidade de destino deve ser diferente da unidade atual!','error');return;}
+ const modal=document.getElementById('modalTransferir'),btn=document.getElementById('btnConfirmarTransferir'),original=btn.innerHTML;
+ TCModalFeedback.clear(modal);btn.innerHTML='⏳ TRANSFERINDO...';btn.disabled=true;
+ const historicoTransferencia=(registroParaTransferir.colI_local||unidadeLogada)+' / '+unidadeDestino;
+ const runner=google.script.run.withSuccessHandler(result=>{
+  btn.disabled=false;btn.innerHTML=original;
+  if(result&&result.success){
+   const message=result.message||('Registro '+(registroParaTransferir.colA_id||'')+' - '+(registroParaTransferir.colB||'')+' transferido de '+(registroParaTransferir.colI_local||unidadeLogada)+' para '+unidadeDestino+' por '+servidorTransferencia+'.');
+   TCModalFeedback.show(modal,message,'success',{duration:1800,onClose:()=>{fecharModalTransferir();carregarDadosSilencioso();}});
+  }else TCModalFeedback.show(modal,(result&&result.error)||'Não foi possível transferir o registro.','error');
+ }).withFailureHandler(error=>{
+  btn.disabled=false;btn.innerHTML=original;
+  TCModalFeedback.show(modal,(error&&error.message)||'Falha de comunicação ao transferir o registro.','error');
+ });
+ runner.transferirRegistro(registroParaTransferir.colA_id,unidadeLogada,unidadeDestino,servidorTransferencia,historicoTransferencia);
+}
 function mostrarAlertaTransferir(m,t){const a=document.getElementById('transferirAlerta');a.style.display='block';a.style.padding='10px 15px';a.style.borderRadius='8px';a.style.marginTop='15px';a.style.textAlign='center';a.style.fontSize='13px';a.style.fontWeight='600';a.style.marginBottom='20px';if(t==='success'){a.style.background='#d4edda';a.style.color='#155724';a.style.border='1px solid #c3e6cb';}else{a.style.background='#f8d7da';a.style.color='#721c24';a.style.border='1px solid #f5c6cb';}a.innerHTML=m;setTimeout(()=>{a.style.display='none';},4000);}
 
 function verificarAberturaModalPorBusca(){const b=document.getElementById('searchInput').value.trim();if(b!==''){resetInactivityTimer();abrirModalListagemComFiltro(b);}}
@@ -1935,8 +1969,34 @@ function gerarPDFDinamico(regs) {
 
 function solicitarSenhaForcarEnvio(){document.getElementById('passwordModal').style.display='flex';document.getElementById('senhaForcarEnvio').value='';document.getElementById('senhaForcarEnvio').focus();}
 function fecharModalSenha(){document.getElementById('passwordModal').style.display='none';}
-function verificarSenhaForcarEnvio(){const senha=document.getElementById('senhaForcarEnvio').value;if(!senha){mostrarAlerta('Digite sua senha!','error');return;}const btn=document.querySelector('#passwordModal .btn-primary');if(btn){btn.disabled=true;btn.textContent='VERIFICANDO...';}google.script.run.withSuccessHandler(function(r){if(btn){btn.disabled=false;btn.textContent='Confirmar';}if(r&&r.success){fecharModalSenha();forcarProcesso();}else{mostrarAlerta((r&&r.error)||'Senha incorreta!','error');document.getElementById('senhaForcarEnvio').value='';document.getElementById('senhaForcarEnvio').focus();}}).withFailureHandler(function(){if(btn){btn.disabled=false;btn.textContent='Confirmar';}mostrarAlerta('Falha ao validar a senha.','error');}).validarSenhaAdmin(senha);}
-
+function verificarSenhaForcarEnvio(){
+ const modal=document.getElementById('passwordModal'),senha=document.getElementById('senhaForcarEnvio'),btn=modal.querySelector('.btn-primary');
+ if(!senha.value){TCModalFeedback.show(modal,'Digite sua senha para continuar.','error');return;}
+ TCModalFeedback.show(modal,'Verificando a autorização...','info');
+ if(btn){btn.disabled=true;btn.textContent='VERIFICANDO...';}senha.disabled=true;
+ google.script.run.withSuccessHandler(result=>{
+  if(result&&result.success){
+   TCModalFeedback.show(modal,'Senha confirmada. Executando o processamento...','info');
+   forcarProcesso((success,message)=>{
+    if(success){
+     TCModalFeedback.show(modal,message||'Processamento concluído com sucesso.','success',{duration:1800,onClose:()=>{
+      TCModalFeedback.clear(modal);fecharModalSenha(true);senha.value='';senha.disabled=false;
+      if(btn){btn.disabled=false;btn.textContent='Confirmar';}
+     }});
+    }else{
+     TCModalFeedback.show(modal,message||'Não foi possível concluir o processamento.','error');
+     senha.disabled=false;senha.focus();if(btn){btn.disabled=false;btn.textContent='Confirmar';}
+    }
+   });
+   return;
+  }
+  TCModalFeedback.show(modal,(result&&result.error)||'Senha incorreta. Verifique e tente novamente.','error');
+  senha.disabled=false;senha.value='';senha.focus();if(btn){btn.disabled=false;btn.textContent='Confirmar';}
+ }).withFailureHandler(error=>{
+  TCModalFeedback.show(modal,(error&&error.message)||'Falha ao validar a senha. Tente novamente.','error');
+  senha.disabled=false;if(btn){btn.disabled=false;btn.textContent='Confirmar';}
+ }).validarSenhaAdmin(senha.value);
+}
 function verObservacao(obs,id,nome,sit,serv,dpt,tpt,tpm,rn,ofc){modalListagemAbertoAntesVisualizar=(document.getElementById('modalListagem').style.display==='flex');resetInactivityTimer();visualizarRowNumber=rn;try{document.getElementById('visualizarNomeHeader').innerText=nome||'-';document.getElementById('visualizarIdHeader').innerText='MATRICULA SIISP: Nº '+(id||'-');document.getElementById('visualizarSituacao').innerText=sit||'-';document.getElementById('visualizarTipoTermo').innerText=tpt||'-';document.getElementById('visualizarTipoMonitorado').innerText=tpm||'-';document.getElementById('visualizarServidor').innerText=serv||'-';const tx=(obs&&obs.trim()!==''&&obs!=='null'&&obs!=='undefined')?obs:'Nenhuma observação registrada.';document.getElementById('visualizarObservacoes').innerText=tx;let ipt='';if(dpt&&dpt!=='null'&&dpt!=='undefined'&&dpt!==''){try{const dt=new Date(dpt+'T00:00:00'),da=new Date();da.setHours(0,0,0,0);if(!isNaN(dt.getTime())){const dd=Math.floor((da.getTime()-dt.getTime())/(1000*60*60*24));ipt=`<div class="info-primeiro-termo"><div class="data-termo">📅 REGISTRO DO 1º TERMO: ${dt.toLocaleDateString('pt-BR')}</div><div class="dias-termo">${dd.toLocaleString('pt-BR')} dias recebendo termo</div></div>`;}}catch(e){}}document.getElementById('infoPrimeiroTermoContainer').innerHTML=ipt;let ioe='';if(ofc&&ofc!=='null'&&ofc!=='undefined'&&ofc!==''){ioe=`<div class="info-primeiro-termo" style="border-left-color:#28a745;border-right-color:#28a745;"><div class="data-termo">📋 ${ofc} - Consta demanda complementar relacionada ao assunto deixando-o pendente.</div></div>`;}document.getElementById('infoOficioEmitidoContainer').innerHTML=ioe;document.getElementById('obsModal').style.display='flex';if(popupTimerInterval)clearInterval(popupTimerInterval);popupSegundos=30;document.getElementById('popupSeconds').innerText=popupSegundos;popupTimerInterval=setInterval(()=>{const mcc=document.getElementById('modalConfirmarConclusao');if(mcc&&mcc.style.display==='flex')return;popupSegundos--;document.getElementById('popupSeconds').innerText=popupSegundos;if(popupSegundos<=0){clearInterval(popupTimerInterval);popupTimerInterval=null;fecharModalObs();}},1000);}catch(e){console.error("Erro:",e);mostrarAlerta('Erro ao abrir observação','error');}}
 
 function gerarTermoDoVisualizar(){if(visualizarRowNumber){const registro=todosRegistros.find(r=>r.rowNumber===visualizarRowNumber);if(registro){fecharModalObs();abrirModalGerarTermo(registro);}}}
@@ -1951,64 +2011,110 @@ function finalizarPendenciaDoVisualizar(){if(visualizarRowNumber){abrirModalEdic
 
 function fecharModalEdicao(){document.getElementById('modalEdicao').style.display='none';document.getElementById('diasTermoLegenda').style.display='none';['editRowNumberModal','edit_id','edit_nome','edit_situacao','edit_dataInicial','edit_local','edit_finalizado','edit_servidor','edit_observacoes','edit_dataPrimeiroTermo'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=(el.tagName==='SELECT'&&id==='edit_finalizado')?'PENDENTE':'';});setTipoTermoSelecionado('edit_','');setTipoMonitoradoSelecionado('edit_','');const alerta=document.getElementById('modalEdicaoAlerta');if(alerta)alerta.style.display='none';const inline=document.getElementById('edit_tipoTermoInline');if(inline)inline.classList.remove('alerta-vazio');const inlineM=document.getElementById('edit_tipoMonitoradoInline');if(inlineM)inlineM.classList.remove('alerta-vazio');const editDpt=document.getElementById('edit_dataPrimeiroTermo');if(editDpt){editDpt.disabled=false;editDpt.style.background='';}}
 
-function salvarEdicaoModal(){const rn=document.getElementById('editRowNumberModal').value;if(!rn){mostrarAlerta('Erro: Nenhum registro selecionado','error');return;}const d={rowNumber:parseInt(rn),id:document.getElementById('edit_id').value,nome:document.getElementById('edit_nome').value,situacao:document.getElementById('edit_situacao').value,dataInicial:document.getElementById('edit_dataInicial').value,local:document.getElementById('edit_local').value,finalizado:document.getElementById('edit_finalizado').value,servidor:document.getElementById('edit_servidor').value,observacoes:document.getElementById('edit_observacoes').value,dataPrimeiroTermo:document.getElementById('edit_dataPrimeiroTermo').value,tipoTermo:getTipoTermoSelecionado('edit_'),tipoMonitorado:getTipoMonitoradoSelecionado('edit_')};if(!d.situacao){mostrarAlerta('Selecione um parecer!','error');return;}if(!d.dataInicial){mostrarAlerta('Data do comparecimento obrigatória!','error');return;}if(!d.tipoTermo||!d.tipoMonitorado){const alerta=document.getElementById('modalEdicaoAlerta');if(alerta)alerta.style.display='block';if(!d.tipoTermo){const inline=document.getElementById('edit_tipoTermoInline');if(inline)inline.classList.add('alerta-vazio');}if(!d.tipoMonitorado){const inlineM=document.getElementById('edit_tipoMonitoradoInline');if(inlineM)inlineM.classList.add('alerta-vazio');}return;}const b=document.getElementById('btnSalvarModal'),to=b.innerHTML;b.innerHTML='⏳ SALVANDO...';b.disabled=true;google.script.run.withSuccessHandler(function(r){if(r&&r.success){mostrarAlerta(r.message,'success');fecharModalEdicao();carregarDadosSilencioso();}else if(r)mostrarAlerta(r.error||'Erro','error');b.innerHTML=to;b.disabled=false;}).editarRegistro(d);}
-
+function salvarEdicaoModal(){
+ const rn=document.getElementById('editRowNumberModal').value;
+ if(!rn){mostrarAlerta('Erro: Nenhum registro selecionado','error');return;}
+ const d={rowNumber:parseInt(rn),id:document.getElementById('edit_id').value,nome:document.getElementById('edit_nome').value,situacao:document.getElementById('edit_situacao').value,dataInicial:document.getElementById('edit_dataInicial').value,local:document.getElementById('edit_local').value,finalizado:document.getElementById('edit_finalizado').value,servidor:document.getElementById('edit_servidor').value,observacoes:document.getElementById('edit_observacoes').value,dataPrimeiroTermo:document.getElementById('edit_dataPrimeiroTermo').value,tipoTermo:getTipoTermoSelecionado('edit_'),tipoMonitorado:getTipoMonitoradoSelecionado('edit_')};
+ if(!d.situacao){mostrarAlerta('Selecione um parecer!','error');return;}
+ if(!d.dataInicial){mostrarAlerta('Data do comparecimento obrigatória!','error');return;}
+ if(!d.tipoTermo||!d.tipoMonitorado){
+  const alerta=document.getElementById('modalEdicaoAlerta');if(alerta)alerta.style.display='block';
+  if(!d.tipoTermo){const inline=document.getElementById('edit_tipoTermoInline');if(inline)inline.classList.add('alerta-vazio');}
+  if(!d.tipoMonitorado){const inlineM=document.getElementById('edit_tipoMonitoradoInline');if(inlineM)inlineM.classList.add('alerta-vazio');}
+  return;
+ }
+ const modal=document.getElementById('modalEdicao'),b=document.getElementById('btnSalvarModal'),original=b.innerHTML;
+ const buttons=Array.from(modal.querySelectorAll('button'));TCModalFeedback.clear(modal);
+ buttons.forEach(button=>button.disabled=true);b.innerHTML='⏳ SALVANDO...';
+ const restore=()=>{buttons.forEach(button=>button.disabled=false);b.innerHTML=original;};
+ google.script.run.withSuccessHandler(result=>{
+  if(result&&result.success){
+   TCModalFeedback.show(modal,result.message||'Alterações salvas com sucesso.','success',{duration:1800,onClose:()=>{restore();fecharModalEdicao();carregarDadosSilencioso();}});
+   return;
+  }
+  TCModalFeedback.show(modal,(result&&result.error)||'Não foi possível salvar as alterações.','error');restore();
+ }).withFailureHandler(error=>{
+  TCModalFeedback.show(modal,(error&&error.message)||'Falha de comunicação ao salvar as alterações.','error');restore();
+ }).editarRegistro(d);
+}
 function editarRegistro(rn){fecharModalListagem();resetInactivityTimer();abrirModalEdicao(rn);}
 function cancelarEdicao(){limparCampos();mostrarAlerta('Edição cancelada','info');}
 
-function confirmarExcluir(rn){const r=todosRegistros.find(r=>r.rowNumber===rn);if(!r){mostrarAlerta('Registro não encontrado!','error');return;}rowParaExcluir=rn;document.getElementById('confirmDetails').innerHTML=`<strong>📌 MATRICULA:</strong> ${r.colA_id||'N/A'}<br><strong>👤 NOME:</strong> ${r.colB||'N/A'}`;document.getElementById('confirmModal').style.display='flex';document.getElementById('confirmDeleteBtn').onclick=function(){fecharModalListagem();resetInactivityTimer();if(todosRegistros.length===1)limparRegistro(rowParaExcluir);else excluirRegistro(rowParaExcluir);fecharModal();};}
-
+function confirmarExcluir(rn){
+ const registro=todosRegistros.find(item=>item.rowNumber===rn);
+ if(!registro){mostrarAlerta('Registro não encontrado!','error');return;}
+ rowParaExcluir=rn;
+ const modal=document.getElementById('confirmModal'),action=document.getElementById('confirmDeleteBtn');
+ const buttons=Array.from(modal.querySelectorAll('button'));
+ buttons.forEach(button=>button.disabled=false);action.textContent='Excluir';
+ TCModalFeedback.clear(modal);
+ document.getElementById('confirmDetails').innerHTML=`<strong>📌 MATRICULA:</strong> ${registro.colA_id||'N/A'}<br><strong>👤 NOME:</strong> ${registro.colB||'N/A'}`;
+ modal.style.display='flex';
+ action.onclick=function(){
+  if(action.disabled)return;
+  buttons.forEach(button=>button.disabled=true);action.textContent='EXCLUINDO...';resetInactivityTimer();
+  const endpoint=todosRegistros.length===1?'limparRegistro':'excluirRegistro';
+  const runner=google.script.run.withSuccessHandler(result=>{
+   if(result&&result.success){
+    TCModalFeedback.show(modal,result.message||'Registro excluído com sucesso.','success',{duration:1800,onClose:()=>{
+     fecharModal();fecharModalListagem();carregarDadosSilencioso();limparCampos();
+    }});
+    return;
+   }
+   TCModalFeedback.show(modal,(result&&result.error)||'Não foi possível excluir o registro.','error');
+   buttons.forEach(button=>button.disabled=false);action.textContent='Excluir';
+  }).withFailureHandler(error=>{
+   TCModalFeedback.show(modal,(error&&error.message)||'Falha de comunicação ao excluir o registro. Tente novamente.','error');
+   buttons.forEach(button=>button.disabled=false);action.textContent='Excluir';
+  });
+  runner[endpoint](rowParaExcluir);
+ };
+}
 function limparRegistro(rn){google.script.run.withSuccessHandler(r=>{if(r&&r.success){mostrarAlerta(r.message,'success');carregarDadosSilencioso();limparCampos();}else if(r)mostrarAlerta(r.error,'error');}).limparRegistro(rn);}
 function excluirRegistro(rn){google.script.run.withSuccessHandler(r=>{if(r&&r.success){mostrarAlerta(r.message,'success');carregarDadosSilencioso();limparCampos();}else if(r)mostrarAlerta(r.error,'error');}).excluirRegistro(rn);}
 
 function abrirModalCadastroSucesso(mensagem){
-  document.getElementById('cadastroSucessoMensagem').innerHTML = mensagem;
-  document.getElementById('modalCadastroSucesso').style.display = 'flex';
-  if(cadastroSucessoTimer){ clearInterval(cadastroSucessoTimer); }
-  let segundos = 5;
-  document.getElementById('cadastroSucessoSegundos').innerText = segundos;
-  cadastroSucessoTimer = setInterval(() => {
-    segundos--;
-    const secEl = document.getElementById('cadastroSucessoSegundos');
-    if(secEl) secEl.innerText = segundos;
-    if(segundos <= 0){
-      clearInterval(cadastroSucessoTimer);
-      cadastroSucessoTimer = null;
-      document.getElementById('modalCadastroSucesso').style.display = 'none';
-    }
-  }, 1000);
+ const modal=document.getElementById('modalCadastroSucesso');TCModalFeedback.clear(modal);
+ document.getElementById('cadastroSucessoMensagem').innerHTML=mensagem;modal.style.display='flex';
+ if(cadastroSucessoTimer)clearInterval(cadastroSucessoTimer);
+ let segundos=5;document.getElementById('cadastroSucessoSegundos').innerText=segundos;
+ cadastroSucessoTimer=setInterval(()=>{
+  segundos--;const secEl=document.getElementById('cadastroSucessoSegundos');if(secEl)secEl.innerText=segundos;
+  if(segundos<=0){clearInterval(cadastroSucessoTimer);cadastroSucessoTimer=null;TCModalFeedback.fadeOut(modal,()=>{modal.style.display='none';});}
+ },1000);
 }
-
 function fecharModalCadastroSucesso(){
-  if(cadastroSucessoTimer){ clearInterval(cadastroSucessoTimer); cadastroSucessoTimer = null; }
-  document.getElementById('modalCadastroSucesso').style.display = 'none';
+ if(cadastroSucessoTimer){clearInterval(cadastroSucessoTimer);cadastroSucessoTimer=null;}
+ const modal=document.getElementById('modalCadastroSucesso');TCModalFeedback.fadeOut(modal,()=>{modal.style.display='none';});
 }
-
 function abrirModalPendenciaFinalizada(){
-  document.getElementById('modalPendenciaFinalizada').style.display = 'flex';
-  if(pendenciaFinalizadaTimer){ clearInterval(pendenciaFinalizadaTimer); }
-  let segundos = 5;
-  document.getElementById('pendenciaFinalizadaSegundos').innerText = segundos;
-  pendenciaFinalizadaTimer = setInterval(() => {
-    segundos--;
-    const secEl = document.getElementById('pendenciaFinalizadaSegundos');
-    if(secEl) secEl.innerText = segundos;
-    if(segundos <= 0){
-      clearInterval(pendenciaFinalizadaTimer);
-      pendenciaFinalizadaTimer = null;
-      document.getElementById('modalPendenciaFinalizada').style.display = 'none';
-    }
-  }, 1000);
+ const modal=document.getElementById('modalPendenciaFinalizada');TCModalFeedback.clear(modal);modal.style.display='flex';
+ if(pendenciaFinalizadaTimer)clearInterval(pendenciaFinalizadaTimer);
+ let segundos=5;document.getElementById('pendenciaFinalizadaSegundos').innerText=segundos;
+ pendenciaFinalizadaTimer=setInterval(()=>{
+  segundos--;const secEl=document.getElementById('pendenciaFinalizadaSegundos');if(secEl)secEl.innerText=segundos;
+  if(segundos<=0){clearInterval(pendenciaFinalizadaTimer);pendenciaFinalizadaTimer=null;TCModalFeedback.fadeOut(modal,()=>{modal.style.display='none';});}
+ },1000);
 }
-
 function fecharModalPendenciaFinalizada(){
-  if(pendenciaFinalizadaTimer){ clearInterval(pendenciaFinalizadaTimer); pendenciaFinalizadaTimer = null; }
-  document.getElementById('modalPendenciaFinalizada').style.display = 'none';
+ if(pendenciaFinalizadaTimer){clearInterval(pendenciaFinalizadaTimer);pendenciaFinalizadaTimer=null;}
+ const modal=document.getElementById('modalPendenciaFinalizada');TCModalFeedback.fadeOut(modal,()=>{modal.style.display='none';});
 }
-
 function salvarRegistro(){if(aguardandoConfirmacaoDuplicidade)return;resetInactivityTimer();limparTodosErros();let temErro=false;const b=document.getElementById('btnSalvar'),to=b.innerHTML;const id=document.getElementById('id').value.trim(),nome=document.getElementById('nome').value.trim(),situacao=document.getElementById('situacao').value,dataInicial=document.getElementById('dataInicial').value,servidor=document.getElementById('servidor').value.trim(),observacoes=document.getElementById('observacoes').value.trim(),dataPrimeiroTermo=document.getElementById('dataPrimeiroTermo').value,tipoTermo=getTipoTermoSelecionado(''),tipoMonitorado=getTipoMonitoradoSelecionado(''),editRowNumber=document.getElementById('editRowNumber').value;if(!editRowNumber||editRowNumber===''){const re=todosRegistros.find(r=>r.colA_id&&r.colA_id.toString()===id);if(re){registroDuplicadoEncontrado=re;aguardandoConfirmacaoDuplicidade=true;document.getElementById('duplicidadeMensagem').innerHTML=`A matrícula "${id}" já possui um registro cadastrado.`;document.getElementById('modalDuplicidade').style.display='flex';return;}}if(!id){mostrarErroCampo('id');temErro=true;}if(!nome){mostrarErroCampo('nome');temErro=true;}if(!situacao){mostrarErroCampo('situacao');temErro=true;}if(!dataInicial){mostrarErroCampo('dataInicial');temErro=true;}if(!servidor){mostrarErroCampo('servidor');temErro=true;}if(!observacoes){mostrarErroCampo('observacoes');temErro=true;}const dptEl=document.getElementById('dataPrimeiroTermo');if(dptEl&&!dptEl.disabled&&!dataPrimeiroTermo){mostrarErroCampo('dataPrimeiroTermo');temErro=true;}if(!tipoTermo){mostrarErroTipoTermo();temErro=true;}if(!tipoMonitorado){mostrarErroTipoMonitorado();temErro=true;}if(temErro){document.getElementById('formAlerta').style.display='block';return;}document.getElementById('formAlerta').style.display='none';const d={id,nome:nome.toUpperCase(),situacao,dataInicial,local:unidadeLogada,finalizado:document.getElementById('finalizado').value,servidor:servidor.toUpperCase(),observacoes:observacoes.toUpperCase(),dataPrimeiroTermo,tipoTermo,tipoMonitorado,rowNumber:editRowNumber};const ed=d.rowNumber&&d.rowNumber!=='';setButtonLoading('btnSalvar',true);b.innerHTML='⏳ SALVANDO...';google.script.run.withSuccessHandler(function(r){if(r&&r.success){b.innerHTML='✅ REGISTRO SALVO!';mostrarAlerta(r.message,'success');abrirModalCadastroSucesso(`<strong>✅ CADASTRO REALIZADO COM SUCESSO!</strong><br><br>Registro salvo com sucesso!`);setTimeout(()=>{setButtonLoading('btnSalvar',false);b.innerHTML=to;},500);limparCampos();carregarDadosSilencioso();}else if(r){setButtonLoading('btnSalvar',false);b.innerHTML=to;mostrarAlerta(r.error||'Erro','error');}})[ed?'editarRegistro':'inserirRegistro'](d);}
 
-function forcarProcesso(){setButtonLoading('btnForcarEnvio',true);mostrarAlerta('Processando...','info');resetInactivityTimer();google.script.run.withSuccessHandler(r=>{if(r&&r.success)mostrarAlerta(r.message,'success');else if(r)mostrarAlerta(r.error,'error');setButtonLoading('btnForcarEnvio',false);carregarDadosSilencioso();}).forcarProcessoAutomatico();}
+function forcarProcesso(onComplete){
+ setButtonLoading('btnForcarEnvio',true);if(typeof onComplete!=='function')mostrarAlerta('Processando...','info');resetInactivityTimer();
+ google.script.run.withSuccessHandler(result=>{
+  setButtonLoading('btnForcarEnvio',false);carregarDadosSilencioso();
+  if(typeof onComplete==='function')onComplete(!!(result&&result.success),result&&result.success?(result.message||'Processamento concluído com sucesso.'):(result&&result.error)||'Falha no processamento.');
+  else if(result&&result.success)mostrarAlerta(result.message,'success');
+  else mostrarAlerta((result&&result.error)||'Falha no processamento','error');
+ }).withFailureHandler(error=>{
+  setButtonLoading('btnForcarEnvio',false);
+  if(typeof onComplete==='function')onComplete(false,(error&&error.message)||'Falha de comunicação durante o processamento.');
+  else mostrarAlerta((error&&error.message)||'Falha no processamento','error');
+ }).forcarProcessoAutomatico();
+}
 function limparCache(){setButtonLoading('btnLimparCache',true);resetInactivityTimer();google.script.run.withSuccessHandler(r=>{if(r&&r.success)mostrarAlerta(r.message,'success');else if(r)mostrarAlerta(r.error,'error');setButtonLoading('btnLimparCache',false);}).limparCacheHTML();}
 function mostrarAlerta(m,t){const a=document.getElementById('alert');a.className=`alert alert-${t}`;a.innerHTML=m;a.style.display='block';setTimeout(()=>a.style.display='none',3000);}
 function fecharModal(){document.getElementById('confirmModal').style.display='none';rowParaExcluir=null;}
@@ -2500,6 +2606,7 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
     nomePai: nomePai || ''
   });
   
+  TCModalFeedback.clear('modalArquivoSalvo');
   document.getElementById('modalArquivoSalvo').style.display = 'flex';
   
   if(arquivoSalvoTimer){ clearInterval(arquivoSalvoTimer); }
@@ -2512,8 +2619,10 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
     if(arquivoSalvoSegundos <= 0){
       clearInterval(arquivoSalvoTimer);
       arquivoSalvoTimer = null;
-      document.getElementById('modalArquivoSalvo').style.display = 'none';
-      limparFormularioTermo();
+      TCModalFeedback.fadeOut('modalArquivoSalvo',()=>{
+        document.getElementById('modalArquivoSalvo').style.display='none';
+        limparFormularioTermo();
+      });
     }
   }, 1000);
   
@@ -2521,11 +2630,10 @@ function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, 
 }
 
 function fecharModalArquivoSalvoManual(){
-  if(arquivoSalvoTimer){ clearInterval(arquivoSalvoTimer); arquivoSalvoTimer = null; }
-  document.getElementById('modalArquivoSalvo').style.display = 'none';
-  limparFormularioTermo();
+ if(arquivoSalvoTimer){clearInterval(arquivoSalvoTimer);arquivoSalvoTimer=null;}
+ const modal=document.getElementById('modalArquivoSalvo');
+ TCModalFeedback.fadeOut(modal,()=>{modal.style.display='none';limparFormularioTermo();});
 }
-
 function limparFormularioTermo(){
   document.getElementById('modalGerarTermo').style.display = 'none';
   if(modalGerarTermoFecharTimer){ clearInterval(modalGerarTermoFecharTimer); modalGerarTermoFecharTimer = null; }
@@ -2808,5 +2916,6 @@ if(restaurarSessao())console.log("Sessão restaurada: "+unidadeLogada);
 </script>
 
 <script src="/shared/pdf-institutional.js"></script>
+  <script src="/shared/modal-feedback.js"></script>
 </body>
 </html>

@@ -504,6 +504,9 @@ let statusAction="status";
 let defaultPasswordTarget=null;
 let defaultPasswordType=null;
 let defaultPasswordSubmitting=false;
+let editUnitsSubmitting=false;
+let statusSubmitting=false;
+let resetSubmitting=false;
 const el=id=>document.getElementById(id);
 const roleNames={unit:"UNIDADE",operator:"OPERADOR MASTER",sme:"SR. INÁCIO - SME",cme:"SR. RENATO - CME",supervisor:"SUPERVISÃO",supervisor_cme:"SUPERVISÃO - CME",director:"DIRETOR",admin:"ADMINISTRADOR",super_admin:"ADMINISTRADOR MASTER - YURI CRUZ"};
 
@@ -1154,31 +1157,41 @@ function openEditUnits(user){
   el("editUnitsOverlay").style.display="flex";
   el("editUnitsCancel").disabled=false;el("editUnitsSave").disabled=false;el("editUnitsSave").textContent="SALVAR UNIDADES";
 }
-function closeEditUnits(){el("editUnitsOverlay").style.display="none";editUnitsTarget=null;}
+function closeEditUnits(force=false){
+  if(editUnitsSubmitting&&!force)return;
+  TCModalFeedback.clear(el("editUnitsOverlay"));el("editUnitsOverlay").style.display="none";editUnitsTarget=null;
+}
 function submitEditUnits(){
-  if(!editUnitsTarget)return;
-  const selected=Array.from(el("editUnitList").querySelectorAll("input:checked")).map(input=>input.value);
-  const feedbackBox=el("editUnitsFeedback");
+  if(!editUnitsTarget||editUnitsSubmitting)return;
+  const selected=Array.from(el("editUnitList").querySelectorAll("input:checked")).map(input=>input.value),feedbackBox=el("editUnitsFeedback");
   if(!selected.length){feedbackBox.textContent="Selecione pelo menos uma unidade para manter o acesso.";feedbackBox.className="feedback error";return;}
   const target=editUnitsTarget,save=el("editUnitsSave"),cancel=el("editUnitsCancel");
-  save.disabled=true;cancel.disabled=true;save.textContent="SALVANDO...";
+  editUnitsSubmitting=true;save.disabled=true;cancel.disabled=true;save.textContent="SALVANDO...";TCModalFeedback.clear(el("editUnitsOverlay"));
   google.script.run.withSuccessHandler(result=>{
-    save.disabled=false;cancel.disabled=false;save.textContent="SALVAR UNIDADES";
-    if(result&&result.success){closeEditUnits();feedback("listFeedback",result.message||"Unidades atualizadas com sucesso.","success");loadUsers();}
-    else{feedbackBox.textContent=(result&&result.error)||"Não foi possível atualizar as unidades.";feedbackBox.className="feedback error";}
+    if(result&&result.success){
+      TCModalFeedback.show("editUnitsOverlay",result.message||"Unidades atualizadas com sucesso.","success",{duration:1800,onClose:()=>{
+        editUnitsSubmitting=false;closeEditUnits(true);loadUsers();
+      }});
+      return;
+    }
+    editUnitsSubmitting=false;save.disabled=false;cancel.disabled=false;save.textContent="SALVAR UNIDADES";
+    feedbackBox.textContent=(result&&result.error)||"Não foi possível atualizar as unidades.";feedbackBox.className="feedback error";
   }).withFailureHandler(error=>{
-    save.disabled=false;cancel.disabled=false;save.textContent="SALVAR UNIDADES";
+    editUnitsSubmitting=false;save.disabled=false;cancel.disabled=false;save.textContent="SALVAR UNIDADES";
     feedbackBox.textContent=error&&error.message?error.message:"Falha de comunicação ao atualizar as unidades.";feedbackBox.className="feedback error";
   }).updateUserUnits(target.id,selected);
 }
 function openReset(user){
-  resetTarget=user;
-  el("resetTitle").textContent="REDEFINIR SENHA";
-  el("resetDescription").textContent="Nova senha para "+accountLabel(user)+". A sessão atual desta conta será encerrada.";
-  el("resetPassword").value="";el("resetPasswordConfirm").value="";el("resetError").style.display="none";el("resetPasswordMatch").style.display="none";updatePasswordRules();
-  el("resetOverlay").style.display="flex";el("resetPassword").focus();
+  resetTarget=user;resetSubmitting=false;
+  el("resetTitle").textContent="REDEFINIR SENHA";el("resetDescription").textContent="Nova senha para "+accountLabel(user)+". A sessão atual desta conta será encerrada.";
+  el("resetPassword").value="";el("resetPasswordConfirm").value="";el("resetError").textContent="";el("resetError").style.display="none";
+  el("resetPasswordMatch").style.display="none";updatePasswordRules();el("resetSubmit").disabled=false;el("cancelReset").disabled=false;el("resetSubmit").textContent="SALVAR SENHA";
+  TCModalFeedback.clear(el("resetOverlay"));el("resetOverlay").style.display="flex";el("resetPassword").focus();
 }
-function closeReset(){el("resetOverlay").style.display="none";resetTarget=null;}
+function closeReset(force=false){
+  if(resetSubmitting&&!force)return;
+  TCModalFeedback.clear(el("resetOverlay"));el("resetOverlay").style.display="none";resetTarget=null;
+}
 function openDefaultPasswordConfirm(user,type){
   if(!user||!["unit","standard"].includes(type))return;
   if(type==="unit"&&!user.has_default_password)return;
@@ -1199,47 +1212,30 @@ function openDefaultPasswordConfirm(user,type){
   el("defaultPasswordOverlay").style.display="flex";
   el("defaultPasswordCancel").focus();
 }
-function closeDefaultPasswordConfirm(){
-  if(defaultPasswordSubmitting)return;
-  el("defaultPasswordOverlay").style.display="none";
-  defaultPasswordTarget=null;
-  defaultPasswordType=null;
+function closeDefaultPasswordConfirm(force=false){
+  if(defaultPasswordSubmitting&&!force)return;
+  TCModalFeedback.clear(el("defaultPasswordOverlay"));el("defaultPasswordOverlay").style.display="none";
+  defaultPasswordTarget=null;defaultPasswordType=null;
 }
 function submitDefaultPasswordConfirm(){
   if(!defaultPasswordTarget||!["unit","standard"].includes(defaultPasswordType)||defaultPasswordSubmitting)return;
-  const target=defaultPasswordTarget;
-  const type=defaultPasswordType;
-  const isUnit=type==="unit";
-  const confirmButton=el("defaultPasswordSubmit");
-  const cancelButton=el("defaultPasswordCancel");
-  const errorBox=el("defaultPasswordError");
-  defaultPasswordSubmitting=true;
-  confirmButton.disabled=true;
-  cancelButton.disabled=true;
-  confirmButton.textContent="RESTAURANDO...";
-  errorBox.textContent="";
-  errorBox.style.display="none";
-  const restoreButtons=()=>{
-    defaultPasswordSubmitting=false;
-    confirmButton.disabled=false;
-    cancelButton.disabled=false;
-    confirmButton.textContent="RESETAR PADRÃO";
-  };
+  const target=defaultPasswordTarget,type=defaultPasswordType,isUnit=type==="unit";
+  const confirmButton=el("defaultPasswordSubmit"),cancelButton=el("defaultPasswordCancel"),errorBox=el("defaultPasswordError");
+  defaultPasswordSubmitting=true;confirmButton.disabled=true;cancelButton.disabled=true;confirmButton.textContent="RESTAURANDO...";
+  errorBox.textContent="";errorBox.style.display="none";TCModalFeedback.clear(el("defaultPasswordOverlay"));
+  const restoreButtons=()=>{defaultPasswordSubmitting=false;confirmButton.disabled=false;cancelButton.disabled=false;confirmButton.textContent="RESETAR PADRÃO";};
   google.script.run.withSuccessHandler(result=>{
-    defaultPasswordSubmitting=false;
     if(result&&result.success){
-      closeDefaultPasswordConfirm();
-      feedback("listFeedback",result.message||(isUnit?"Senha padrão restaurada.":"Senha padrão SME restaurada."),"success");
-      loadUsers();
+      TCModalFeedback.show("defaultPasswordOverlay",result.message||(isUnit?"Senha padrão restaurada com sucesso.":"Senha padrão SME restaurada com sucesso."),"success",{duration:1800,onClose:()=>{
+        defaultPasswordSubmitting=false;closeDefaultPasswordConfirm(true);loadUsers();
+      }});
       return;
     }
     errorBox.textContent=(result&&result.error)||(isUnit?"Não foi possível restaurar a senha.":"Não foi possível restaurar a senha padrão.");
-    errorBox.style.display="block";
-    restoreButtons();
+    errorBox.style.display="block";restoreButtons();
   }).withFailureHandler(error=>{
-    errorBox.textContent=error&&error.message?error.message:(isUnit?"Falha de comunicação ao restaurar a senha.":"Falha ao restaurar a senha padrão.");
-    errorBox.style.display="block";
-    restoreButtons();
+    errorBox.textContent=error&&error.message?error.message:(isUnit?"Falha de comunicação ao restaurar a senha.":"Falha de comunicação ao restaurar a senha padrão.");
+    errorBox.style.display="block";restoreButtons();
   }).resetUserPassword(target.id,isUnit?"unit_default":"standard_default");
 }
 function restoreUnitDefault(user){openDefaultPasswordConfirm(user,"unit");}
@@ -1373,45 +1369,33 @@ function openDeleteDirectorConfirm(user){
   overlay.style.display="flex";
   el("statusConfirmCancel").focus();
 }
-function closeStatusConfirm(){
-  el("accountStatusOverlay").style.display="none";
-  statusTarget=null;
-  statusNextActive=null;
-  statusAction="status";
+function closeStatusConfirm(force=false){
+  if(statusSubmitting&&!force)return;
+  TCModalFeedback.clear(el("accountStatusOverlay"));el("accountStatusOverlay").style.display="none";
+  statusTarget=null;statusNextActive=null;statusAction="status";
 }
 function submitStatusConfirm(){
   const deleting=statusAction==="deleteDirector";
-  if(!statusTarget||(!deleting&&statusNextActive===null))return;
-  const target=statusTarget;
-  const next=statusNextActive;
-  const confirmButton=el("statusConfirmButton");
-  const cancelButton=el("statusConfirmCancel");
+  if(!statusTarget||(!deleting&&statusNextActive===null)||statusSubmitting)return;
+  const target=statusTarget,next=statusNextActive,confirmButton=el("statusConfirmButton"),cancelButton=el("statusConfirmCancel");
   const actionLabel=deleting?"APAGAR PERFIL":next?"REATIVAR CONTA":"DESATIVAR CONTA";
-  confirmButton.disabled=true;
-  cancelButton.disabled=true;
-  confirmButton.textContent=deleting?"APAGANDO...":next?"REATIVANDO...":"DESATIVANDO...";
-  const restoreButtons=()=>{
-    confirmButton.disabled=false;
-    cancelButton.disabled=false;
-    confirmButton.textContent=actionLabel;
-  };
-  const runner=google.script.run.withSuccessHandler(r=>{
-    if(r&&r.success){
-      closeStatusConfirm();
-      feedback("listFeedback",r.message||"Ação concluída com sucesso.","success");
-      loadUsers();
+  statusSubmitting=true;confirmButton.disabled=true;cancelButton.disabled=true;
+  confirmButton.textContent=deleting?"APAGANDO...":next?"REATIVANDO...":"DESATIVANDO...";TCModalFeedback.clear(el("accountStatusOverlay"));
+  const restoreButtons=()=>{statusSubmitting=false;confirmButton.disabled=false;cancelButton.disabled=false;confirmButton.textContent=actionLabel;};
+  const runner=google.script.run.withSuccessHandler(result=>{
+    if(result&&result.success){
+      TCModalFeedback.show("accountStatusOverlay",result.message||"Ação concluída com sucesso.","success",{duration:1800,onClose:()=>{
+        statusSubmitting=false;closeStatusConfirm(true);loadUsers();
+      }});
       return;
     }
-    el("statusConfirmError").textContent=(r&&r.error)||(deleting?"Não foi possível apagar o perfil de Diretor.":"Não foi possível alterar o status da conta.");
-    el("statusConfirmError").style.display="block";
-    restoreButtons();
+    el("statusConfirmError").textContent=(result&&result.error)||(deleting?"Não foi possível apagar o perfil de Diretor.":"Não foi possível alterar o status da conta.");
+    el("statusConfirmError").style.display="block";restoreButtons();
   }).withFailureHandler(error=>{
     el("statusConfirmError").textContent=error&&error.message?error.message:(deleting?"Falha de comunicação ao apagar o perfil de Diretor. Tente novamente.":"Falha de comunicação ao alterar a conta. Tente novamente.");
-    el("statusConfirmError").style.display="block";
-    restoreButtons();
+    el("statusConfirmError").style.display="block";restoreButtons();
   });
-  if(deleting)runner.deleteDirectorProfile(target.id);
-  else runner.setUserActive(target.id,next);
+  if(deleting)runner.deleteDirectorProfile(target.id);else runner.setUserActive(target.id,next);
 }
 function toggleActive(user){
   openStatusConfirm(user,!user.active);
@@ -1482,18 +1466,24 @@ el("resetPasswordConfirm").addEventListener("input",()=>updateMatch("resetPasswo
 el("cancelReset").addEventListener("click",closeReset);
 el("resetOverlay").addEventListener("click",event=>{if(event.target===el("resetOverlay"))closeReset();});
 el("resetForm").addEventListener("submit",event=>{
-  event.preventDefault();if(!resetTarget)return;
+  event.preventDefault();if(!resetTarget||resetSubmitting)return;
   const first=el("resetPassword").value,second=el("resetPasswordConfirm").value;
   const policyError=passwordPolicyError(first);if(policyError){el("resetError").textContent=policyError;el("resetError").style.display="block";return;}
   if(first!==second){el("resetError").textContent="As senhas não coincidem. Confira os dois campos.";el("resetError").style.display="block";return;}
-  const btn=el("resetSubmit");btn.disabled=true;btn.textContent="SALVANDO...";
-  google.script.run.withSuccessHandler(r=>{
-    btn.disabled=false;btn.textContent="SALVAR SENHA";
-    if(r&&r.success){closeReset();feedback("listFeedback",r.message||"Senha redefinida.","success");loadUsers();}
-    else{el("resetError").textContent=(r&&r.error)||"Não foi possível redefinir a senha.";el("resetError").style.display="block";}
-  }).withFailureHandler(()=>{
-    btn.disabled=false;btn.textContent="SALVAR SENHA";
-    el("resetError").textContent="Falha de comunicação ao redefinir a senha.";el("resetError").style.display="block";
+  const btn=el("resetSubmit"),cancel=el("cancelReset");resetSubmitting=true;btn.disabled=true;cancel.disabled=true;btn.textContent="SALVANDO...";
+  TCModalFeedback.clear(el("resetOverlay"));
+  google.script.run.withSuccessHandler(result=>{
+    if(result&&result.success){
+      TCModalFeedback.show("resetOverlay",result.message||"Senha redefinida com sucesso.","success",{duration:1800,onClose:()=>{
+        resetSubmitting=false;closeReset(true);loadUsers();
+      }});
+      return;
+    }
+    resetSubmitting=false;btn.disabled=false;cancel.disabled=false;btn.textContent="SALVAR SENHA";
+    el("resetError").textContent=(result&&result.error)||"Não foi possível redefinir a senha.";el("resetError").style.display="block";
+  }).withFailureHandler(error=>{
+    resetSubmitting=false;btn.disabled=false;cancel.disabled=false;btn.textContent="SALVAR SENHA";
+    el("resetError").textContent=(error&&error.message)||"Falha de comunicação ao redefinir a senha.";el("resetError").style.display="block";
   }).resetUserPassword(resetTarget.id,"custom",first);
 });
 
@@ -1535,5 +1525,6 @@ el("createUserForm").addEventListener("submit",event=>{
 window.APP_AUTH.guard(startPage);
 </script>
 <script src="/shared/admin-ui-protection.js"></script>
+  <script src="/shared/modal-feedback.js"></script>
 </body>
 </html>

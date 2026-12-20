@@ -2022,48 +2022,55 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
     function fecharModal() { if (modalTimerInterval) clearInterval(modalTimerInterval); document.getElementById('modalObservacao').classList.remove('active'); }
 
     // ============ EXCLUSÃO ============
-    function abrirModalConfirmacao(row, mat, nome) {
-      registroParaExcluir = { row, mat: (mat || '').toString(), nome };
-      document.getElementById('confirmInfo').innerHTML = `<p><strong>🔢 Matrícula:</strong> ${mat || 'N/I'}</p><p><strong>👤 Nome:</strong> ${nome || 'N/I'}</p>`;
-      document.getElementById('confirmOverlay').classList.add('active');
+    function abrirModalConfirmacao(row,mat,nome){
+      registroParaExcluir={row,mat:(mat||'').toString(),nome};
+      const overlay=document.getElementById('confirmOverlay');
+  const action=document.getElementById('btnConfirmarExclusao'),cancel=overlay.querySelector('.btn-cancelar');
+  if(action){action.disabled=false;action.textContent='🗑 Excluir';}if(cancel)cancel.disabled=false;
+  TCModalFeedback.clear(overlay);
+      document.getElementById('confirmInfo').innerHTML=`<p><strong>🔢 Matrícula:</strong> ${mat||'N/I'}</p><p><strong>👤 Nome:</strong> ${nome||'N/I'}</p>`;
+      overlay.classList.add('active');
     }
     function fecharModalConfirmacao() { document.getElementById('confirmOverlay').classList.remove('active'); }
-    function executarExclusao() {
-      if (!registroParaExcluir) return;
-      if (adminRoleAtual !== 'super_admin') {
-        fecharModalConfirmacao();
-        mostrarToast('❌ Somente o Superadministrador pode limpar registros.', 'error');
-        return;
-      }
-      google.script.run
-        .withSuccessHandler(function(r) {
-          fecharModalConfirmacao();
-          if (r && r.success) { mostrarToast(r.message || 'Registro limpo!', 'success'); carregarDados(); }
-          else { mostrarToast('❌ ' + ((r && r.error) || 'Falha ao limpar registro'), 'error'); }
-        })
-        .withFailureHandler(function() { fecharModalConfirmacao(); mostrarToast('❌ Falha ao limpar registro', 'error'); })
-        .limparRegistroAdmin(registroParaExcluir.row, registroParaExcluir.mat);
+    function executarExclusao(){
+      if(!registroParaExcluir)return;
+      const overlay=document.getElementById('confirmOverlay'),action=document.getElementById('btnConfirmarExclusao'),cancel=overlay.querySelector('.btn-cancelar');
+      if(adminRoleAtual!=='super_admin'){TCModalFeedback.show(overlay,'Somente o Superadministrador pode limpar registros.','error');return;}
+      action.disabled=true;if(cancel)cancel.disabled=true;action.textContent='Excluindo...';
+      const restore=()=>{action.disabled=false;if(cancel)cancel.disabled=false;action.textContent='🗑 Excluir';};
+      google.script.run.withSuccessHandler(result=>{
+        if(result&&result.success){
+          TCModalFeedback.show(overlay,result.message||'Registro removido com sucesso.','success',{duration:1800,onClose:()=>{
+            fecharModalConfirmacao();registroParaExcluir=null;carregarDados();
+          }});
+          return;
+        }
+        TCModalFeedback.show(overlay,(result&&result.error)||'Falha ao limpar registro.','error');restore();
+      }).withFailureHandler(error=>{
+        TCModalFeedback.show(overlay,(error&&error.message)||'Falha de comunicação ao limpar registro.','error');restore();
+      }).limparRegistroAdmin(registroParaExcluir.row,registroParaExcluir.mat);
     }
     function excluirRegistroHTML(row, mat, nome) { abrirModalConfirmacao(row, mat, nome); }
 
     // ============ SENHA ============
-    function abrirModalSenha() {
-      document.getElementById('senhaTitulo').textContent = '🔒 AUTORIZAÇÃO NECESSÁRIA';
-      document.getElementById('senhaDescricao').textContent = 'Digite a senha para executar o processamento';
-      document.getElementById('senhaInput').value = '';
-      document.getElementById('senhaOverlay').classList.add('active');
-      setTimeout(function() { document.getElementById('senhaInput').focus(); }, 50);
+    function abrirModalSenha(){
+      document.getElementById('senhaTitulo').textContent='🔒 AUTORIZAÇÃO NECESSÁRIA';
+      document.getElementById('senhaDescricao').textContent='Digite a senha para executar o processamento';
+      document.getElementById('senhaInput').value='';
+      const overlay=document.getElementById('senhaOverlay');TCModalFeedback.clear(overlay);
+      const buttons=overlay.querySelectorAll('.senha-buttons button');buttons.forEach(button=>button.disabled=false);buttons[1].textContent='Confirmar';
+      overlay.classList.remove('tc-modal-fade-out');overlay.classList.add('active');
+      setTimeout(()=>document.getElementById('senhaInput').focus(),50);
     }
     function fecharModalSenha() { document.getElementById('senhaOverlay').classList.remove('active'); }
-    function validarSenha() {
-      const senha = document.getElementById('senhaInput').value;
-      if (!senha) { mostrarToast('❌ Digite a senha!', 'error'); return; }
-      fecharModalSenha();
+    function validarSenha(){
+      const senha=document.getElementById('senhaInput').value,overlay=document.getElementById('senhaOverlay');
+      const buttons=Array.from(overlay.querySelectorAll('.senha-buttons button'));
+      if(!senha){TCModalFeedback.show(overlay,'Digite a senha para continuar.','error');return;}
+      TCModalFeedback.show(overlay,'Executando o processamento...','info');
+      buttons.forEach(button=>button.disabled=true);buttons[1].textContent='PROCESSANDO...';
       executarSistemaAutomatico(senha);
     }
-
-
-    // ============ ARQUIVAMENTO DE CONCLUÍDOS ============
     function abrirModalArquivoConcluidos() {
       if (adminRoleAtual !== 'super_admin') {
         mostrarToast('❌ Somente o Superadministrador pode configurar o arquivamento.', 'error');
@@ -2133,45 +2140,37 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       }).obterConfiguracaoArquivamentoConcluidos();
     }
 
-    function salvarPrazoArquivoConcluidos() {
-      if (adminRoleAtual !== 'super_admin') return;
-      const days = Number(document.getElementById('prazoArquivoConcluidos').value);
-      const button = document.getElementById('btnSalvarPrazoArquivo');
-      button.disabled = true;
-      google.script.run.withSuccessHandler(function(response) {
-        button.disabled = false;
-        if (!response || !response.success) {
-          mostrarToast('❌ ' + ((response && response.error) || 'Não foi possível salvar o prazo.'), 'error');
-          return;
-        }
-        mostrarToast('✅ Prazo de retenção salvo: ' + days + ' dias.', 'success');
+    function salvarPrazoArquivoConcluidos(){
+      if(adminRoleAtual!=='super_admin')return;
+      const days=Number(document.getElementById('prazoArquivoConcluidos').value),button=document.getElementById('btnSalvarPrazoArquivo');button.disabled=true;
+      TCModalFeedback.show('modalArquivoConcluidos','Salvando o prazo de retenção...','info',{afterId:'statusArquivoConcluidos'});
+      google.script.run.withSuccessHandler(response=>{
+        button.disabled=false;
+        if(!response||!response.success){TCModalFeedback.show('modalArquivoConcluidos',(response&&response.error)||'Não foi possível salvar o prazo.','error',{afterId:'statusArquivoConcluidos',clearAfter:5000});return;}
+        TCModalFeedback.show('modalArquivoConcluidos','Prazo de retenção salvo: '+days+' dias.','success',{afterId:'statusArquivoConcluidos',clearAfter:4000});
         carregarStatusArquivoConcluidos();
-      }).withFailureHandler(function(error) {
-        button.disabled = false;
-        mostrarToast('❌ ' + ((error && error.message) || 'Falha ao salvar o prazo.'), 'error');
+      }).withFailureHandler(error=>{
+        button.disabled=false;TCModalFeedback.show('modalArquivoConcluidos',(error&&error.message)||'Falha ao salvar o prazo.','error',{afterId:'statusArquivoConcluidos',clearAfter:5000});
       }).configurarPrazoArquivamentoConcluidos(days);
     }
-
-    function iniciarLimpezaInicialConcluidos() {
-      if (adminRoleAtual !== 'super_admin') return;
-      if (!window.confirm('Confirma iniciar a transferência dos termos concluídos existentes para o arquivo privado? Os dados só serão removidos do D1 depois que cada lote for gravado com sucesso no R2.')) return;
-      const button = document.getElementById('btnIniciarLimpezaInicial');
-      button.disabled = true;
-      google.script.run.withSuccessHandler(function(response) {
-        if (!response || !response.success) {
-          mostrarToast('❌ ' + ((response && response.error) || 'Não foi possível iniciar a limpeza inicial.'), 'error');
-          carregarStatusArquivoConcluidos();
-          return;
+    function iniciarLimpezaInicialConcluidos(){
+      if(adminRoleAtual!=='super_admin')return;
+      if(!window.confirm('Confirma iniciar a transferência dos termos concluídos existentes para o arquivo privado? Os dados só serão removidos do D1 depois que cada lote for gravado com sucesso no R2.'))return;
+      const button=document.getElementById('btnIniciarLimpezaInicial');button.disabled=true;
+      TCModalFeedback.show('modalArquivoConcluidos','Iniciando a transferência segura dos registros...','info',{afterId:'statusArquivoConcluidos'});
+      google.script.run.withSuccessHandler(response=>{
+        button.disabled=false;
+        if(!response||!response.success){
+          TCModalFeedback.show('modalArquivoConcluidos',(response&&response.error)||'Não foi possível iniciar a limpeza inicial.','error',{afterId:'statusArquivoConcluidos',clearAfter:5000});
+          carregarStatusArquivoConcluidos();return;
         }
-        mostrarToast('✅ ' + (response.message || 'Limpeza inicial iniciada.'), 'success');
+        TCModalFeedback.show('modalArquivoConcluidos',response.message||'Limpeza inicial iniciada com sucesso.','success',{afterId:'statusArquivoConcluidos',clearAfter:5000});
         carregarStatusArquivoConcluidos();
-      }).withFailureHandler(function(error) {
-        mostrarToast('❌ ' + ((error && error.message) || 'Falha ao iniciar a limpeza inicial.'), 'error');
+      }).withFailureHandler(error=>{
+        button.disabled=false;TCModalFeedback.show('modalArquivoConcluidos',(error&&error.message)||'Falha ao iniciar a limpeza inicial.','error',{afterId:'statusArquivoConcluidos',clearAfter:5000});
         carregarStatusArquivoConcluidos();
       }).iniciarArquivamentoInicialConcluidos();
     }
-
-    // ============ LIMPAR REGISTRO ============
     function abrirModalLimparRegistro() {
       if (adminRoleAtual !== 'super_admin') {
         mostrarToast('❌ Somente o Superadministrador pode acessar a limpeza de registros.', 'error');
@@ -2316,19 +2315,24 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       aplicarTodosFiltros();
     }
 
-    function executarSistemaAutomatico(senha) {
-      google.script.run
-        .withSuccessHandler(function(r) {
-          if (r && r.success) { mostrarToast(r.mensagem || 'Processado!', 'success'); segundosRestantes = 60; carregarDados(); }
-          else { mostrarToast('❌ ' + ((r && r.error) || 'Falha no processamento'), 'error'); }
-        })
-        .withFailureHandler(function() { mostrarToast('❌ Falha no processamento', 'error'); })
-        .executarProcessamento(senha);
-    }
-  </script>
+    function executarSistemaAutomatico(senha){
+      const overlay=document.getElementById('senhaOverlay'),buttons=Array.from(overlay.querySelectorAll('.senha-buttons button'));
+      const restore=()=>{buttons.forEach(button=>button.disabled=false);buttons[1].textContent='Confirmar';};
+      google.script.run.withSuccessHandler(result=>{
+        if(result&&result.success){
+          segundosRestantes=60;carregarDados();
+          TCModalFeedback.show(overlay,result.mensagem||'Processamento concluído com sucesso.','success',{duration:1800,onClose:()=>fecharModalSenha()});
+          return;
+        }
+        TCModalFeedback.show(overlay,(result&&result.error)||'Falha no processamento.','error');restore();
+      }).withFailureHandler(error=>{
+        TCModalFeedback.show(overlay,(error&&error.message)||'Falha de comunicação durante o processamento.','error');restore();
+      }).executarProcessamento(senha);
+    }</script>
 <script src="/shared/admin-auth.js"></script>
 <script src="/shared/pdf-institutional.js"></script>
 
 <script src="/shared/admin-ui-protection.js"></script>
+  <script src="/shared/modal-feedback.js"></script>
 </body>
 </html>

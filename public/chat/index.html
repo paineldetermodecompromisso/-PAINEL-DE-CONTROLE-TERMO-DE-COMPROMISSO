@@ -424,9 +424,33 @@ function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinit
  function drawCompletedConversations(){const box=$("completedConversationList"),q=$("completedConversationSearch").value.trim().toLocaleLowerCase("pt-BR"),list=completedConversations.filter(c=>(completedEscape(c.user_name)+" "+completedEscape(c.unit_code)+" "+completedEscape(c.last_body)).toLocaleLowerCase("pt-BR").includes(q));box.innerHTML="";$("completedConversationCount").textContent=String(completedConversations.length);if(!list.length){const e=document.createElement("div");e.className="empty";e.textContent=completedConversations.length?"Nenhuma conversa corresponde à busca.":"Não há conversas concluídas no momento.";box.appendChild(e);updateCompletedSelectionUI();return;}for(const c of list){const row=document.createElement("label");row.className="completed-conversation-row"+(completedSelectedIds.has(c.id)?" selected":"");const cb=document.createElement("input");cb.type="checkbox";cb.className="completed-conversation-check";cb.checked=completedSelectedIds.has(c.id);cb.setAttribute("aria-label","Selecionar conversa de "+(c.user_name||"unidade"));cb.addEventListener("change",()=>{if(cb.checked)completedSelectedIds.add(c.id);else completedSelectedIds.delete(c.id);row.classList.toggle("selected",cb.checked);updateCompletedSelectionUI();});const main=document.createElement("span");main.className="completed-conversation-main";const top=document.createElement("span");top.className="completed-conversation-top";const name=document.createElement("span");name.className="completed-conversation-name";name.textContent=c.user_name||"Conta";const date=document.createElement("span");date.className="completed-conversation-date";date.textContent=formatCompletedDate(c.last_message_at||c.updated_at||c.created_at);const unit=document.createElement("span");unit.className="completed-conversation-unit";unit.textContent=c.unit_code?"UNIDADE "+c.unit_code:"CONVERSA";const preview=document.createElement("span");preview.className="completed-conversation-preview";preview.textContent=c.last_body||(c.last_type==="image"?"Imagem enviada":c.last_type==="audio"?"Áudio enviado":c.last_type==="sticker"?"Figurinha enviada":"Conversa respondida");top.append(name,date);main.append(top,unit,preview);row.append(cb,main);box.appendChild(row);}updateCompletedSelectionUI();}
  async function loadCompletedConversations(){if(!adminAuthReady||completedListBusy)return false;completedListBusy=true;$("completedConversationError").style.display="none";try{const d=await api("/api/chat/admin/completed-conversations");completedConversations=(d.conversations||[]).filter(c=>c.user_role!=="super_admin"&&c.unit_code&&c.status==="respondido");const ids=new Set(completedConversations.map(c=>c.id));completedSelectedIds=new Set([...completedSelectedIds].filter(id=>ids.has(id)));drawCompletedConversations();return true;}catch(e){$("completedConversationError").textContent="Não foi possível carregar as conversas concluídas: "+e.message;$("completedConversationError").style.display="block";return false;}finally{completedListBusy=false;}}
  async function openCompletedConversations(){if(!adminAuthReady||!chatSessionReady)return;$("completedConversationsModal").style.display="flex";$("completedConversationSearch").value="";completedSelectedIds.clear();drawCompletedConversations();await loadCompletedConversations();$("closeCompletedConversations").focus();}
- function closeCompletedConfirm(){$("confirmDeleteCompletedModal").style.display="none";}
+ function closeCompletedConfirm(){
+   TCModalFeedback.clear($("confirmDeleteCompletedModal"));$("confirmDeleteCompletedModal").style.display="none";
+ }
  function closeCompletedConversations(){closeCompletedConfirm();$("completedConversationsModal").style.display="none";completedSelectedIds.clear();}
- async function deleteSelectedCompletedConversations(){if(completedDeleteBusy||!completedSelectedIds.size)return;const ids=[...completedSelectedIds];completedDeleteBusy=true;$("confirmDeleteCompleted").disabled=true;$("cancelDeleteCompleted").disabled=true;$("confirmDeleteCompleted").textContent="Excluindo...";try{const result=await api("/api/chat/admin/conversations",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({conversationIds:ids})});if(selected&&ids.includes(selected.id))clearSelection();completedSelectedIds.clear();closeCompletedConfirm();await loadConversations();await loadCompletedConversations();$("completedConversationError").textContent=result.pendingMediaCleanup>0?"As conversas foram removidas do histórico. "+result.pendingMediaCleanup+" arquivo(s) privado(s) aguardam limpeza automática.":"Conversa(s) excluída(s) definitivamente do histórico.";$("completedConversationError").style.display="block";}catch(e){closeCompletedConfirm();$("completedConversationError").textContent=e.message;$("completedConversationError").style.display="block";}finally{completedDeleteBusy=false;$("confirmDeleteCompleted").disabled=false;$("cancelDeleteCompleted").disabled=false;$("confirmDeleteCompleted").textContent="Sim, excluir";updateCompletedSelectionUI();}}
+ async function deleteSelectedCompletedConversations(){
+   if(completedDeleteBusy||!completedSelectedIds.size)return;
+   const ids=[...completedSelectedIds],modal=$("confirmDeleteCompletedModal");
+   completedDeleteBusy=true;$("confirmDeleteCompleted").disabled=true;$("cancelDeleteCompleted").disabled=true;$("confirmDeleteCompleted").textContent="Excluindo...";
+   TCModalFeedback.clear(modal);let succeeded=false;
+   try{
+     const result=await api("/api/chat/admin/conversations",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({conversationIds:ids})});
+     if(selected&&ids.includes(selected.id))clearSelection();completedSelectedIds.clear();
+     await loadConversations();await loadCompletedConversations();
+     const message=result.pendingMediaCleanup>0
+       ?"As conversas foram removidas do histórico. "+result.pendingMediaCleanup+" arquivo(s) privado(s) aguardam limpeza automática."
+       :"Conversa(s) excluída(s) definitivamente do histórico.";
+     succeeded=true;
+     TCModalFeedback.show(modal,message,"success",{duration:1800,onClose:()=>{
+       closeCompletedConfirm();completedDeleteBusy=false;$("confirmDeleteCompleted").disabled=false;$("cancelDeleteCompleted").disabled=false;
+       $("confirmDeleteCompleted").textContent="Sim, excluir";updateCompletedSelectionUI();
+     }});
+   }catch(error){TCModalFeedback.show(modal,error.message||"Não foi possível excluir as conversas selecionadas.","error");}
+   finally{
+     if(!succeeded){completedDeleteBusy=false;$("confirmDeleteCompleted").disabled=false;$("cancelDeleteCompleted").disabled=false;
+       $("confirmDeleteCompleted").textContent="Sim, excluir";updateCompletedSelectionUI();}
+   }
+ }
  async function loadConversations(){
   if(!adminAuthReady||document.visibilityState!=="visible"||listPollBusy)return false;
   listPollBusy=true;
@@ -466,13 +490,58 @@ async function loadAdminTools(){
   else activity.activity.forEach(a=>{const detail=a.detail||{},extra=a.event_type==="priority_changed"?"Prioridade: "+({normal:"Normal",high:"Alta",urgent:"Urgente"}[detail.priority]||detail.priority||""):detail.preview||"";activityBox.appendChild(adminRecord((labels[a.event_type]||"Movimentacao administrativa")+(extra?" — "+extra:""),a.created_at,a.actor_name));});
  }catch(e){$("adminUnitDetails").textContent="Nao foi possivel carregar os detalhes: "+e.message;}
 }
-async function openAdminTools(){if(!selected)return;$("adminToolsModal").style.display="flex";$("adminNoteDraft").value="";$("saveAdminNote").disabled=true;await loadAdminTools();$("closeAdminTools").focus();}
+async function openAdminTools(){
+  if(!selected)return;TCModalFeedback.clear($("adminToolsModal"));$("adminToolsModal").style.display="flex";
+  $("adminNoteDraft").value="";$("saveAdminNote").disabled=true;await loadAdminTools();$("closeAdminTools").focus();
+}
 function closeAdminTools(){$("adminToolsModal").style.display="none";}
-async function saveAdminNote(){if(!selected)return;const body=$("adminNoteDraft").value.trim();if(!body)return;const id=selected.id;$("saveAdminNote").disabled=true;try{await api("/api/chat/admin/management?kind=note",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:id,body})});$("adminNoteDraft").value="";await loadAdminTools();notice("Anotacao interna salva.");}catch(e){notice(e.message);}finally{$("saveAdminNote").disabled=!selected||!$("adminNoteDraft").value.trim();}}
-async function changePriority(){if(!selected)return;const priority=$("prioritySelect").value;try{await api("/api/chat/admin/management",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action:"priority",conversationId:selected.id,priority})});selected.priority=priority;const item=conversations.find(c=>c.id===selected.id);if(item)item.priority=priority;drawList();notice("Prioridade atualizada.");if($("adminToolsModal").style.display==="flex")await loadAdminTools();await loadConversations();}catch(e){notice(e.message);$("prioritySelect").value=selected.priority||"normal";}}
-function reopenSelectedConversation(){if(!selected||selected.status!=="respondido")return;const modal=$("reopenConfirmModal");modal.dataset.conversationId=selected.id;modal.style.display="flex";$("cancelReopenConfirmation").focus();}
+async function saveAdminNote(){
+  if(!selected)return;const body=$("adminNoteDraft").value.trim();if(!body)return;
+  const id=selected.id,button=$("saveAdminNote");button.disabled=true;
+  try{
+    await api("/api/chat/admin/management?kind=note",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:id,body})});
+    $("adminNoteDraft").value="";await loadAdminTools();
+    TCModalFeedback.show("adminToolsModal","Anotação interna salva com sucesso.","success",{afterId:"saveAdminNote",clearAfter:3500});
+  }catch(error){TCModalFeedback.show("adminToolsModal",error.message||"Não foi possível salvar a anotação.","error",{afterId:"saveAdminNote",clearAfter:5000});}
+  finally{button.disabled=!selected||!$("adminNoteDraft").value.trim();}
+}
+async function changePriority(){
+  if(!selected)return;
+  const priority=$("prioritySelect").value,id=selected.id;
+  try{
+    await api("/api/chat/admin/management",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action:"priority",conversationId:id,priority})});
+    selected.priority=priority;const item=conversations.find(c=>c.id===id);if(item)item.priority=priority;
+    drawList();
+    TCModalFeedback.show("adminToolsModal","Prioridade atualizada com sucesso.","success",{afterId:"prioritySelect",clearAfter:3500});
+    if($("adminToolsModal").style.display==="flex")loadAdminTools();
+    loadConversations();
+  }catch(error){
+    TCModalFeedback.show("adminToolsModal",error.message||"Não foi possível atualizar a prioridade.","error",{afterId:"prioritySelect",clearAfter:5000});
+    $("prioritySelect").value=selected.priority||"normal";
+  }
+}
+function reopenSelectedConversation(){
+  if(!selected||selected.status!=="respondido")return;
+  const modal=$("reopenConfirmModal");TCModalFeedback.clear(modal);
+  modal.dataset.conversationId=selected.id;modal.style.display="flex";$("cancelReopenConfirmation").focus();
+}
 function closeReopenConfirmModal(){const modal=$("reopenConfirmModal");modal.style.display="none";delete modal.dataset.conversationId;const button=$("confirmReopenConversation");button.disabled=false;button.textContent="Reabrir conversa";}
-async function confirmReopenSelectedConversation(){const modal=$("reopenConfirmModal"),conversationId=modal.dataset.conversationId;if(!conversationId||!selected||selected.id!==conversationId||selected.status!=="respondido"){closeReopenConfirmModal();notice("A conversa selecionada mudou. Confira a fila antes de reabrir.");return;}const button=$("confirmReopenConversation");button.disabled=true;button.textContent="Reabrindo...";try{await api("/api/chat/admin/management",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reopen",conversationId})});selected.status="pendente";const item=conversations.find(c=>c.id===conversationId);if(item)item.status="pendente";filter="pendente";document.querySelectorAll("[data-filter]").forEach(b=>{const active=b.dataset.filter===filter;b.classList.toggle("active",active);b.setAttribute("aria-pressed",active?"true":"false");});$("currentStatus").textContent="pendente";$("reopenConversation").style.display="none";closeReopenConfirmModal();drawList();notice("Conversa reaberta e devolvida à fila de pendentes.");if($("adminToolsModal").style.display==="flex")await loadAdminTools();await loadConversations();}catch(e){notice(e.message);}finally{if(modal.style.display==="flex"){button.disabled=false;button.textContent="Reabrir conversa";}}}
+async function confirmReopenSelectedConversation(){
+  const modal=$("reopenConfirmModal"),conversationId=modal.dataset.conversationId;
+  if(!conversationId||!selected||selected.id!==conversationId||selected.status!=="respondido"){
+    TCModalFeedback.show(modal,"A conversa selecionada mudou. Confira a fila antes de reabrir.","error");return;
+  }
+  const button=$("confirmReopenConversation");button.disabled=true;button.textContent="Reabrindo...";let succeeded=false;
+  try{
+    await api("/api/chat/admin/management",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reopen",conversationId})});
+    selected.status="pendente";const item=conversations.find(c=>c.id===conversationId);if(item)item.status="pendente";
+    filter="pendente";document.querySelectorAll("[data-filter]").forEach(b=>{const active=b.dataset.filter===filter;b.classList.toggle("active",active);b.setAttribute("aria-pressed",active?"true":"false");});
+    $("currentStatus").textContent="pendente";$("reopenConversation").style.display="none";drawList();succeeded=true;
+    TCModalFeedback.show(modal,"Conversa reaberta e devolvida à fila de pendentes.","success",{duration:1800,onClose:()=>closeReopenConfirmModal()});
+    if($("adminToolsModal").style.display==="flex")await loadAdminTools();await loadConversations();
+  }catch(error){TCModalFeedback.show(modal,error.message||"Não foi possível reabrir a conversa.","error");}
+  finally{if(!succeeded&&modal.style.display==="flex"){button.disabled=false;button.textContent="Reabrir conversa";}}
+}
 function updateQuickReplyPicker(){const select=$("quickReplySelect"),trigger=$("quickReplyTrigger"),label=$("quickReplyLabel"),menu=$("quickReplyMenu");if(!select||!trigger||!label||!menu)return;const current=quickReplies.find(r=>String(r.id)===String(select.value));trigger.disabled=select.disabled||!quickReplies.length;label.textContent=current?current.title:(quickReplies.length?"Escolher modelo":"Nenhum modelo salvo");$("deleteQuickReply").disabled=!current||!selected;menu.innerHTML="";if(!quickReplies.length){const empty=document.createElement("div");empty.className="quick-reply-empty";empty.textContent="Nenhum modelo salvo. Use Salvar modelo para criar um.";menu.appendChild(empty);return;}quickReplies.forEach(reply=>{const option=document.createElement("button");option.type="button";option.className="quick-reply-option";option.setAttribute("role","menuitem");option.setAttribute("aria-current",current&&String(current.id)===String(reply.id)?"true":"false");const title=document.createElement("strong");title.textContent=reply.title||"Resposta rápida";const preview=document.createElement("small");preview.textContent=String(reply.body||"").replace(/\s+/g," ").trim();option.append(title,preview);option.onclick=()=>{select.value=String(reply.id);$("draft").value=reply.body||"";queueDraftSave();closeQuickReplyMenu();updateQuickReplyPicker();$("draft").focus();};menu.appendChild(option);});}
 function closeQuickReplyMenu(){const picker=$("quickReplyPicker"),trigger=$("quickReplyTrigger"),menu=$("quickReplyMenu");if(!picker||!trigger||!menu)return;picker.classList.remove("open");menu.hidden=true;trigger.setAttribute("aria-expanded","false");}
 function toggleQuickReplyManage(){const group=$("quickReplyManage"),toggle=$("quickReplyManageToggle"),actions=$("quickReplyManageActions"),expanded=!group.classList.contains("expanded");group.classList.toggle("expanded",expanded);toggle.textContent=expanded?"−":"＋";toggle.setAttribute("aria-expanded",String(expanded));toggle.setAttribute("aria-label",expanded?"Ocultar ações de modelos":"Mostrar ações de modelos");actions.setAttribute("aria-hidden",String(!expanded));actions.inert=!expanded;}
@@ -480,15 +549,11 @@ function toggleQuickReplyMenu(){const trigger=$("quickReplyTrigger"),picker=$("q
 async function loadQuickReplies(){try{const d=await api("/api/chat/admin/management?kind=replies");quickReplies=Array.isArray(d.replies)?d.replies:[];const select=$("quickReplySelect"),current=select.value;select.innerHTML='<option value="">Respostas rápidas...</option>';quickReplies.forEach(r=>{const option=document.createElement("option");option.value=r.id;option.textContent=r.title;select.appendChild(option);});select.value=quickReplies.some(r=>String(r.id)===String(current))?current:"";updateQuickReplyPicker();}catch(e){notice("Nao foi possivel carregar as respostas rapidas: "+e.message);}}
 async function saveQuickReply(){const body=$("draft").value.trim();if(!body)return notice("Escreva a resposta antes de salvar um modelo.");const title=prompt("Nome da resposta rapida:");if(!title||!title.trim())return;try{await api("/api/chat/admin/management?kind=reply",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({title:title.trim(),body})});await loadQuickReplies();notice("Resposta rapida salva.");}catch(e){notice(e.message);}}
 function deleteQuickReply(){
- const id=$("quickReplySelect").value;
- if(!id||!selected)return;
- const item=quickReplies.find(r=>String(r.id)===String(id));
- if(!item)return;
- const modal=$("deleteQuickReplyModal");
- modal.dataset.replyId=String(id);
- $("deleteQuickReplyDescription").textContent="O modelo “"+(item.title||"Resposta rápida")+"” será removido da lista. Esta ação não pode ser desfeita.";
- modal.style.display="flex";
- $("cancelDeleteQuickReply").focus();
+  const id=$("quickReplySelect").value;if(!id||!selected)return;
+  const item=quickReplies.find(r=>String(r.id)===String(id));if(!item)return;
+  const modal=$("deleteQuickReplyModal");TCModalFeedback.clear(modal);modal.dataset.replyId=String(id);
+  $("deleteQuickReplyDescription").textContent="O modelo “"+(item.title||"Resposta rápida")+"” será removido da lista. Esta ação não pode ser desfeita.";
+  modal.style.display="flex";$("cancelDeleteQuickReply").focus();
 }
 function closeDeleteQuickReplyModal(){
  const modal=$("deleteQuickReplyModal");
@@ -499,23 +564,15 @@ function closeDeleteQuickReplyModal(){
  button.textContent="Remover modelo";
 }
 async function confirmDeleteQuickReply(){
- const modal=$("deleteQuickReplyModal"),id=modal.dataset.replyId;
- if(!id)return;
- const item=quickReplies.find(r=>String(r.id)===String(id));
- if(!item){closeDeleteQuickReplyModal();return;}
- const button=$("confirmDeleteQuickReply");
- button.disabled=true;
- button.textContent="Removendo...";
- try{
-  await api("/api/chat/admin/management?kind=reply",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({id})});
-  closeDeleteQuickReplyModal();
-  await loadQuickReplies();
-  notice("Modelo removido.");
- }catch(e){
-  notice(e.message);
- }finally{
-  if(modal.style.display==="flex"){button.disabled=false;button.textContent="Remover modelo";}
- }
+  const modal=$("deleteQuickReplyModal"),id=modal.dataset.replyId;if(!id)return;
+  const item=quickReplies.find(r=>String(r.id)===String(id));if(!item){closeDeleteQuickReplyModal();return;}
+  const button=$("confirmDeleteQuickReply");button.disabled=true;button.textContent="Removendo...";let succeeded=false;
+  try{
+    await api("/api/chat/admin/management?kind=reply",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({id})});
+    await loadQuickReplies();succeeded=true;
+    TCModalFeedback.show(modal,"Modelo de resposta rápida removido com sucesso.","success",{duration:1800,onClose:()=>closeDeleteQuickReplyModal()});
+  }catch(error){TCModalFeedback.show(modal,error.message||"Não foi possível remover o modelo.","error");}
+  finally{if(!succeeded&&modal.style.display==="flex"){button.disabled=false;button.textContent="Remover modelo";}}
 }
  function mergeMessageBatch(incoming,statusUpdates){
   const byId=new Map(loadedMessages.map(message=>[message.id,message]));
@@ -652,4 +709,5 @@ async function confirmDeleteQuickReply(){
   adminAuthReady=true;chatSessionReady=true;$("openCompletedConversations").style.display="inline-flex";loadDraftIndex();loadConversations();loadQuickReplies();startPolling();
  });
 })();
-</script></body></html>
+</script>  <script src="/shared/modal-feedback.js"></script>
+</body></html>
