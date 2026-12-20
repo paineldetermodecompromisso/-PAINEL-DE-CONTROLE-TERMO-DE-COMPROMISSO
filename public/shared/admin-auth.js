@@ -119,7 +119,7 @@
     });
   }
 
-  function revealAdminDashboard() {
+  function revealAdminDashboard(immediate = false) {
     if (!isAdminDashboardRoute) {
       document.documentElement.classList.remove("admin-auth-pending");
       overlay.style.display = "none";
@@ -127,6 +127,14 @@
     }
 
     const root = document.documentElement;
+    if (immediate) {
+      // The mandatory password dialog still covers this layer.
+      root.classList.remove("admin-auth-pending", "admin-auth-revealing");
+      overlay.classList.remove("admin-auth-closing");
+      overlay.style.display = "none";
+      return;
+    }
+
     const closeLoginScreen = overlay.style.display === "flex";
     root.classList.add("admin-auth-revealing");
 
@@ -413,12 +421,12 @@
   }
 
   function authenticated(user, chatSessionReady, showLoginSuccessNotice) {
-    const finish = (finalUser, showSuccessNotice = showLoginSuccessNotice) => {
+    const finish = (finalUser, showSuccessNotice = showLoginSuccessNotice, revealImmediately = false) => {
       window.APP_AUTH_USER = finalUser;
       if (showSuccessNotice && isAdminDashboardRoute) {
         showAdminLoginSuccessNotice().then(() => revealAdminDashboard());
       } else {
-        revealAdminDashboard();
+        revealAdminDashboard(revealImmediately);
       }
       placeHeaderActions(finalUser);
       if (window.APP_PASSWORD && typeof window.APP_PASSWORD.attachSelfService === "function") window.APP_PASSWORD.attachSelfService();
@@ -430,9 +438,9 @@
       }
       if (typeof readyCallback === "function") readyCallback(finalUser);
     };
-    const bootstrapChat = (finalUser, showSuccessNotice = showLoginSuccessNotice) => {
+    const bootstrapChat = (finalUser, showSuccessNotice = showLoginSuccessNotice, revealImmediately = false) => {
       if (!window.APP_CHAT_ADMIN_ONLY || chatSessionReady) {
-        finish(finalUser, showSuccessNotice);
+        finish(finalUser, showSuccessNotice, revealImmediately);
         return;
       }
       fetch("/api/chat/auth", { credentials: "same-origin", cache: "no-store", headers: { "x-app-front": "chat_admin" } })
@@ -442,7 +450,7 @@
               (finalUser && String(session.user.id) !== String(finalUser.id))) {
             throw new Error(session.error || "Não foi possível iniciar a sessão independente da central.");
           }
-          finish(session.user, showSuccessNotice);
+          finish(session.user, showSuccessNotice, revealImmediately);
         })
         .catch(error => {
           setError(error && error.message ? error.message : "Não foi possível iniciar a sessão independente da central.");
@@ -455,7 +463,7 @@
           // A troca foi confirmada pelo servidor; entregue ao dashboard o estado atualizado
           // sem solicitar um segundo login com a senha recém-criada.
           const updatedUser = { ...user, mustChangePassword:false };
-          bootstrapChat(updatedUser, false);
+          bootstrapChat(updatedUser, false, true);
         });
       } else {
         setError("A tela de troca obrigatória de senha não foi carregada. Atualize a página e tente novamente.");

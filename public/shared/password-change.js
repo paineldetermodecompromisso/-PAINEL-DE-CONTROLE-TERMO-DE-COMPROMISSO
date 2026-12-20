@@ -89,7 +89,15 @@
         btn.textContent="CONCLUÍDO";
         setStatus("success","Senha alterada com sucesso.");
         const onComplete=afterSave;afterSave=null;
-        successTimer=setTimeout(()=>{successTimer=null;hide(onComplete);},2000);
+        successTimer=setTimeout(()=>{
+          successTimer=null;
+          // Prepare the authenticated destination while this mandatory-password
+          // overlay still covers the login screen.
+          if(typeof onComplete==="function"){
+            try{onComplete();}catch(error){console.error("[AUTH] Falha ao concluir a troca obrigatória de senha:",error);}
+          }
+          hide();
+        },2000);
       }else{
         busy=false;btn.disabled=false;btn.textContent="CONFIRMAR";cancel.disabled=false;clearStatus();
         err.textContent=result&&result.error?result.error:"Não foi possível atualizar a senha.";err.style.display="block";
