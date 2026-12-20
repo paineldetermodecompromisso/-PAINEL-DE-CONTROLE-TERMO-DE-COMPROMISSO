@@ -5,6 +5,7 @@ const SESSION_HOURS = 8;
 const PBKDF2_ITERATIONS = 100000;
 const ROLE_ADMIN = new Set(["super_admin", "admin"]);
 const ROLE_SUPERVISION = new Set(["super_admin", "admin", "director", "supervisor", "supervisor_cme", "sme", "cme"]);
+const SME_READ_ONLY_METHODS = new Set(["inserirRegistro","editarRegistro","excluirRegistro","limparRegistro","limparRegistroAdmin","transferirRegistro","salvarBaseCadastro","removerDaBaseCadastro","forcarProcessoAutomatico","executarProcessamento"]);
 const READ_CACHE_EXPIRATION_SECONDS = 3600;
 const READ_CACHE_LOCAL_TTL_SECONDS = 30;
 const readCacheInflight = new Map();
@@ -93,6 +94,11 @@ async function getSession(request, env, explicitCookieName = "") {
 async function canAccessUnit(env, user, unitCode) {
   if (!unitCode) return false;
   if (ROLE_ADMIN.has(user.role)) return true;
+  if (user.role === "sme") {
+    const activeUnit = await env.DB.prepare("SELECT 1 AS allowed FROM units WHERE code=? AND active=1")
+      .bind(unitCode).first();
+    return !!activeUnit;
+  }
   if (user.unit_code && user.unit_code === unitCode) return true;
   if (!ROLE_SUPERVISION.has(user.role)) return false;
   const grant = await env.DB.prepare("SELECT 1 AS allowed FROM user_unit_access WHERE user_id=? AND unit_code=?")
@@ -100,7 +106,7 @@ async function canAccessUnit(env, user, unitCode) {
   return !!grant;
 }
 async function getAccessibleUnits(env, user) {
-  if (ROLE_ADMIN.has(user.role)) {
+  if (ROLE_ADMIN.has(user.role) || user.role === "sme") {
     const all = await env.DB.prepare("SELECT code FROM units WHERE active=1 ORDER BY name").all();
     return (all.results || []).map(row => row.code);
   }
@@ -1093,6 +1099,9 @@ async function compat(request, env, user, body) {
   const manager = ROLE_SUPERVISION.has(user.role);
   const admin = ROLE_ADMIN.has(user.role);
   const unit = user.unit_code;
+  if (user.role === "sme" && SME_READ_ONLY_METHODS.has(method)) {
+    return fail("O perfil SME possui acesso somente para consulta.",403);
+  }
 
   if (method === "analyzeLegacyExcelUpdate" || method === "applyLegacyExcelUpdate") {
     if (user.role !== "super_admin") return fail("Somente o superadministrador pode importar ou atualizar as planilhas.",403);
@@ -1438,7 +1447,8 @@ async function compat(request, env, user, body) {
     if(role==="admin"&&user.role!=="super_admin")return fail("Somente o superadministrador pode criar contas de administrador.",403);
 
     const singleUnitRole=["operator","director"].includes(role);
-    const multiUnitRole=["sme","cme","supervisor","supervisor_cme"].includes(role);
+    const globalUnitRole=role==="sme";
+    const multiUnitRole=["cme","supervisor","supervisor_cme"].includes(role);
     let unitCode=null;
     let requestedUnits=[];
     if(singleUnitRole){
@@ -1448,6 +1458,10 @@ async function compat(request, env, user, body) {
         return fail("SME e CME IMPERATRIZ são representadas pelos perfis do Sr. Inácio e do Sr. Renato; não podem receber cadastro de Diretor.");
       }
       requestedUnits=[unitCode];
+    }else if(globalUnitRole){
+      const allActiveUnits=await env.DB.prepare("SELECT code FROM units WHERE active=1 ORDER BY name").all();
+      requestedUnits=(allActiveUnits.results||[]).map(row=>row.code);
+      if(!requestedUnits.length)return fail("Não existem unidades ativas para vincular à SME.");
     }else if(multiUnitRole){
       requestedUnits=Array.isArray(d.unitCodes)?[...new Set(d.unitCodes.map(code=>String(code||"").trim()).filter(Boolean))]:[];
       if(!requestedUnits.length)return fail("Selecione ao menos uma unidade autorizada.");
@@ -1533,7 +1547,8 @@ async function compat(request, env, user, body) {
     const target=await env.DB.prepare("SELECT id,username,role,unit_code FROM users WHERE id=?").bind(targetId).first();
     if(!target)return fail("Conta não encontrada.",404);
     if(target.role==="super_admin")return fail("A conta Superadministrador é protegida e não pode ter suas unidades alteradas.",403);
-    if(!["sme","cme","supervisor","supervisor_cme"].includes(target.role))return fail("Este perfil não utiliza seleção múltipla de unidades.",403);
+    if(target.role==="sme")return fail("A conta SME possui acesso automático a todas as unidades ativas e não permite edição manual do escopo.",403);
+    if(!["cme","supervisor","supervisor_cme"].includes(target.role))return fail("Este perfil não utiliza seleção múltipla de unidades.",403);
     if(target.id===user.id)return fail("Não é permitido alterar as unidades da própria conta nesta tela.",403);
     const supplied=Array.isArray(args[1])?args[1]:[];
     const requestedUnits=[...new Set(supplied.map(code=>String(code||"").trim()).filter(Boolean))];

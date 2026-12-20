@@ -261,7 +261,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
         <div id="multiUnitWrap" class="field" style="display:none">
           <label>Unidades autorizadas</label>
           <div id="unitList" class="units"><div class="empty">Carregando unidades...</div></div>
-          <div class="hint" id="multiUnitHint">A SME, a CME e a SUPERVISÃO poderão visualizar somente as unidades marcadas.</div>
+          <div class="hint" id="multiUnitHint">A CME e as Supervisões poderão visualizar somente as unidades marcadas.</div>
         </div>
 
         <div class="hint" style="margin:10px 0 14px">A senha inicial será definida automaticamente pelo sistema: senha padrão da unidade para contas operacionais ou SME@1234 para os demais perfis. A troca será obrigatória no primeiro acesso.</div>
@@ -530,6 +530,15 @@ function updateMatch(firstId,secondId,messageId){
 function existingUsersForRole(role){
   return latestUsers.filter(user=>user.role===role);
 }
+function syncUniqueProfileOptions(){
+  const select=el("role");
+  ["sme","cme"].forEach(role=>{
+    const option=Array.from(select.options).find(item=>item.value===role);
+    const exists=existingUsersForRole(role).length>0;
+    if(option){option.hidden=exists;option.disabled=exists;}
+    if(exists&&select.value===role)select.value="operator";
+  });
+}
 function hasExistingUnitAccount(role,unitCode){
   return !!unitCode&&latestUsers.some(user=>user.role===role&&String(user.unit_code||"")===String(unitCode));
 }
@@ -545,10 +554,14 @@ function renderUnitOptions(){
   const lockedProfile=["sme","cme"].includes(role)?existingUsersForRole(role)[0]:null;
   const assigned=new Set(lockedProfile?String(lockedProfile.authorized_unit_codes||"").split(",").filter(Boolean):[]);
   if(lockedProfile&&lockedProfile.unit_code)assigned.add(lockedProfile.unit_code);
-  el("unitList").innerHTML=units.map(u=>{
-    const checked=lockedProfile&&assigned.has(u.code);
-    return '<label><input type="checkbox" value="'+esc(u.code)+'"'+(checked?' checked':'')+(lockedProfile?' disabled':'')+'><span>'+esc(String(u.name||"").toLocaleUpperCase("pt-BR"))+'</span></label>';
-  }).join("");
+  if(role==="sme"){
+    el("unitList").innerHTML='<div class="empty">A SME recebe acesso automático a todas as unidades ativas.</div>';
+  }else{
+    el("unitList").innerHTML=units.map(u=>{
+      const checked=lockedProfile&&assigned.has(u.code);
+      return '<label><input type="checkbox" value="'+esc(u.code)+'"'+(checked?' checked':'')+(lockedProfile?' disabled':'')+'><span>'+esc(String(u.name||"").toLocaleUpperCase("pt-BR"))+'</span></label>';
+    }).join("");
+  }
 }
 function updateCreateAvailability(){
   const role=el("role").value;
@@ -566,6 +579,8 @@ function updateCreateAvailability(){
     hint.textContent="Já existe um cadastro para "+label+". As unidades ficam bloqueadas e não é possível cadastrar outra conta deste perfil.";
   }else if(duplicateUnit){
     hint.textContent="Já existe um cadastro deste perfil para a unidade selecionada.";
+  }else if(role==="sme"){
+    hint.textContent="A SME terá acesso automático a todas as unidades ativas, sem seleção manual.";
   }else if(["supervisor","supervisor_cme"].includes(role)){
     hint.textContent="Este perfil permite várias contas de supervisão, cada uma com suas próprias unidades autorizadas.";
   }else{
@@ -577,14 +592,14 @@ function roleChanged(){
   const role=el("role").value;
   renderUnitOptions();
   const singleUnit=["operator","director"].includes(role);
-  const scoped=["sme","cme","supervisor","supervisor_cme"].includes(role);
+  const scoped=["cme","supervisor","supervisor_cme"].includes(role);
   el("singleUnitWrap").style.display=singleUnit?"block":"none";
   el("singleUnit").required=singleUnit;
   el("multiUnitWrap").style.display=scoped?"block":"none";
   const label=el("singleUnitWrap").querySelector("label");
   if(label)label.textContent=role==="director"?"UNIDADE DO DIRETOR":"UNIDADE DO OPERADOR MASTER";
   const hint=el("multiUnitHint");
-  if(hint)hint.textContent="A SME, a CME, a SUPERVISÃO e a SUPERVISÃO - CME poderão visualizar somente as unidades marcadas.";
+  if(hint)hint.textContent="A CME e as Supervisões poderão visualizar somente as unidades marcadas.";
   updateCreateAvailability();
 }
 function selectedUnits(){return Array.from(el("unitList").querySelectorAll("input:checked")).map(x=>x.value);}
@@ -648,7 +663,7 @@ function authorizedUnitCodes(user){
 }
 function createUnitsCell(user,unitMap){
   const cell=document.createElement("td");
-  if(["admin","super_admin"].includes(user.role)){cell.textContent="TODAS AS UNIDADES";return cell;}
+  if(["admin","super_admin","sme"].includes(user.role)){cell.textContent="TODAS AS UNIDADES";return cell;}
   let codes=authorizedUnitCodes(user);
   if(!codes.length&&user.unit_code)codes=[user.unit_code];
   if(codes.length>1){
@@ -681,7 +696,7 @@ function renderUsers(users){
     }else if(currentAdmin&&u.id===currentAdmin.id){
       const ownTag=document.createElement("span");ownTag.className="status protected";ownTag.textContent="SUA CONTA";actions.appendChild(ownTag);
     }else{
-      if(["sme","cme","supervisor","supervisor_cme"].includes(u.role))appendActionButton(group,"EDITAR UNIDADES","secondary",()=>openEditUnits(u),"Adicionar ou remover unidades autorizadas");
+      if(["cme","supervisor","supervisor_cme"].includes(u.role))appendActionButton(group,"EDITAR UNIDADES","secondary",()=>openEditUnits(u),"Adicionar ou remover unidades autorizadas");
       appendActionButton(group,"ALTERAR SENHA","secondary",()=>openReset(u),"Definir uma senha manualmente");
       if(["unit","operator"].includes(u.role)){if(u.has_default_password)appendActionButton(group,"RESETAR PADRÃO","secondary",()=>restoreUnitDefault(u),"Restaurar a senha padrão desta unidade e exigir nova senha no próximo acesso");}
       else appendActionButton(group,"RESETAR PADRÃO","secondary",()=>restoreStandardDefault(u),"Restaurar SME@1234 e exigir nova senha no próximo acesso");
@@ -1081,9 +1096,9 @@ function loadUsers(){
     el("listFeedback").style.display="none";
     latestUsers=r.users||[];
     usersLoaded=true;
+    syncUniqueProfileOptions();
     renderUsers(latestUsers);
-    renderUnitOptions();
-    updateCreateAvailability();
+    roleChanged();
   }).withFailureHandler(()=>feedback("listFeedback","Falha de comunicação ao carregar usuários.","error")).listUsers();
 }
 function startPage(user){
@@ -1109,7 +1124,7 @@ function startPage(user){
   }).withFailureHandler(()=>feedback("formFeedback","Falha ao carregar unidades.","error")).listarUnidades();
 }
 function openEditUnits(user){
-  if(!user||!["sme","cme","supervisor","supervisor_cme"].includes(user.role)||user.role==="super_admin")return;
+  if(!user||!["cme","supervisor","supervisor_cme"].includes(user.role))return;
   editUnitsTarget=user;
   const selectedCodes=authorizedUnitCodes(user);
   if(!selectedCodes.length&&user.unit_code)selectedCodes.push(user.unit_code);
@@ -1415,7 +1430,7 @@ el("createUserForm").addEventListener("submit",event=>{
   event.preventDefault();
   const role=el("role").value;
   const unitCode=["operator","director"].includes(role)?el("singleUnit").value:null;
-  const unitCodes=["sme","cme","supervisor","supervisor_cme"].includes(role)?selectedUnits():[];
+  const unitCodes=["cme","supervisor","supervisor_cme"].includes(role)?selectedUnits():[];
   if(["sme","cme"].includes(role)&&existingUsersForRole(role).length){
     const label=role==="sme"?"SR. INÁCIO - SME":"SR. RENATO - CME";
     feedback("formFeedback","Já existe um cadastro para "+label+". Não é permitido cadastrar outra conta deste perfil.","error");
@@ -1429,7 +1444,7 @@ el("createUserForm").addEventListener("submit",event=>{
   if(["operator","director"].includes(role)&&!unitCode){
     feedback("formFeedback","Selecione a unidade vinculada ao perfil.","error");return;
   }
-  if(["sme","cme","supervisor"].includes(role)&&!unitCodes.length){
+  if(["cme","supervisor","supervisor_cme"].includes(role)&&!unitCodes.length){
     feedback("formFeedback","Selecione pelo menos uma unidade autorizada.","error");return;
   }
   const payload={role,unitCode,unitCodes};
