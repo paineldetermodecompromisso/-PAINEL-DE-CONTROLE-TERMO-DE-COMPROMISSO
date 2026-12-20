@@ -466,6 +466,31 @@
     /* ===== Ajustes: botões, modais no estilo Radar, Limpar Registro ===== */
     .btn-atualizar-header { background: var(--blue-soft); color: var(--blue); border-color: #c7dafc; }
     .grupo-botoes-linha { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px 0; }
+    /* Resumo compacto ao lado do título, exclusivo do dashboard de diretores. */
+    .table-header-resumo-diretor { gap: 12px; }
+    .table-header-resumo-diretor .resumo-tipos-termo-header {
+      flex: 1 1 560px; min-width: 0; margin: 0; gap: 6px; flex-wrap: wrap; justify-content: flex-end;
+    }
+    .table-header-resumo-diretor #resumoItensHeader {
+      display: flex; min-width: 0; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px;
+    }
+    .table-header-resumo-diretor .resumo-separator { display: none; }
+    .table-header-resumo-diretor .resumo-item {
+      padding: 6px 9px; border: 1px solid #dbe3ed; border-radius: 8px; background: #f8fafc; color: #475569;
+    }
+    .table-header-resumo-diretor .resumo-chip-manutencao { background: #fff7e6; border-color: #fcd58c; color: #9a6700; }
+    .table-header-resumo-diretor .resumo-chip-reu-solto { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+    .table-header-resumo-diretor .resumo-chip-requer-atencao { background: #fff1f2; border-color: #fecdd3; color: #be123c; }
+    .table-header-resumo-diretor .resumo-valor { color: inherit !important; }
+    .table-header-resumo-diretor .total-filtrado-card {
+      margin: 0; padding: 6px 9px; border: 1px solid #a7f3d0; border-radius: 8px; background: #ecfdf5; color: #047857;
+    }
+    .table-header-resumo-diretor .total-filtrado-valor { color: inherit !important; }
+    @media (max-width: 760px) {
+      .table-header-resumo-diretor { align-items: flex-start; }
+      .table-header-resumo-diretor .resumo-tipos-termo-header { flex: 1 1 100%; justify-content: flex-start; }
+      .table-header-resumo-diretor #resumoItensHeader { justify-content: flex-start; }
+    }
     .btn-limpar-registro { background: var(--red-soft); color: #b91c1c; border: 1px solid #fecaca; }
     .radar-box.blue { background: #eaf2ff; border-color: #c7dafc; color: #1d4fd8; }
     .radar-modal-wide { max-width: 1500px; width: 98%; }
@@ -1114,6 +1139,14 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           if (btnGrupoCME) btnGrupoCME.style.display = 'none';
           const btnGrupoSME = document.getElementById('btnGrupoSME');
           if (btnGrupoSME) btnGrupoSME.style.display = 'none';
+          const resumoIndicadores = document.getElementById('resumoTiposTermoHeader');
+          const cabecalhoRegistros = document.querySelector('.table-header');
+          const linhaBotoesGrupo = document.querySelector('.grupo-botoes-linha');
+          if (resumoIndicadores && cabecalhoRegistros) {
+            cabecalhoRegistros.appendChild(resumoIndicadores);
+            cabecalhoRegistros.classList.add('table-header-resumo-diretor');
+          }
+          if (linhaBotoesGrupo) linhaBotoesGrupo.style.display = 'none';
         }
         const btnLimpar = document.getElementById('btnLimparRegistro');
         if (btnLimpar) btnLimpar.style.display = adminRoleAtual === 'super_admin' ? 'inline-flex' : 'none';
@@ -2290,8 +2323,17 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       });
       const tipos = Object.keys(cont).sort();
       let html = '';
-      tipos.forEach((t, idx) => { if (idx > 0) html += '<span class="resumo-separator">  |  </span>'; html += `<span class="resumo-item">${t}: <span class="resumo-valor">${cont[t]}</span></span>`; });
-      if (req > 0) { if (html) html += '<span class="resumo-separator">  |  </span>'; html += `<span class="resumo-item">REQUER ATENÇÃO: <span class="resumo-valor">${req}</span></span>`; }
+      tipos.forEach((t, idx) => {
+        if (idx > 0) html += '<span class="resumo-separator">  |  </span>';
+        const tipoNormalizado = normalizarTexto(t);
+        const classeTipo = tipoNormalizado.includes('MANUTENCAO') ? ' resumo-chip-manutencao' :
+          tipoNormalizado.includes('REU SOLTO') ? ' resumo-chip-reu-solto' : '';
+        html += `<span class="resumo-item${classeTipo}">${t}: <span class="resumo-valor">${cont[t]}</span></span>`;
+      });
+      if (req > 0) {
+        if (html) html += '<span class="resumo-separator">  |  </span>';
+        html += `<span class="resumo-item resumo-chip-requer-atencao">REQUER ATENÇÃO: <span class="resumo-valor">${req}</span></span>`;
+      }
       document.getElementById('resumoItensHeader').innerHTML = html || '<span class="resumo-item">Nenhum tipo</span>';
     }
 

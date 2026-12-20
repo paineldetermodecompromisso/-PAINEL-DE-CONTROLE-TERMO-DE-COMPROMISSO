@@ -116,3 +116,17 @@ test('botões CME/SME são ocultados somente quando o perfil autenticado é dire
   assert.match(directorBlock[0], /btnGrupoSME[\s\S]*?style\.display = 'none'/);
   assert.doesNotMatch(match[0], /else\s*\{[\s\S]*?btnGrupo(?:CME|SME)/);
 });
+
+test('resumo colorido fica ao lado do título somente no dashboard de diretores', () => {
+  const match = adminHtml.match(/const iniciarPainel = function\(user\) \{[\s\S]*?\n      \};/);
+  assert.ok(match, 'inicialização do dashboard deve existir');
+  const directorBlock = match[0].match(/if \(adminRoleAtual === 'director'\) \{[\s\S]*?\n        \}/);
+  assert.ok(directorBlock, 'a regra deve ficar restrita ao perfil diretor');
+  assert.match(directorBlock[0], /resumoTiposTermoHeader[\s\S]*?cabecalhoRegistros\.appendChild\(resumoIndicadores\)/);
+  assert.match(directorBlock[0], /table-header-resumo-diretor/);
+  assert.match(directorBlock[0], /linhaBotoesGrupo\.style\.display = 'none'/);
+  assert.match(adminHtml, /resumo-chip-manutencao/);
+  assert.match(adminHtml, /resumo-chip-reu-solto/);
+  assert.match(adminHtml, /resumo-chip-requer-atencao/);
+  assert.match(adminHtml, /\.table-header-resumo-diretor \.total-filtrado-card/);
+});
