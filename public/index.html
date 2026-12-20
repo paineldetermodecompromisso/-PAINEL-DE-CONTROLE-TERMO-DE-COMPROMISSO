@@ -641,6 +641,12 @@
     .btn-cancelar-termo:hover:not(.loading) { background: #c82333; transform: translateY(-2px); }
     .modal-gerar-termo-footer-barra { height: 15px; background: linear-gradient(135deg, #3a56b8 0%, #2e86c1 100%); border-radius: 0 0 24px 24px; }
     .termo-form-alerta { background: #f8d7da; color: #721c24; padding: 12px 15px; border-radius: 6px; font-size: 13px; text-align: center; margin-bottom: 15px; display: none; }
+    .termo-cpf-feedback { display: block; margin-top: 5px; font-size: 11px; font-weight: 600; line-height: 1.35; }
+    .termo-cpf-feedback:empty { display: none; }
+    .termo-cpf-feedback.valido { color: #198754; }
+    .termo-cpf-feedback.invalido { color: #dc3545; }
+    .termo-required-legend { margin: 0 0 6px; color: #666; font-size: 11px; font-weight: 600; }
+    .termo-required-legend span { color: #dc3545; font-weight: 800; }
     .modal-arquivo-salvo { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 16000; justify-content: center; align-items: center; }
     .modal-arquivo-salvo-content { background: linear-gradient(145deg, #ffffff 0%, #f0fff4 100%); border-radius: 24px; padding: 35px; padding-bottom: 0; max-width: 500px; width: 90%; text-align: center; box-shadow: 0 25px 60px rgba(0,0,0,0.25); }
     .modal-arquivo-salvo-icon { font-size: 60px; margin-bottom: 15px; }
@@ -1448,25 +1454,25 @@ body [contenteditable=""] {
         <div class="modal-gerar-termo-info" id="termoInfoMatriculaNome"></div>
         <div class="termo-form-alerta" id="termoFormAlerta">⚠️ Preencha os campos obrigatórios destacados em vermelho!</div>
         <div class="termo-form-row-three">
-          <div class="form-group" id="fg-termo-termo_cpf"><label class="required">CPF *</label><input type="text" id="termo_cpf" placeholder="XXX.XXX.XXX-XX" oninput="formatarCPF(this); limparErroTermo('termo_cpf');"></div>
+          <div class="form-group" id="fg-termo-termo_cpf"><label class="required">CPF</label><input type="text" id="termo_cpf" placeholder="XXX.XXX.XXX-XX" inputmode="numeric" maxlength="14" aria-describedby="termoCpfFeedback" oninput="formatarCPF(this); limparErroTermo('termo_cpf'); atualizarFeedbackCPF(this, false);"><small id="termoCpfFeedback" class="termo-cpf-feedback" aria-live="polite"></small></div>
           <div class="form-group" id="fg-termo-termo_rg"><label>RG</label><input type="text" id="termo_rg" placeholder="Somente números" oninput="this.value = this.value.replace(/[^0-9]/g, ''); limparErroTermo('termo_rg');" maxlength="28"></div>
           <div class="form-group" id="fg-termo-termo_tzpr"><label id="label-termo_tzpr">TZPR</label><input type="text" id="termo_tzpr" placeholder="Somente números" oninput="this.value = this.value.replace(/[^0-9]/g, ''); limparErroTermo('termo_tzpr');" maxlength="10"></div>
         </div>
         <div class="termo-form-row-three">
-          <div class="form-group" id="fg-termo-termo_nomeMae"><label class="required">NOME DA MÃE *</label><input type="text" id="termo_nomeMae" placeholder="Somente letras" oninput="this.value = this.value.replace(/[^a-zA-ZÀ-ú\s]/g, '').toUpperCase(); limparErroTermo('termo_nomeMae');"></div>
-          <div class="form-group" id="fg-termo-termo_nomePai"><label class="required">NOME DO PAI *</label><input type="text" id="termo_nomePai" placeholder="Somente letras" oninput="this.value = this.value.replace(/[^a-zA-ZÀ-ú\s]/g, '').toUpperCase(); limparErroTermo('termo_nomePai');"></div>
-          <div class="form-group" id="fg-termo-termo_telefone"><label class="required">TELEFONE *</label><input type="text" id="termo_telefone" placeholder="(99) 99999-9999" oninput="formatarTelefone(this); limparErroTermo('termo_telefone');"></div>
+          <div class="form-group" id="fg-termo-termo_nomeMae"><label class="required">NOME DA MÃE</label><input type="text" id="termo_nomeMae" placeholder="Somente letras" oninput="this.value = this.value.replace(/[^a-zA-ZÀ-ú\s]/g, '').toUpperCase(); limparErroTermo('termo_nomeMae');"></div>
+          <div class="form-group" id="fg-termo-termo_nomePai"><label>NOME DO PAI</label><input type="text" id="termo_nomePai" placeholder="Somente letras" oninput="this.value = this.value.replace(/[^a-zA-ZÀ-ú\s]/g, '').toUpperCase(); limparErroTermo('termo_nomePai');"></div>
+          <div class="form-group" id="fg-termo-termo_telefone"><label class="required">TELEFONE</label><input type="text" id="termo_telefone" placeholder="(99) 99999-9999" oninput="formatarTelefone(this); limparErroTermo('termo_telefone');"></div>
         </div>
         <div class="termo-form-row-three">
-          <div class="form-group" id="fg-termo-termo_endereco"><label class="required">ENDEREÇO *</label><input type="text" id="termo_endereco" placeholder="Rua, número" maxlength="50" oninput="this.value = this.value.toUpperCase(); limparErroTermo('termo_endereco');"></div>
-          <div class="form-group" id="fg-termo-termo_bairro"><label class="required">BAIRRO *</label><input type="text" id="termo_bairro" placeholder="Bairro" maxlength="50" oninput="this.value = this.value.replace(/[^a-zA-ZÀ-ú\s]/g, '').toUpperCase(); limparErroTermo('termo_bairro');"></div>
-          <div class="form-group" id="fg-termo-termo_cidade"><label class="required">CIDADE *</label><input type="text" id="termo_cidade" placeholder="Somente letras" maxlength="50" oninput="this.value = this.value.replace(/[^a-zA-ZÀ-ú\s]/g, '').toUpperCase(); limparErroTermo('termo_cidade');"></div>
+          <div class="form-group" id="fg-termo-termo_endereco"><label class="required">ENDEREÇO</label><input type="text" id="termo_endereco" placeholder="Rua, número" maxlength="50" oninput="this.value = this.value.toUpperCase(); limparErroTermo('termo_endereco');"></div>
+          <div class="form-group" id="fg-termo-termo_bairro"><label class="required">BAIRRO</label><input type="text" id="termo_bairro" placeholder="Bairro" maxlength="50" oninput="this.value = this.value.replace(/[^a-zA-ZÀ-ú\s]/g, '').toUpperCase(); limparErroTermo('termo_bairro');"></div>
+          <div class="form-group" id="fg-termo-termo_cidade"><label class="required">CIDADE</label><input type="text" id="termo_cidade" placeholder="Somente letras" maxlength="50" oninput="this.value = this.value.replace(/[^a-zA-ZÀ-ú\s]/g, '').toUpperCase(); limparErroTermo('termo_cidade');"></div>
         </div>
         <div class="termo-form-row-three">
-          <div class="form-group" id="fg-termo-termo_estado"><label class="required">UF *</label><select id="termo_estado" onchange="limparErroTermo('termo_estado');"><option value="">Selecione...</option><option value="AC">AC</option><option value="AL">AL</option><option value="AP">AP</option><option value="AM">AM</option><option value="BA">BA</option><option value="CE">CE</option><option value="DF">DF</option><option value="ES">ES</option><option value="GO">GO</option><option value="MA" selected>MA</option><option value="MT">MT</option><option value="MS">MS</option><option value="MG">MG</option><option value="PA">PA</option><option value="PB">PB</option><option value="PR">PR</option><option value="PE">PE</option><option value="PI">PI</option><option value="RJ">RJ</option><option value="RN">RN</option><option value="RS">RS</option><option value="RO">RO</option><option value="RR">RR</option><option value="SC">SC</option><option value="SP">SP</option><option value="SE">SE</option><option value="TO">TO</option></select></div>
-          <div class="form-group" id="fg-termo-termoOpcaoAssinatura"><label class="required">OPÇÃO DE ASSINATURA *</label><select id="termoOpcaoAssinatura" onchange="limparErroTermo('termoOpcaoAssinatura');"><option value="">Selecione...</option><option value="normal">Nada consta - atendimento normal</option><option value="recusou">O monitorado se recusou a assinar. (INSERIR TESTEMUNHAS)</option><option value="nao_alfabetizado">O monitorado não é alfabetizado. (INSERIR DIGITAL)</option><option value="recusou_nao_alfabetizado">O monitorado se recusou a assinar. (INSERIR TESTEMUNHAS) / O monitorado não é alfabetizado. (INSERIR DIGITAL)</option></select></div>
+          <div class="form-group" id="fg-termo-termo_estado"><label class="required">UF</label><select id="termo_estado" onchange="limparErroTermo('termo_estado');"><option value="">Selecione...</option><option value="AC">AC</option><option value="AL">AL</option><option value="AP">AP</option><option value="AM">AM</option><option value="BA">BA</option><option value="CE">CE</option><option value="DF">DF</option><option value="ES">ES</option><option value="GO">GO</option><option value="MA" selected>MA</option><option value="MT">MT</option><option value="MS">MS</option><option value="MG">MG</option><option value="PA">PA</option><option value="PB">PB</option><option value="PR">PR</option><option value="PE">PE</option><option value="PI">PI</option><option value="RJ">RJ</option><option value="RN">RN</option><option value="RS">RS</option><option value="RO">RO</option><option value="RR">RR</option><option value="SC">SC</option><option value="SP">SP</option><option value="SE">SE</option><option value="TO">TO</option></select></div>
+          <div class="form-group" id="fg-termo-termoOpcaoAssinatura"><label class="required">OPÇÃO DE ASSINATURA</label><select id="termoOpcaoAssinatura" onchange="limparErroTermo('termoOpcaoAssinatura');"><option value="">Selecione...</option><option value="normal">Nada consta - atendimento normal</option><option value="recusou">O monitorado se recusou a assinar. (INSERIR TESTEMUNHAS)</option><option value="nao_alfabetizado">O monitorado não é alfabetizado. (INSERIR DIGITAL)</option><option value="recusou_nao_alfabetizado">O monitorado se recusou a assinar. (INSERIR TESTEMUNHAS) / O monitorado não é alfabetizado. (INSERIR DIGITAL)</option></select></div>
           <div class="form-group" id="fg-termo-termoServidorMatricula">
-            <label class="required">SERVIDOR DA SEAP / MATRÍCULA *</label>
+            <label class="required">SERVIDOR DA SEAP / MATRÍCULA</label>
             <div class="termo-servidor-matricula-row">
               <input type="text" id="termoServidorNome" placeholder="Nome do servidor" oninput="this.value = this.value.replace(/[^a-zA-ZÀ-ú\s]/g, '').toUpperCase().substring(0, 30); limparErroTermo('termoServidorMatricula');" maxlength="30">
               <input type="text" id="termoServidorMatriculaNum" placeholder="Matrícula" oninput="this.value = this.value.replace(/[^0-9]/g, '').substring(0, 7); limparErroTermo('termoServidorMatricula');" maxlength="7">
@@ -1508,6 +1514,7 @@ body [contenteditable=""] {
             </div>
           </div>
         </div>
+        <div class="termo-required-legend"><span aria-hidden="true">*</span> Itens obrigatórios de preenchimento</div>
         <div class="modal-gerar-termo-buttons">
           <button class="btn btn-orientacoes-pdf" id="btnOrientacoesPDF" onclick="abrirModalOrientacaoPDFManual()">📋 ORIENTAÇÕES PARA SALVAR PDF</button>
           <button class="btn btn-gerar-arquivo" id="btnBaixarTermo" onclick="salvarDadosEGerarPDF()">⏳ GERAR ARQUIVO</button>
@@ -1794,7 +1801,7 @@ function limparErroTipoMonitorado(){const inline=document.getElementById('tipoMo
 function limparTodosErros(){['id','nome','situacao','dataInicial','dataPrimeiroTermo','servidor','observacoes','tipoTermo','tipoMonitorado'].forEach(c=>{if(c==='tipoTermo')limparErroTipoTermo();else if(c==='tipoMonitorado')limparErroTipoMonitorado();else limparErroCampo(c);});document.getElementById('formAlerta').style.display='none';}
 
 function mostrarErroTermo(campoId){const fg=document.getElementById('fg-termo-'+campoId);if(fg)fg.classList.add('campo-erro');}
-function limparErroTermo(campoId){const fg=document.getElementById('fg-termo-'+campoId);if(fg)fg.classList.remove('campo-erro');}
+function limparErroTermo(campoId){const fg=document.getElementById('fg-termo-'+campoId);if(fg)fg.classList.remove('campo-erro');if(campoId==='termo_cpf'){const feedback=document.getElementById('termoCpfFeedback');if(feedback){feedback.textContent='';feedback.className='termo-cpf-feedback';}}}
 function mostrarErroServicos(){const bloco=document.getElementById('termoServicosObrigatorio');if(bloco)bloco.classList.add('alerta-vazio');}
 function limparErroServicos(){const bloco=document.getElementById('termoServicosObrigatorio');if(bloco)bloco.classList.remove('alerta-vazio');}
 function mostrarErroSubItens(){const bloco=document.getElementById('termoSubItensEquipamento');if(bloco)bloco.classList.add('alerta-vazio');}
@@ -2090,6 +2097,41 @@ function setButtonLoading(id,l){const b=document.getElementById(id);if(!b)return
 function onlyNumbers(e){const k=e.key;if(isNaN(k)&&k!=='Backspace'&&k!=='Delete'&&k!=='Tab'&&k!=='ArrowLeft'&&k!=='ArrowRight'){e.preventDefault();return false;}return true;}
 
 function formatarCPF(input){let v=input.value.replace(/\D/g,'');if(v.length>11)v=v.substring(0,11);v=v.replace(/(\d{3})(\d)/,'$1.$2');v=v.replace(/(\d{3})(\d)/,'$1.$2');v=v.replace(/(\d{3})(\d{1,2})$/,'$1-$2');input.value=v;}
+
+function validarCPF(valor){
+  const cpf = String(valor || '').replace(/\D/g, '');
+  if(cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
+  let soma = 0;
+  for(let i = 0; i < 9; i++) soma += Number(cpf.charAt(i)) * (10 - i);
+  let primeiroDigito = (soma * 10) % 11;
+  if(primeiroDigito === 10) primeiroDigito = 0;
+  if(primeiroDigito !== Number(cpf.charAt(9))) return false;
+  soma = 0;
+  for(let i = 0; i < 10; i++) soma += Number(cpf.charAt(i)) * (11 - i);
+  let segundoDigito = (soma * 10) % 11;
+  if(segundoDigito === 10) segundoDigito = 0;
+  return segundoDigito === Number(cpf.charAt(10));
+}
+
+function atualizarFeedbackCPF(input, validarIncompleto){
+  const cpf = String(input && input.value || '').replace(/\D/g, '');
+  const feedback = document.getElementById('termoCpfFeedback');
+  if(!feedback) return false;
+  if(cpf.length !== 11 && !validarIncompleto){
+    limparErroTermo('termo_cpf');
+    return false;
+  }
+  if(!validarCPF(cpf)){
+    mostrarErroTermo('termo_cpf');
+    feedback.textContent = 'CPF inválido. Adicione um CPF válido.';
+    feedback.className = 'termo-cpf-feedback invalido';
+    return false;
+  }
+  limparErroTermo('termo_cpf');
+  feedback.textContent = 'CPF válido.';
+  feedback.className = 'termo-cpf-feedback valido';
+  return true;
+}
 function formatarTelefone(input){let v=input.value.replace(/\D/g,'');if(v.length>11)v=v.substring(0,11);if(v.length>0)v='('+v;if(v.length>3)v=v.substring(0,3)+') '+v.substring(3);if(v.length>10)v=v.substring(0,10)+'-'+v.substring(10);input.value=v;}
 
 function formatarNomeProprio(str){
@@ -2558,6 +2600,10 @@ function abrirModalGerarTermo(registro){
             campo.value = valor;
             campo.disabled = true;
             campo.style.background = '#f5f5f5';
+            if(id === 'termo_cpf' && !atualizarFeedbackCPF(campo, true)){
+              campo.disabled = false;
+              campo.style.background = '';
+            }
           }
         }
       });
@@ -2599,7 +2645,7 @@ function abrirModalGerarTermo(registro){
     tzprLabel.classList.remove('required');
   } else if(termoTipoTermoGlobal === 'MANUTENÇÃO'){
     tzprCampo.disabled = false;
-    tzprLabel.innerHTML = 'TZPR *';
+    tzprLabel.innerHTML = 'TZPR';
     tzprLabel.classList.add('required');
   } else {
     tzprCampo.disabled = false;
@@ -2705,10 +2751,11 @@ function salvarDadosEGerarPDF(){
   const observacoesAdicionais = document.getElementById('termoObservacoes').value.trim();
   
   let temErro = false;
+  if(!atualizarFeedbackCPF(document.getElementById('termo_cpf'), true)) temErro = true;
   
-  if(!cpf){ mostrarErroTermo('termo_cpf'); temErro = true; }
+  
   if(!nomeMae){ mostrarErroTermo('termo_nomeMae'); temErro = true; }
-  if(!nomePai){ mostrarErroTermo('termo_nomePai'); temErro = true; }
+  
   if(!telefone){ mostrarErroTermo('termo_telefone'); temErro = true; }
   if(!endereco){ mostrarErroTermo('termo_endereco'); temErro = true; }
   if(!bairro){ mostrarErroTermo('termo_bairro'); temErro = true; }
@@ -2788,7 +2835,7 @@ function escapeHTML(str){
 function gerarTermoNovaAba(cpf, rg, tzpr, nomeMae, nomePai, telefone, endereco, bairro, cidade, estado, opcaoAssinatura, servidorMatricula, observacoesAdicionais, servicosSelecionados){
   const rgFinal = rg || 'NÃO INFORMADO';
   const tzprFinal = tzpr || 'NÃO INFORMADO';
-  const filiacaoFinal = `${nomeMae} e ${nomePai}`;
+  const filiacaoFinal = nomePai ? `${nomeMae} e ${nomePai}` : nomeMae;
   
   const cidadeFormatada = formatarNomeProprio(cidade);
   
