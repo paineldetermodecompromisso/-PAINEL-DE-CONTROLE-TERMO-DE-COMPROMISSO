@@ -965,13 +965,32 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
 
     function atualizarDashboard() { segundosRestantes = 60; carregarDados(); }
 
+    function ordenarUnidadesFiltro(unidades) {
+      const prioridade = nome => {
+        const unidade = String(nome == null ? '' : nome)
+          .toUpperCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (unidade === 'SME') return 0;
+        if (unidade === 'CME - IMPERATRIZ') return 1;
+        if (unidade === 'UPR DE PINHEIRO' || unidade === 'UFR DE PINHEIRO') return 2;
+        return 3;
+      };
+      return (Array.isArray(unidades) ? unidades : [])
+        .map((nome, indiceOriginal) => ({ nome, indiceOriginal, prioridade: prioridade(nome) }))
+        .sort((a, b) => a.prioridade - b.prioridade || a.indiceOriginal - b.indiceOriginal)
+        .map(item => item.nome);
+    }
+
     function preencherFiltros(filtros) {
       const su = document.getElementById('filtroUnidade');
       const ss_ = document.getElementById('filtroSituacao');
       const st = document.getElementById('filtroTipoTermo');
       const sm = document.getElementById('filtroTipoMonitorado');
       su.innerHTML = '<option value="TODAS UNIDADES">TODAS UNIDADES</option>';
-      if (filtros && filtros.unidades) filtros.unidades.forEach(u => su.innerHTML += `<option value="${u}">${u}</option>`);
+      ordenarUnidadesFiltro(filtros && filtros.unidades).forEach(u => su.innerHTML += `<option value="${u}">${u}</option>`);
       ss_.innerHTML = '<option value="TODAS SITUAÇÕES">TODAS SITUAÇÕES</option>';
       if (filtros && filtros.situacoes) filtros.situacoes.forEach(s => ss_.innerHTML += `<option value="${s}">${s}</option>`);
       const tiposTermo = [...new Set(dadosCompletos.map(i => i.colM_tipoTermo).filter(Boolean))];

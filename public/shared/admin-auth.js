@@ -40,6 +40,81 @@
   style.textContent += "#adminAuthCard .admin-auth-fixed-profile{width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;margin:14px 0 0;padding:11px 12px;border:1px solid #d0d5dd;border-radius:9px;background:#f8fafc;color:#183657;text-align:center;font-size:13px;font-weight:800;letter-spacing:.25px}";
   document.head.appendChild(style);
 
+  const isAdminDashboardRoute = window.location.pathname === "/admin/" || window.location.pathname === "/admin";
+  let adminLoginNoticeTimer = null;
+
+  if (isAdminDashboardRoute) {
+    const dashboardEntryStyle = document.createElement("style");
+    dashboardEntryStyle.textContent = [
+      ".page {",
+      "  opacity: 1;",
+      "  transform: translate3d(0, 0, 0) scale(1);",
+      "  filter: blur(0);",
+      "  transition: opacity .72s cubic-bezier(.16,1,.3,1), transform .78s cubic-bezier(.16,1,.3,1), filter .72s cubic-bezier(.16,1,.3,1);",
+      "  will-change: opacity, transform, filter;",
+      "}",
+      "html.admin-auth-pending .page, html.admin-auth-revealing .page {",
+      "  opacity: 0;",
+      "  transform: translate3d(0, 18px, 0) scale(.995);",
+      "  filter: blur(3px);",
+      "}",
+      "#adminLoginSuccessNotice {",
+      "  position: fixed; left: 50%; bottom: 24px; z-index: 30000; display: flex; align-items: center; gap: 10px;",
+      "  width: max-content; max-width: calc(100vw - 28px); padding: 13px 18px;",
+      "  border: 1px solid #86efac; border-radius: 12px; background: #f0fdf4; color: #166534;",
+      "  box-shadow: 0 12px 32px rgba(22, 101, 52, .2); font: 700 13px/1.35 Inter, 'Segoe UI', sans-serif;",
+      "  opacity: 0; visibility: hidden; transform: translate(-50%, 12px);",
+      "  transition: opacity .32s ease, transform .38s cubic-bezier(.16,1,.3,1), visibility 0s linear .32s; pointer-events: none;",
+      "}",
+      "#adminLoginSuccessNotice.visivel { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }",
+      "#adminLoginSuccessNotice .admin-login-success-icon { display: grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; border-radius: 50%; background: #15803d; color: #fff; font-size: 15px; line-height: 1; }",
+      "@media (max-width: 520px) { #adminLoginSuccessNotice { bottom: 14px; padding: 12px 15px; font-size: 12px; } }",
+      "@media (prefers-reduced-motion: reduce) { .page, #adminLoginSuccessNotice { transition: none !important; } .page { will-change: auto; } }"
+    ].join("\n");
+    document.head.appendChild(dashboardEntryStyle);
+  }
+
+  function showAdminLoginSuccessNotice() {
+    if (!isAdminDashboardRoute || !document.body) return;
+    let notice = document.getElementById("adminLoginSuccessNotice");
+    if (!notice) {
+      notice = document.createElement("div");
+      notice.id = "adminLoginSuccessNotice";
+      notice.setAttribute("role", "status");
+      notice.setAttribute("aria-live", "polite");
+      notice.setAttribute("aria-atomic", "true");
+      const icon = document.createElement("span");
+      icon.className = "admin-login-success-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = "✓";
+      const message = document.createElement("span");
+      message.textContent = "Acesso confirmado com sucesso!";
+      notice.append(icon, message);
+      document.body.appendChild(notice);
+    }
+    notice.classList.add("visivel");
+    if (adminLoginNoticeTimer) clearTimeout(adminLoginNoticeTimer);
+    adminLoginNoticeTimer = setTimeout(() => notice.classList.remove("visivel"), 4200);
+  }
+
+  function revealAdminDashboard(showSuccessNotice) {
+    if (!isAdminDashboardRoute) {
+      document.documentElement.classList.remove("admin-auth-pending");
+      overlay.style.display = "none";
+      return;
+    }
+    const root = document.documentElement;
+    root.classList.add("admin-auth-revealing");
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove("admin-auth-pending", "admin-auth-revealing");
+        overlay.style.display = "none";
+        if (showSuccessNotice) showAdminLoginSuccessNotice();
+      });
+    });
+  }
+
+
   const overlay = document.createElement("div");
   overlay.id = "adminAuthOverlay";
   overlay.innerHTML = '<form id="adminAuthCard" autocomplete="off"><img class="admin-auth-brand" src="https://logo-seap.vercel.app/logo.png" alt="Brasão do Sistema Penitenciário do Maranhão" draggable="false"><h1>CONTROLE GERAL</h1><p>Acesso restrito aos perfis autorizados do Controle Geral.</p><label for="adminAuthAccount">PERFIL / UNIDADE</label><select id="adminAuthAccount" required disabled><option value="">Carregando perfis disponíveis...</option></select><div class="admin-auth-remember"><label><input type="checkbox" id="adminRememberAccount"> <span>Salvar perfil neste dispositivo</span></label></div><label for="adminAuthPassword">Senha</label><div class="admin-password-control"><input id="adminAuthPassword" type="password" autocomplete="off" required><button class="admin-password-eye" type="button" id="toggleAdminPassword" aria-label="Mostrar senha" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/></svg></button></div><div class="admin-auth-remember"><label><input type="checkbox" id="adminRememberPassword"> <span>Salvar senha neste dispositivo</span></label></div><button id="adminAuthSubmit" type="submit">ACESSAR PAINEL</button><button id="adminAuthBack" type="button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg><span>VOLTAR</span></button><div id="adminAuthError" role="alert"></div><p id="adminAuthFoot">SEAP · MARANHÃO · SESSÃO SEGURA</p></form>';
@@ -207,7 +282,8 @@
   }
 
   function showOverlay() {
-    document.documentElement.classList.remove("admin-auth-pending");
+    if (isAdminDashboardRoute) document.documentElement.classList.add("admin-auth-pending");
+    else document.documentElement.classList.remove("admin-auth-pending");
     overlay.style.display = "flex";
     usersLink.style.display = "none";
     logout.style.display = "none";
@@ -260,11 +336,10 @@
     logout.style.display = "inline-flex";
   }
 
-  function authenticated(user, chatSessionReady) {
+  function authenticated(user, chatSessionReady, showLoginSuccessNotice) {
     const finish = finalUser => {
       window.APP_AUTH_USER = finalUser;
-      document.documentElement.classList.remove("admin-auth-pending");
-      overlay.style.display = "none";
+      revealAdminDashboard(!!showLoginSuccessNotice);
       placeHeaderActions(finalUser);
       if (window.APP_PASSWORD && typeof window.APP_PASSWORD.attachSelfService === "function") window.APP_PASSWORD.attachSelfService();
       if (!window.APP_CHAT_ADMIN_ONLY && finalUser && ["unit", "operator"].includes(finalUser.role) && finalUser.unitCode && !document.getElementById("tcChatLaunch")) {
@@ -370,7 +445,7 @@
           persistRememberedAccount();
           persistRememberedPassword();
           document.getElementById("adminAuthPassword").value = "";
-          authenticated(result.user);
+          authenticated(result.user, false, true);
         } else {
           setError(result && result.error ? result.error : "Não foi possível autenticar.");
         }
