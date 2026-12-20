@@ -187,6 +187,17 @@
  .filters{gap:5px}
  .filters button{padding-left:4px;padding-right:4px;font-size:clamp(8px,2.6vw,9px)}
 }
+
+/* Rascunhos locais por conversa e indicação na lista. */
+.chat-item-status-stack{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 auto}
+.chat-draft-badge{display:inline-flex;align-items:center;justify-content:center;min-height:20px;padding:3px 7px;border:1px solid #c6283d;border-radius:7px;background:#fff0f2;color:#b51f34;font-size:9px;font-weight:900;letter-spacing:.35px;line-height:1;white-space:nowrap}
+.composer-draft-status{display:flex;align-items:center;gap:8px;min-height:24px;margin-top:-2px;color:#a51d31}
+.composer-draft-status[hidden]{display:none}
+.composer-draft-status span{display:inline-flex;align-items:center;min-height:21px;padding:3px 7px;border:1px solid #c6283d;border-radius:7px;background:#fff0f2;color:#b51f34;font-size:9px;font-weight:900;letter-spacing:.4px}
+.composer-draft-status small{color:#8c4250;font-size:10px;font-weight:600}
+#confirmDeleteQuickReply{border-color:#bd263b;background:#bd263b;color:#fff}
+#confirmDeleteQuickReply:hover{border-color:#a51f32;background:#a51f32}
+.tools .quick-reply-manage-toggle:disabled{opacity:.48;cursor:not-allowed;transform:none;box-shadow:none}
 </style>
 </head><body>
 <div class="page"><header class="header"><div><h1>Central do Chat Geral</h1><p>SEAP Maranhão · Atendimento centralizado por Yuri Cruz</p></div><div class="auth-page-actions"><button id="openCompletedConversations" class="auth-nav-button auth-nav-conversations" type="button" aria-haspopup="dialog" aria-controls="completedConversationsModal" style="display:none">▣ CONVERSAS</button></div></header>
@@ -199,20 +210,28 @@
 </section>
 <div id="silentAlert" class="silent-alert" role="status" aria-live="polite"></div>
 <div class="layout"><aside class="sidebar"><div class="side-head"><h2>Conversas</h2><div class="filters" role="group" aria-label="Filtrar conversas"><button class="active" data-filter="pendente" aria-pressed="true">PENDENTES</button><button data-filter="prioridade" aria-pressed="false">PRIORIDADE</button><button data-filter="respondido" aria-pressed="false">RESPONDIDAS</button><button data-filter="todas" aria-pressed="false">TODAS</button></div><input id="search" placeholder="Buscar unidade, usuario ou mensagem..."><select id="periodFilter" aria-label="Filtrar por periodo"><option value="all">Qualquer periodo</option><option value="today">Hoje</option><option value="7">Ultimos 7 dias</option><option value="30">Ultimos 30 dias</option></select></div><div id="conversationList"><div class="empty">Carregando conversas...</div></div></aside>
-<main class="conversation"><div class="conv-head"><div><strong id="currentName">Selecione uma conversa</strong><small id="currentInfo">As mensagens aparecerão aqui.</small></div><span id="currentStatus" class="status"></span><div class="chat-admin-actions"><select id="prioritySelect" aria-label="Prioridade da conversa" disabled><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select><button id="reopenConversation" type="button" style="display:none">Reabrir</button><button id="openAdminTools" type="button" disabled>Notas / detalhes</button></div><button id="closeConversation" class="chat-standard-close" type="button" aria-label="Fechar conversa" title="Voltar à lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div><div id="messages"><div class="empty">Selecione uma conversa na lista.</div></div><div class="composer"><div id="stickerTray"></div><div id="preview"></div><div id="audioRecording"><div class="recording-head"><span class="rec-dot"></span>GRAVANDO ÁUDIO — NÍVEL DO MICROFONE</div><div id="audioLiveWave"></div></div><div id="audioPreview"><audio id="audioPlayer" controls preload="metadata"></audio><button id="audioSend" type="button">Enviar áudio</button><button id="audioDiscard" type="button">Descartar</button></div><textarea id="draft" maxlength="5000" placeholder="Escreva uma resposta..." disabled></textarea><div class="tools"><div class="quick-reply-picker" id="quickReplyPicker">
+<main class="conversation"><div class="conv-head"><div><strong id="currentName">Selecione uma conversa</strong><small id="currentInfo">As mensagens aparecerão aqui.</small></div><span id="currentStatus" class="status"></span><div class="chat-admin-actions"><select id="prioritySelect" aria-label="Prioridade da conversa" disabled><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select><button id="reopenConversation" type="button" style="display:none">Reabrir</button><button id="openAdminTools" type="button" disabled>Notas / detalhes</button></div><button id="closeConversation" class="chat-standard-close" type="button" aria-label="Fechar conversa" title="Voltar à lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div><div id="messages"><div class="empty">Selecione uma conversa na lista.</div></div><div class="composer"><div id="stickerTray"></div><div id="preview"></div><div id="audioRecording"><div class="recording-head"><span class="rec-dot"></span>GRAVANDO ÁUDIO — NÍVEL DO MICROFONE</div><div id="audioLiveWave"></div></div><div id="audioPreview"><audio id="audioPlayer" controls preload="metadata"></audio><button id="audioSend" type="button">Enviar áudio</button><button id="audioDiscard" type="button">Descartar</button></div><textarea id="draft" maxlength="5000" placeholder="Escreva uma resposta..." disabled></textarea><div id="draftStatus" class="composer-draft-status" hidden><span>RASCUNHO</span><small id="draftStatusDetail"></small></div><div class="tools"><div class="quick-reply-picker" id="quickReplyPicker">
  <button id="quickReplyTrigger" class="quick-reply-trigger" type="button" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="quickReplyMenu">
   <span class="quick-reply-trigger-copy"><small>RESPOSTA RÁPIDA</small><strong id="quickReplyLabel">Escolher modelo</strong></span>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg>
  </button>
  <div id="quickReplyMenu" class="quick-reply-menu" role="menu" aria-label="Modelos de resposta rápida" hidden></div>
  <select id="quickReplySelect" aria-hidden="true" tabindex="-1" hidden disabled><option value="">Respostas rápidas...</option></select>
-</div><div id="quickReplyManage" class="quick-reply-manage"><button id="quickReplyManageToggle" class="quick-reply-manage-toggle" type="button" aria-expanded="false" aria-controls="quickReplyManageActions" aria-label="Mostrar ações de modelos">＋</button><div id="quickReplyManageActions" class="quick-reply-manage-actions" aria-hidden="true" inert><button id="saveQuickReply" type="button" disabled>Salvar modelo</button><button id="deleteQuickReply" type="button" disabled>Remover modelo</button></div></div><button id="stickers" aria-controls="stickerTray" aria-expanded="false" disabled>☺ Figurinhas</button><button id="images" disabled>▧ Imagens</button><button id="audioBtn" disabled>● Gravar áudio</button><button id="send" class="send" disabled>Enviar resposta</button><input id="files" type="file" accept="image/*" multiple hidden></div><div id="notice"></div></div></main></div></div>
+</div><div id="quickReplyManage" class="quick-reply-manage"><button id="quickReplyManageToggle" class="quick-reply-manage-toggle" type="button" disabled aria-expanded="false aria-controls="quickReplyManageActions" aria-label="Mostrar ações de modelos">＋</button><div id="quickReplyManageActions" class="quick-reply-manage-actions" aria-hidden="true" inert><button id="saveQuickReply" type="button" disabled>Salvar modelo</button><button id="deleteQuickReply" type="button" disabled>Remover modelo</button></div></div><button id="stickers" aria-controls="stickerTray" aria-expanded="false" disabled>☺ Figurinhas</button><button id="images" disabled>▧ Imagens</button><button id="audioBtn" disabled>● Gravar áudio</button><button id="send" class="send" disabled>Enviar resposta</button><input id="files" type="file" accept="image/*" multiple hidden></div><div id="notice"></div></div></main></div></div>
 
 <div id="reopenConfirmModal" class="chat-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="reopenConfirmTitle" style="display:none">
  <div class="chat-confirm-card">
   <div class="chat-confirm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg></div>
   <div class="chat-confirm-copy"><h2 id="reopenConfirmTitle">Reabrir conversa?</h2><p>Esta conversa será devolvida à fila de pendentes para que o atendimento possa continuar.</p></div>
   <div class="chat-confirm-actions"><button id="cancelReopenConfirmation" type="button">Cancelar</button><button id="confirmReopenConversation" type="button">Reabrir conversa</button></div>
+ </div>
+</div>
+
+<div id="deleteQuickReplyModal" class="chat-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="deleteQuickReplyTitle" style="display:none">
+ <div class="chat-confirm-card">
+  <div class="chat-confirm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"></path></svg></div>
+  <div class="chat-confirm-copy"><h2 id="deleteQuickReplyTitle">Remover modelo?</h2><p id="deleteQuickReplyDescription">Este modelo será removido da lista de respostas rápidas.</p></div>
+  <div class="chat-confirm-actions"><button id="cancelDeleteQuickReply" type="button">Cancelar</button><button id="confirmDeleteQuickReply" type="button">Remover modelo</button></div>
  </div>
 </div>
 
@@ -256,6 +275,7 @@
  };
  let conversations=[],completedConversations=[],completedSelectedIds=new Set(),completedListBusy=false,completedDeleteBusy=false,selected=null,filter="pendente",poll=null,messagePoll=null,listPollBusy=false,messagePollBusy=false,recorder=null,chunks=[],busy=false,seen=new Set(),images=[],audioBlob=null,audioUrl=null,stream=null,analyser=null,audioContext=null,sourceNode=null,raf=0,cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="";const audioControls=new Map();let lastDrawSignature="",stickerIdleTimer=null;let quickReplies=[],searchTimer=null,previousUnreadCounts=new Map(),initialListLoaded=false,silentAlertTimer=null;const baseChatTitle=document.title;
  let webmDurationFixerPromise=null,audioPreparationToken=0,recordingStartedAt=0,recordingEndedAt=0;
+ let draftDatabasePromise=null,draftSaveTimer=null,draftRestoreToken=0,suppressDraftUpdates=false,imagePreparationBusy=false,audioPreparing=false;const draftConversationIds=new Set();
  function ensureWebmDurationFixer(){
   if(typeof window.ysFixWebmDuration==="function")return Promise.resolve(true);
   if(webmDurationFixerPromise)return webmDurationFixerPromise;
@@ -292,6 +312,82 @@ function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinit
   function resetStickerIdleTimer(){if(stickerIdleTimer)clearTimeout(stickerIdleTimer);stickerIdleTimer=setTimeout(closeStickerTray,5000);}
   function openStickerTray(){$("stickerTray").style.display="flex";document.querySelector(".composer").classList.add("stickers-open");$("stickers").setAttribute("aria-expanded","true");resetStickerIdleTimer();}
   function insertSticker(emoji){const field=$("draft");const start=Number.isInteger(field.selectionStart)?field.selectionStart:field.value.length;const end=Number.isInteger(field.selectionEnd)?field.selectionEnd:start;field.value=field.value.slice(0,start)+emoji+field.value.slice(end);const cursor=start+emoji.length;closeStickerTray();field.focus();field.setSelectionRange(cursor,cursor);field.dispatchEvent(new Event("input",{bubbles:true}));}
+ const DRAFT_DATABASE_NAME="seap-chat-admin-drafts-v1",DRAFT_DATABASE_VERSION=1;
+ function openDraftDatabase(){
+  if(!window.indexedDB)return Promise.reject(new Error("O armazenamento de rascunhos não está disponível neste navegador."));
+  if(draftDatabasePromise)return draftDatabasePromise;
+  draftDatabasePromise=new Promise((resolve,reject)=>{
+   const request=window.indexedDB.open(DRAFT_DATABASE_NAME,DRAFT_DATABASE_VERSION);
+   request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("drafts"))db.createObjectStore("drafts",{keyPath:"conversationId"});};
+   request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>db.close();resolve(db);};
+   request.onerror=()=>reject(request.error||new Error("Não foi possível abrir os rascunhos."));
+  }).catch(error=>{draftDatabasePromise=null;throw error;});
+  return draftDatabasePromise;
+ }
+ async function draftStoreRequest(method,value){
+  const db=await openDraftDatabase();
+  return new Promise((resolve,reject)=>{
+   const tx=db.transaction("drafts",method==="get"||method==="getAll"?"readonly":"readwrite");
+   const store=tx.objectStore("drafts");
+   const request=method==="put"?store.put(value):method==="delete"?store.delete(value):method==="getAll"?store.getAll():store.get(value);
+   let result;
+   request.onsuccess=()=>{result=request.result;};
+   request.onerror=()=>reject(request.error||new Error("Falha ao acessar os rascunhos."));
+   tx.oncomplete=()=>resolve(result);
+   tx.onerror=()=>reject(tx.error||new Error("Falha ao salvar o rascunho."));
+   tx.onabort=()=>reject(tx.error||new Error("O salvamento do rascunho foi interrompido."));
+  });
+ }
+ function hasCurrentDraft(){return !!String($("draft").value||"").trim()||images.length>0||!!audioBlob;}
+ function renderDraftStatus(){
+  const status=$("draftStatus");if(!status)return;
+  const has=!!selected&&hasCurrentDraft();status.hidden=!has;if(!has)return;
+  const parts=[];
+  if(String($("draft").value||"").trim())parts.push("texto");
+  if(images.length)parts.push(images.length===1?"1 imagem":images.length+" imagens");
+  if(audioBlob)parts.push("áudio");
+  $("draftStatusDetail").textContent=parts.join(" · ")+" ainda não enviado(s)";
+ }
+ function queueDraftSave(){
+  if(suppressDraftUpdates||!selected)return;
+  const id=String(selected.id),has=hasCurrentDraft();
+  if(has)draftConversationIds.add(id);else draftConversationIds.delete(id);
+  renderDraftStatus();drawList();
+  if(draftSaveTimer)clearTimeout(draftSaveTimer);
+  draftSaveTimer=setTimeout(()=>{draftSaveTimer=null;saveCurrentDraft();},260);
+ }
+ async function saveCurrentDraft(){
+  if(draftSaveTimer){clearTimeout(draftSaveTimer);draftSaveTimer=null;}
+  if(!selected||suppressDraftUpdates)return;
+  const conversationId=String(selected.id),text=String($("draft").value||"");
+  const savedImages=images.map(item=>({blob:item.file.slice(0,item.file.size,item.file.type),name:item.file.name||"imagem.jpg",type:item.file.type||"image/jpeg",lastModified:item.file.lastModified||Date.now()}));
+  const savedAudio=audioBlob?{blob:audioBlob.slice(0,audioBlob.size,audioBlob.type),type:audioBlob.type||"audio/webm"}:null;
+  const has=!!text.trim()||savedImages.length>0||!!savedAudio;
+  try{
+   if(has)await draftStoreRequest("put",{conversationId,text,images:savedImages,audio:savedAudio,updatedAt:Date.now()});
+   else await draftStoreRequest("delete",conversationId);
+   if(has)draftConversationIds.add(conversationId);else draftConversationIds.delete(conversationId);
+   renderDraftStatus();drawList();
+  }catch(error){console.warn("Não foi possível persistir o rascunho:",error);notice("Não foi possível guardar o rascunho neste navegador.");}
+ }
+ async function loadDraftIndex(){
+  try{const records=await draftStoreRequest("getAll");draftConversationIds.clear();for(const record of records||[]){if(record&&(String(record.text||"").trim()||(record.images||[]).length||record.audio))draftConversationIds.add(String(record.conversationId));}drawList();}
+  catch(error){console.warn("Não foi possível carregar os rascunhos:",error);}
+ }
+ async function restoreDraftForConversation(conversationId){
+  const token=++draftRestoreToken;
+  try{
+   const record=await draftStoreRequest("get",String(conversationId));
+   if(token!==draftRestoreToken||!selected||String(selected.id)!==String(conversationId))return;
+   suppressDraftUpdates=true;
+   $("draft").value=record?.text||"";
+   images=(record?.images||[]).map(item=>{const file=new File([item.blob],item.name||"imagem.jpg",{type:item.type||item.blob?.type||"image/jpeg",lastModified:item.lastModified||Date.now()});return{file,url:URL.createObjectURL(file)};});
+   renderPreview();
+   if(record?.audio?.blob){audioBlob=record.audio.blob;audioUrl=URL.createObjectURL(audioBlob);$("audioPlayer").src=audioUrl;$("audioPlayer").load();$("audioPreview").style.display="flex";}
+   if(record&&((String(record.text||"").trim())||(record.images||[]).length||record.audio))draftConversationIds.add(String(conversationId));else draftConversationIds.delete(String(conversationId));
+  }catch(error){console.warn("Não foi possível restaurar o rascunho:",error);notice("Não foi possível recuperar o rascunho desta conversa.");}
+  finally{if(token===draftRestoreToken){suppressDraftUpdates=false;renderDraftStatus();drawList();}}
+ }
  function drawList(){
   const q=$("search").value.trim().toLocaleLowerCase("pt-BR");
   const period=$("periodFilter").value,now=Date.now();const list=conversations.filter(c=>{const statusOK=filter==="todas"||filter==="prioridade"&&["high","urgent"].includes(c.priority)||c.status===filter;if(!statusOK)return false;if(period==="all")return true;const stamp=Date.parse(c.last_message_at||c.updated_at||c.created_at||"");if(!Number.isFinite(stamp))return false;if(period==="today"){const d=new Date(stamp),n=new Date();return d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth()&&d.getDate()===n.getDate();}return now-stamp<=Number(period)*86400000;});
@@ -309,7 +405,9 @@ function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinit
     const name=document.createElement("span");name.className="chat-item-name";name.textContent=c.user_name||"Conta";
     const badges=document.createElement("span");badges.className="chat-item-badges";
     const status=document.createElement("span");status.className="chat-item-status "+(pending?"pending":"answered");status.textContent=pending?"PENDENTE":"RESPONDIDA";
-    badges.appendChild(status);
+    const statusStack=document.createElement("span");statusStack.className="chat-item-status-stack";statusStack.appendChild(status);
+    if(draftConversationIds.has(String(c.id))){const draftBadge=document.createElement("span");draftBadge.className="chat-draft-badge";draftBadge.textContent="RASCUNHO";draftBadge.title="Há conteúdo não enviado nesta conversa";statusStack.appendChild(draftBadge);}
+    badges.appendChild(statusStack);
     if(hasNew||unreadCount>0){
       const newStack=document.createElement("span");newStack.className="chat-item-new-stack";
       if(hasNew){const fresh=document.createElement("span");fresh.className="chat-item-new";const dot=document.createElement("span");dot.className="chat-new-dot";fresh.append(dot,document.createTextNode("NOVA MENSAGEM"));newStack.appendChild(fresh);}
@@ -381,7 +479,7 @@ async function changePriority(){if(!selected)return;const priority=$("prioritySe
 function reopenSelectedConversation(){if(!selected||selected.status!=="respondido")return;const modal=$("reopenConfirmModal");modal.dataset.conversationId=selected.id;modal.style.display="flex";$("cancelReopenConfirmation").focus();}
 function closeReopenConfirmModal(){const modal=$("reopenConfirmModal");modal.style.display="none";delete modal.dataset.conversationId;const button=$("confirmReopenConversation");button.disabled=false;button.textContent="Reabrir conversa";}
 async function confirmReopenSelectedConversation(){const modal=$("reopenConfirmModal"),conversationId=modal.dataset.conversationId;if(!conversationId||!selected||selected.id!==conversationId||selected.status!=="respondido"){closeReopenConfirmModal();notice("A conversa selecionada mudou. Confira a fila antes de reabrir.");return;}const button=$("confirmReopenConversation");button.disabled=true;button.textContent="Reabrindo...";try{await api("/api/chat/admin/management",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reopen",conversationId})});selected.status="pendente";const item=conversations.find(c=>c.id===conversationId);if(item)item.status="pendente";filter="pendente";document.querySelectorAll("[data-filter]").forEach(b=>{const active=b.dataset.filter===filter;b.classList.toggle("active",active);b.setAttribute("aria-pressed",active?"true":"false");});$("currentStatus").textContent="pendente";$("reopenConversation").style.display="none";closeReopenConfirmModal();drawList();notice("Conversa reaberta e devolvida à fila de pendentes.");if($("adminToolsModal").style.display==="flex")await loadAdminTools();await loadConversations();}catch(e){notice(e.message);}finally{if(modal.style.display==="flex"){button.disabled=false;button.textContent="Reabrir conversa";}}}
-function updateQuickReplyPicker(){const select=$("quickReplySelect"),trigger=$("quickReplyTrigger"),label=$("quickReplyLabel"),menu=$("quickReplyMenu");if(!select||!trigger||!label||!menu)return;const current=quickReplies.find(r=>String(r.id)===String(select.value));trigger.disabled=select.disabled||!quickReplies.length;label.textContent=current?current.title:(quickReplies.length?"Escolher modelo":"Nenhum modelo salvo");$("deleteQuickReply").disabled=!current||!selected;menu.innerHTML="";if(!quickReplies.length){const empty=document.createElement("div");empty.className="quick-reply-empty";empty.textContent="Nenhum modelo salvo. Use Salvar modelo para criar um.";menu.appendChild(empty);return;}quickReplies.forEach(reply=>{const option=document.createElement("button");option.type="button";option.className="quick-reply-option";option.setAttribute("role","menuitem");option.setAttribute("aria-current",current&&String(current.id)===String(reply.id)?"true":"false");const title=document.createElement("strong");title.textContent=reply.title||"Resposta rápida";const preview=document.createElement("small");preview.textContent=String(reply.body||"").replace(/\s+/g," ").trim();option.append(title,preview);option.onclick=()=>{select.value=String(reply.id);$("draft").value=reply.body||"";closeQuickReplyMenu();updateQuickReplyPicker();$("draft").focus();};menu.appendChild(option);});}
+function updateQuickReplyPicker(){const select=$("quickReplySelect"),trigger=$("quickReplyTrigger"),label=$("quickReplyLabel"),menu=$("quickReplyMenu");if(!select||!trigger||!label||!menu)return;const current=quickReplies.find(r=>String(r.id)===String(select.value));trigger.disabled=select.disabled||!quickReplies.length;label.textContent=current?current.title:(quickReplies.length?"Escolher modelo":"Nenhum modelo salvo");$("deleteQuickReply").disabled=!current||!selected;menu.innerHTML="";if(!quickReplies.length){const empty=document.createElement("div");empty.className="quick-reply-empty";empty.textContent="Nenhum modelo salvo. Use Salvar modelo para criar um.";menu.appendChild(empty);return;}quickReplies.forEach(reply=>{const option=document.createElement("button");option.type="button";option.className="quick-reply-option";option.setAttribute("role","menuitem");option.setAttribute("aria-current",current&&String(current.id)===String(reply.id)?"true":"false");const title=document.createElement("strong");title.textContent=reply.title||"Resposta rápida";const preview=document.createElement("small");preview.textContent=String(reply.body||"").replace(/\s+/g," ").trim();option.append(title,preview);option.onclick=()=>{select.value=String(reply.id);$("draft").value=reply.body||"";queueDraftSave();closeQuickReplyMenu();updateQuickReplyPicker();$("draft").focus();};menu.appendChild(option);});}
 function closeQuickReplyMenu(){const picker=$("quickReplyPicker"),trigger=$("quickReplyTrigger"),menu=$("quickReplyMenu");if(!picker||!trigger||!menu)return;picker.classList.remove("open");menu.hidden=true;trigger.setAttribute("aria-expanded","false");}
 function toggleQuickReplyManage(){const group=$("quickReplyManage"),toggle=$("quickReplyManageToggle"),actions=$("quickReplyManageActions"),expanded=!group.classList.contains("expanded");group.classList.toggle("expanded",expanded);toggle.textContent=expanded?"−":"＋";toggle.setAttribute("aria-expanded",String(expanded));toggle.setAttribute("aria-label",expanded?"Ocultar ações de modelos":"Mostrar ações de modelos");actions.setAttribute("aria-hidden",String(!expanded));actions.inert=!expanded;}
 function toggleQuickReplyMenu(){const trigger=$("quickReplyTrigger"),picker=$("quickReplyPicker"),menu=$("quickReplyMenu");if(trigger.disabled)return;if(!menu.hidden){closeQuickReplyMenu();return;}menu.hidden=false;picker.classList.add("open");trigger.setAttribute("aria-expanded","true");}
@@ -429,9 +527,9 @@ async function deleteQuickReply(){const id=$("quickReplySelect").value;if(!id)re
   }catch(e){if(selected&&selected.id===id)notice(e.message);}
   finally{messagePollBusy=false;}
  }
- function clearSelection(){closeStickerTray();pauseAudioControls();selected=null;loadedMessages=[];messageCursor=null;statusCursor="";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("messages").innerHTML='<div class="empty">Selecione uma conversa na lista.</div>';$("currentName").textContent="Selecione uma conversa";$("currentInfo").textContent="As mensagens aparecerão aqui.";$("currentStatus").textContent="";$("closeConversation").style.display="none";["draft","stickers","images","audioBtn","send","prioritySelect","openAdminTools","reopenConversation","quickReplySelect","quickReplyTrigger","saveQuickReply","deleteQuickReply"].forEach(id=>{if($(id))$(id).disabled=true;});$("reopenConversation").style.display="none";$("prioritySelect").value="normal";updateQuickReplyPicker();drawList();notice("");}
- async function selectConversation(c){closeStickerTray();pauseAudioControls();selected=c;loadedMessages=[];messageCursor=null;statusCursor="";$("closeConversation").style.display="inline-flex";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("messages").innerHTML="";$("currentName").textContent=c.user_name||"Conta";$("currentInfo").textContent=(c.unit_code?"Unidade: "+c.unit_code+" · ":"")+"Conversa com "+(c.user_role||"conta");$("currentStatus").textContent=c.status||"pendente";["draft","stickers","images","audioBtn","send","prioritySelect","openAdminTools","quickReplySelect","saveQuickReply","deleteQuickReply"].forEach(id=>$(id).disabled=false);updateQuickReplyPicker();$("prioritySelect").value=c.priority||"normal";$("reopenConversation").style.display=c.status==="respondido"?"inline-flex":"none";$("reopenConversation").disabled=c.status!=="respondido";$("deleteQuickReply").disabled=!$("quickReplySelect").value;drawList();await refreshMessages(false);}
- async function send(type,body,attachments,stickerId){if(!selected||busy)return false;busy=true;notice("Enviando resposta...");let persisted=false;try{await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:selected.id,type,body,attachments,stickerId})});persisted=true;$("draft").value="";notice("Mensagem enviada.");try{await refreshMessages(true);}catch(_){}await loadConversations();notice("");return true;}catch(e){notice(persisted?"Mensagem enviada, mas a atualização da conversa falhou. Recarregue para conferir.":e.message);return persisted;}finally{busy=false;}}
+ async function clearSelection(){if(busy||imagePreparationBusy||audioPreparing){notice("Aguarde o envio ou a preparação do anexo terminar antes de sair da conversa.");return;}if(recorder&&recorder.state==="recording"){notice("Finalize ou cancele a gravação antes de sair da conversa.");return;}await saveCurrentDraft();draftRestoreToken++;closeStickerTray();pauseAudioControls();selected=null;suppressDraftUpdates=true;loadedMessages=[];messageCursor=null;statusCursor="";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("draft").value="";$("draftStatus").hidden=true;const manage=$("quickReplyManage"),manageToggle=$("quickReplyManageToggle"),manageActions=$("quickReplyManageActions");manage.classList.remove("expanded");manageToggle.textContent="＋";manageToggle.disabled=true;manageToggle.setAttribute("aria-expanded","false");manageToggle.setAttribute("aria-label","Mostrar ações de modelos");manageActions.setAttribute("aria-hidden","true");manageActions.inert=true;suppressDraftUpdates=false;$("messages").innerHTML='<div class="empty">Selecione uma conversa na lista.</div>';$("currentName").textContent="Selecione uma conversa";$("currentInfo").textContent="As mensagens aparecerão aqui.";$("currentStatus").textContent="";$("closeConversation").style.display="none";["draft","stickers","images","audioBtn","send","prioritySelect","openAdminTools","reopenConversation","quickReplySelect","quickReplyTrigger","saveQuickReply","deleteQuickReply"].forEach(id=>{if($(id))$(id).disabled=true;});$("reopenConversation").style.display="none";$("prioritySelect").value="normal";updateQuickReplyPicker();drawList();notice("");}
+ async function selectConversation(c){if(busy||imagePreparationBusy||audioPreparing){notice("Aguarde o envio ou a preparação do anexo terminar antes de trocar de conversa.");return;}if(recorder&&recorder.state==="recording"){notice("Finalize ou cancele a gravação antes de trocar de conversa.");return;}await saveCurrentDraft();closeStickerTray();pauseAudioControls();selected=c;suppressDraftUpdates=true;loadedMessages=[];messageCursor=null;statusCursor="";$("closeConversation").style.display="inline-flex";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("draft").value="";$("draftStatus").hidden=true;$("messages").innerHTML="";suppressDraftUpdates=false;$("currentName").textContent=c.user_name||"Conta";$("currentInfo").textContent=(c.unit_code?"Unidade: "+c.unit_code+" · ":"")+"Conversa com "+(c.user_role||"conta");$("currentStatus").textContent=c.status||"pendente";["draft","stickers","images","audioBtn","send","prioritySelect","openAdminTools","quickReplySelect","quickReplyTrigger","quickReplyManageToggle","saveQuickReply","deleteQuickReply"].forEach(id=>$(id).disabled=false);$("quickReplyManageToggle").setAttribute("aria-expanded",String($("quickReplyManage").classList.contains("expanded")));updateQuickReplyPicker();$("prioritySelect").value=c.priority||"normal";$("reopenConversation").style.display=c.status==="respondido"?"inline-flex":"none";$("reopenConversation").disabled=c.status!=="respondido";$("deleteQuickReply").disabled=!$("quickReplySelect").value;await restoreDraftForConversation(c.id);drawList();await refreshMessages(false);}
+ async function send(type,body,attachments,stickerId){if(!selected||busy)return false;busy=true;notice("Enviando resposta...");let persisted=false;try{await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:selected.id,type,body,attachments,stickerId})});persisted=true;const previousSuppress=suppressDraftUpdates;suppressDraftUpdates=true;$("draft").value="";if(type==="image")clearImages();if(type==="audio")clearAudio();suppressDraftUpdates=previousSuppress;await saveCurrentDraft();notice("Mensagem enviada.");try{await refreshMessages(true);}catch(_){}await loadConversations();notice("");return true;}catch(e){suppressDraftUpdates=false;notice(persisted?"Mensagem enviada, mas a atualização da conversa falhou. Recarregue para conferir.":e.message);return persisted;}finally{busy=false;}}
  async function upload(file){
   if(!selected)throw new Error("Selecione uma conversa primeiro.");
   const type=file.type.startsWith("image/")?"image":file.type.startsWith("audio/")?"audio":"";
@@ -445,18 +543,18 @@ async function deleteQuickReply(){const id=$("quickReplySelect").value;if(!id)re
   return ticket.file;
  }
  async function compress(file){if(!file.type.startsWith("image/"))throw new Error("Selecione apenas imagens.");const bmp=await createImageBitmap(file),scale=Math.min(1,1800/Math.max(bmp.width,bmp.height)),c=document.createElement("canvas");c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);bmp.close();const blob=await new Promise(ok=>c.toBlob(ok,"image/jpeg",.78));if(!blob)throw new Error("Não foi possível preparar a imagem.");return new File([blob],file.name.replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});}
- function renderPreview(){$("preview").innerHTML="";$("preview").style.display=images.length?"flex":"none";images.forEach((x,i)=>{const w=document.createElement("div");w.className="preview-thumb";const im=document.createElement("img");im.src=x.url;im.alt="Imagem selecionada";im.onclick=()=>zoom(x.url);const rm=document.createElement("button");rm.type="button";rm.className="chat-standard-close chat-preview-remove";rm.setAttribute("aria-label","Remover imagem");rm.title="Remover imagem";rm.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>';rm.onclick=()=>{URL.revokeObjectURL(x.url);images.splice(i,1);renderPreview();};w.append(im,rm);$("preview").appendChild(w);});}
+ function renderPreview(){$("preview").innerHTML="";$("preview").style.display=images.length?"flex":"none";images.forEach((x,i)=>{const w=document.createElement("div");w.className="preview-thumb";const im=document.createElement("img");im.src=x.url;im.alt="Imagem selecionada";im.onclick=()=>zoom(x.url);const rm=document.createElement("button");rm.type="button";rm.className="chat-standard-close chat-preview-remove";rm.setAttribute("aria-label","Remover imagem");rm.title="Remover imagem";rm.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>';rm.onclick=()=>{URL.revokeObjectURL(x.url);images.splice(i,1);renderPreview();};w.append(im,rm);$("preview").appendChild(w);});queueDraftSave();}
  function clearImages(){images.forEach(x=>URL.revokeObjectURL(x.url));images=[];renderPreview();}
  function resetWave(){for(const bar of $("audioLiveWave").children)bar.style.transform="scaleY(.12)";}
  function stopWave(){if(raf)cancelAnimationFrame(raf);raf=0;if(sourceNode){try{sourceNode.disconnect();}catch(_){}sourceNode=null;}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;analyser=null;if(audioContext){const ctx=audioContext;audioContext=null;ctx.close().catch(()=>{});}resetWave();}
  function wave(){if(!analyser)return;const data=new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(data);const bars=$("audioLiveWave").children;for(let i=0;i<bars.length;i++){const start=Math.floor(i*data.length/bars.length),end=Math.max(start+1,Math.floor((i+1)*data.length/bars.length));let sum=0,peak=0;for(let j=start;j<end;j++){const sample=data[j]||0,value=Math.abs(sample);sum+=sample*sample;if(value>peak)peak=value;}const rms=Math.sqrt(sum/(end-start));const level=Math.min(1,Math.max(rms*40,peak*14));const boosted=Math.pow(level,.62);bars[i].style.transform="scaleY("+(0.16+boosted*2.7)+")";}raf=requestAnimationFrame(wave);}
- function clearAudio(){audioPreparationToken++;if(recorder&&recorder.state==="recording"){cancelRecording=true;try{recorder.stop();}catch(_){}}stopWave();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;audioBlob=null;$("audioPlayer").pause();$("audioPlayer").removeAttribute("src");$("audioPlayer").load();$("audioPreview").style.display="none";$("audioRecording").style.display="none";$("audioBtn").classList.remove("recording");$("audioBtn").textContent="● Gravar áudio";}
+ function clearAudio(){audioPreparationToken++;if(recorder&&recorder.state==="recording"){cancelRecording=true;try{recorder.stop();}catch(_){}}stopWave();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;audioBlob=null;$("audioPlayer").pause();$("audioPlayer").removeAttribute("src");$("audioPlayer").load();$("audioPreview").style.display="none";$("audioRecording").style.display="none";$("audioBtn").classList.remove("recording");$("audioBtn").textContent="● Gravar áudio";queueDraftSave();}
  stickers.forEach(s=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.setAttribute("aria-label","Inserir "+s);b.onclick=()=>insertSticker(s);$("stickerTray").appendChild(b);});$("stickerTray").addEventListener("pointerdown",resetStickerIdleTimer);$("stickerTray").addEventListener("pointermove",resetStickerIdleTimer);$("stickerTray").addEventListener("keydown",resetStickerIdleTimer);$("stickerTray").addEventListener("click",()=>{if($("stickerTray").style.display==="flex")resetStickerIdleTimer();});document.addEventListener("click",e=>{if($("stickerTray").style.display==="flex"&&!$("stickerTray").contains(e.target)&&e.target!==$("stickers"))closeStickerTray();});
- $("send").onclick=async()=>{if(images.length){if(busy)return;const caption=$("draft").value.trim();busy=true;try{notice("Enviando imagens...");const out=[];for(const x of images)out.push(await upload(x.file));busy=false;const ok=await send("image",caption,out);if(ok)clearImages();}catch(e){notice(e.message);busy=false;}return;}const v=$("draft").value.trim();if(v)send("text",v,[]);};
- $("draft").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("send").click();}};
+ $("send").onclick=async()=>{if(images.length){if(busy)return;const caption=$("draft").value.trim();busy=true;try{notice("Enviando imagens...");const out=[];for(const x of images)out.push(await upload(x.file));busy=false;await send("image",caption,out);}catch(e){notice(e.message);busy=false;}return;}const v=$("draft").value.trim();if(v)send("text",v,[]);};
+ $("draft").addEventListener("input",queueDraftSave);$("draft").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("send").click();}};
  $("stickers").onclick=()=>{$("stickerTray").style.display==="flex"?closeStickerTray():openStickerTray();};
  $("images").onclick=()=>{closeStickerTray();$("files").click();};
- $("files").onchange=async e=>{try{const chosen=Array.from(e.target.files||[]);if(images.length+chosen.length>3)throw new Error("É possível enviar no máximo 3 imagens por mensagem.");for(const f of chosen){const file=await compress(f);images.push({file,url:URL.createObjectURL(file)});}renderPreview();notice(images.length+" imagem(ns) pronta(s) para envio.");}catch(err){notice(err.message);}finally{e.target.value="";}};
+ $("files").onchange=async e=>{imagePreparationBusy=true;try{const chosen=Array.from(e.target.files||[]);if(images.length+chosen.length>3)throw new Error("É possível enviar no máximo 3 imagens por mensagem.");for(const f of chosen){const file=await compress(f);images.push({file,url:URL.createObjectURL(file)});}renderPreview();notice(images.length+" imagem(ns) pronta(s) para envio.");}catch(err){notice(err.message);}finally{imagePreparationBusy=false;e.target.value="";}};
   $("audioBtn").onclick=async()=>{closeStickerTray();
     if(recorder&&recorder.state==="recording"){$("audioBtn").disabled=true;try{recordingEndedAt=performance.now();recorder.stop();notice("Finalizando gravação...");}catch(e){stopWave();notice("Não foi possível finalizar a gravação.");}return;}
     clearAudio();cancelRecording=false;
@@ -477,26 +575,27 @@ async function deleteQuickReply(){const id=$("quickReplySelect").value;if(!id)re
         stopWave();$("audioRecording").style.display="none";$("audioBtn").classList.remove("recording");
         if(cancelRecording){cancelRecording=false;$("audioBtn").disabled=!selected;$("audioBtn").textContent="● Gravar áudio";return;}
         if(!originalBlob.size){$("audioBtn").disabled=!selected;$("audioBtn").textContent="● Gravar áudio";notice("A gravação ficou vazia. Verifique o microfone e tente novamente.");return;}
-        const preparationToken=++audioPreparationToken;
+        audioPreparing=true;const preparationToken=++audioPreparationToken;
         $("audioBtn").disabled=true;$("audioBtn").textContent="Preparando áudio...";notice("Preparando a duração do áudio...");
         try{
           const preparedBlob=await normalizeRecordedAudio(originalBlob,durationMs);
           if(preparationToken!==audioPreparationToken)return;
           audioBlob=preparedBlob;audioUrl=URL.createObjectURL(audioBlob);$("audioPlayer").src=audioUrl;$("audioPlayer").load();
-          $("audioPreview").style.display="flex";notice("Gravação pronta. A duração já deve aparecer antes da reprodução.");
+          $("audioPreview").style.display="flex";queueDraftSave();notice("Gravação pronta. A duração já deve aparecer antes da reprodução.");
         }catch(error){
           if(preparationToken!==audioPreparationToken)return;
           audioBlob=originalBlob;audioUrl=URL.createObjectURL(audioBlob);$("audioPlayer").src=audioUrl;$("audioPlayer").load();
-          $("audioPreview").style.display="flex";notice("Gravação pronta. O navegador calculará a duração ao carregar o áudio.");
+          $("audioPreview").style.display="flex";queueDraftSave();notice("Gravação pronta. O navegador calculará a duração ao carregar o áudio.");
         }finally{
+          audioPreparing=false;
           if(preparationToken===audioPreparationToken){recordingStartedAt=0;recordingEndedAt=0;$("audioBtn").disabled=!selected;$("audioBtn").textContent="● Gravar áudio";}
         }
       };
       $("audioRecording").style.display="flex";$("audioBtn").classList.add("recording");$("audioBtn").textContent="■ Parar gravação";notice("Gravando áudio...");recordingStartedAt=performance.now();recordingEndedAt=0;recorder.start(200);wave();
     }catch(e){stopWave();$("audioRecording").style.display="none";$("audioBtn").classList.remove("recording");$("audioBtn").textContent="● Gravar áudio";notice(e.message||"Permita o microfone para gravar áudio.");}
   };
- $("audioSend").onclick=async()=>{if(!audioBlob)return;try{const ext=(audioBlob.type.split("/")[1]||"webm").split(";")[0],f=new File([audioBlob],"resposta."+ext,{type:audioBlob.type||"audio/webm"}),item=await upload(f);const ok=await send("audio","",[item]);if(ok)clearAudio();}catch(e){notice(e.message);}};
- $("audioDiscard").onclick=clearAudio;
+ $("audioSend").onclick=async()=>{if(!audioBlob)return;try{const ext=(audioBlob.type.split("/")[1]||"webm").split(";")[0],f=new File([audioBlob],"resposta."+ext,{type:audioBlob.type||"audio/webm"}),item=await upload(f);await send("audio","",[item]);}catch(e){notice(e.message);}};
+ $("audioDiscard").onclick=()=>{clearAudio();queueDraftSave();};
  $("closeConversation").onclick=clearSelection;
  $("openAdminTools").onclick=openAdminTools;$("closeAdminTools").onclick=closeAdminTools;$("saveAdminNote").onclick=saveAdminNote;
  $("adminNoteDraft").addEventListener("input",()=>{$("saveAdminNote").disabled=!selected||!$("adminNoteDraft").value.trim();});
@@ -506,7 +605,7 @@ async function deleteQuickReply(){const id=$("quickReplySelect").value;if(!id)re
  document.addEventListener("click",event=>{const picker=$("quickReplyPicker");if(picker&&!picker.contains(event.target))closeQuickReplyMenu();});
  document.addEventListener("keydown",event=>{if(event.key==="Escape")closeQuickReplyMenu();});
  window.addEventListener("resize",closeQuickReplyMenu);window.addEventListener("scroll",closeQuickReplyMenu,true);
- $("quickReplyManageToggle").onclick=toggleQuickReplyManage;$("saveQuickReply").onclick=saveQuickReply;$("deleteQuickReply").onclick=deleteQuickReply;
+ $("quickReplyManageToggle").onclick=toggleQuickReplyManage;$("saveQuickReply").onclick=saveQuickReply;$("deleteQuickReply").onclick=deleteQuickReply;$("cancelDeleteQuickReply").onclick=closeDeleteQuickReplyModal;$("confirmDeleteQuickReply").onclick=confirmDeleteQuickReply;$("deleteQuickReplyModal").addEventListener("click",event=>{if(event.target===$("deleteQuickReplyModal"))closeDeleteQuickReplyModal();});
  $("openCompletedConversations").onclick=openCompletedConversations;
  $("closeCompletedConversations").onclick=closeCompletedConversations;
 
@@ -514,12 +613,12 @@ async function deleteQuickReply(){const id=$("quickReplySelect").value;if(!id)re
  $("selectAllCompleted").onclick=()=>{const q=$("completedConversationSearch").value.trim().toLocaleLowerCase("pt-BR"),visible=completedConversations.filter(c=>(completedEscape(c.user_name)+" "+completedEscape(c.unit_code)+" "+completedEscape(c.last_body)).toLocaleLowerCase("pt-BR").includes(q)),all=visible.length&&visible.every(c=>completedSelectedIds.has(c.id));visible.forEach(c=>{if(all)completedSelectedIds.delete(c.id);else completedSelectedIds.add(c.id);});drawCompletedConversations();};
  $("deleteCompletedButton").onclick=()=>{if(!completedSelectedIds.size||completedDeleteBusy)return;$("confirmDeleteCompletedDescription").textContent="Você selecionou "+completedSelectedIds.size+" conversa(s). Todas as mensagens e mídias associadas serão apagadas definitivamente do histórico. Esta ação não pode ser desfeita.";$("confirmDeleteCompletedModal").style.display="flex";$("confirmDeleteCompleted").focus();};
  $("cancelDeleteCompleted").onclick=closeCompletedConfirm;$("confirmDeleteCompleted").onclick=deleteSelectedCompletedConversations;
- document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if($("confirmDeleteCompletedModal").style.display==="flex"){e.preventDefault();closeCompletedConfirm();return;}if($("completedConversationsModal").style.display==="flex"){e.preventDefault();closeCompletedConversations();return;}if(selected){e.preventDefault();clearSelection();}});
+ document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if($("deleteQuickReplyModal").style.display==="flex"){e.preventDefault();closeDeleteQuickReplyModal();return;}if($("confirmDeleteCompletedModal").style.display==="flex"){e.preventDefault();closeCompletedConfirm();return;}if($("completedConversationsModal").style.display==="flex"){e.preventDefault();closeCompletedConversations();return;}if(selected){e.preventDefault();clearSelection();}});
  document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>{const active=x===b;x.classList.toggle("active",active);x.setAttribute("aria-pressed",active?"true":"false");});if(selected&&["pendente","respondido"].includes(filter)&&selected.status!==filter)clearSelection();else drawList();});$("search").oninput=()=>{drawList();if(searchTimer)clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadConversations(),350);};$("periodFilter").onchange=drawList;
- document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"||!adminAuthReady)return;loadConversations();if(selected)refreshMessages(!!messageCursor);});
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"){if(selected)saveCurrentDraft();return;}if(!adminAuthReady)return;loadConversations();if(selected)refreshMessages(!!messageCursor);});window.addEventListener("pagehide",()=>{if(selected)saveCurrentDraft();});
  window.APP_AUTH.guard(user=>{
   if(!user||user.role!=="super_admin"){adminAuthReady=false;chatSessionReady=false;return;}
-  adminAuthReady=true;chatSessionReady=true;$("openCompletedConversations").style.display="inline-flex";loadConversations();loadQuickReplies();startPolling();
+  adminAuthReady=true;chatSessionReady=true;$("openCompletedConversations").style.display="inline-flex";loadDraftIndex();loadConversations();loadQuickReplies();startPolling();
  });
 })();
 </script></body></html>

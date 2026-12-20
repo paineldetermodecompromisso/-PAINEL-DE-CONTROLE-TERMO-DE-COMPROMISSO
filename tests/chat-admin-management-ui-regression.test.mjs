@@ -51,8 +51,39 @@ assert.match(html,/lightbox\.addEventListener\("click",event=>\{if\(event\.targe
 assert.doesNotMatch(html,/lightbox\.innerHTML='<button[^>]*modal-close/,"the enlarged-image viewer must not render the X button");
 console.log("PASS: chat admin features are present and new-message alerts remain silent");
 
+
+assert.ok(html.includes('id="quickReplyManageToggle" class="quick-reply-manage-toggle" type="button" disabled aria-expanded="false"'), "model-action expansion must be disabled before selecting a conversation");
+assert.ok(html.includes('"quickReplyManageToggle","saveQuickReply","deleteQuickReply"') && html.includes("forEach(id=>$(id).disabled=false)"), "model-action expansion must be enabled only after opening a conversation");
+assert.ok(html.includes("manageToggle.disabled=true"), "model-action expansion must be disabled again when leaving a conversation");
+assert.ok(html.includes('id="deleteQuickReplyModal"'), "removing a quick reply must use the site custom confirmation modal");
+assert.ok(html.includes("function deleteQuickReply()") && html.includes('modal.style.display="flex"'), "the remove action must open the custom modal");
+assert.ok(html.includes("async function confirmDeleteQuickReply()"), "the custom modal must retain the authenticated delete action");
+const deleteReplyStart=html.indexOf("function deleteQuickReply()");
+const deleteReplyEnd=html.indexOf("function mergeMessageBatch(",deleteReplyStart);
+assert.ok(deleteReplyStart>=0&&deleteReplyEnd>deleteReplyStart);
+assert.doesNotMatch(html.slice(deleteReplyStart,deleteReplyEnd),/confirm\(/, "removing a model must not use the browser-native confirm");
+assert.ok(html.includes("indexedDB.open(DRAFT_DATABASE_NAME,DRAFT_DATABASE_VERSION)"), "drafts must persist in browser IndexedDB");
+assert.ok(html.includes("async function saveCurrentDraft()"), "the current conversation draft must be persisted");
+assert.ok(html.includes("async function restoreDraftForConversation(conversationId)"), "switching back to a conversation must restore its draft");
+assert.ok(html.includes("savedImages=images.map("), "temporary image files must be included in persisted drafts");
+assert.ok(html.includes("savedAudio=audioBlob?{blob:audioBlob.slice("), "temporary audio recordings must be included in persisted drafts");
+assert.ok(html.includes("draftConversationIds.has(String(c.id))"), "the conversation list must identify conversations with unsent drafts");
+assert.ok(html.includes('className="chat-draft-badge"'), "the conversation list must show the red draft marker");
+assert.ok(html.includes('id="draftStatus" class="composer-draft-status"'), "the message composer must show a draft status marker");
+assert.ok(html.includes('$("draft").addEventListener("input",queueDraftSave)'), "typed text and emoji must be persisted as draft content");
+assert.ok(html.includes('option.onclick=()=>{select.value=String(reply.id);$("draft").value=reply.body||"";queueDraftSave();'), "selecting a quick-reply template must also update the draft state");
+assert.ok(html.includes("function renderPreview()") && html.includes("queueDraftSave();"), "image additions and removals must update the draft");
+assert.ok(html.includes('$("audioPreview").style.display="flex";queueDraftSave();'), "a completed audio recording must update the draft");
+assert.ok(html.includes("await saveCurrentDraft();closeStickerTray();pauseAudioControls();selected=c;"), "switching conversations must save the previous draft before clearing the composer");
+assert.ok(html.includes('className="chat-item-status-stack"'), "the red draft badge must sit below the pending/responded status chip");
+assert.ok(html.includes("imagePreparationBusy=false,audioPreparing=false"), "attachment preparation state must be tracked per active conversation");
+assert.ok(html.includes("if(busy||imagePreparationBusy||audioPreparing)"), "conversation switching must wait for media preparation to finish");
+assert.ok(html.includes('window.addEventListener("pagehide",()=>{if(selected)saveCurrentDraft();})'), "the current draft must be flushed when leaving the page");
+console.log("PASS: conversation drafts, quick-reply confirmation, and model-toggle availability are wired");
+
+
 assert.ok(html.includes("grid-template-columns:clamp(380px,40vw,430px) minmax(0,1fr)"), "the conversation sidebar must gain width so all four filters have comfortable side spacing");
-assert.ok(html.includes('id="quickReplyManageToggle" class="quick-reply-manage-toggle" type="button" aria-expanded="false"'), "the model-actions toggle must start collapsed");
+assert.ok(html.includes('id="quickReplyManageToggle" class="quick-reply-manage-toggle" type="button" disabled aria-expanded="false'), "the model-actions toggle must start collapsed");
 assert.ok(html.includes('id="quickReplyManageActions" class="quick-reply-manage-actions" aria-hidden="true" inert'), "save and remove model buttons must start hidden from keyboard and assistive technology");
 assert.ok(html.includes("function toggleQuickReplyManage()") && html.includes("actions.inert=!expanded;"), "the model-actions toggle must expand and collapse accessibly");
 assert.ok(html.includes('$("quickReplyManageToggle").onclick=toggleQuickReplyManage'), "the model-actions toggle must be wired to its state handler");
