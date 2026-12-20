@@ -211,7 +211,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 <script>document.documentElement.classList.add("admin-auth-pending");</script>
 <style>
 html.admin-auth-pending,html.admin-auth-pending body{background:#1c4774!important}
-html.admin-auth-pending body>*:not(#adminAuthOverlay){visibility:hidden!important}
+html.admin-auth-pending body>*:not(#adminAuthOverlay):not(#forcePasswordOverlay){visibility:hidden!important}
 html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:19999;background:linear-gradient(135deg,#1c4774 0%,#597ba6 55%,#1b3e66 100%)}
 #adminAuthOverlay{z-index:20000}
 </style>

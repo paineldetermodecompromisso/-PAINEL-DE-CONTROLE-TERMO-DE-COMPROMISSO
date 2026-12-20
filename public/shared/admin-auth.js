@@ -193,6 +193,10 @@
   const rememberAccountCheckbox = document.getElementById("adminRememberAccount");
   const rememberPasswordCheckbox = document.getElementById("adminRememberPassword");
 
+  function displayAdminAccountLabel(label) {
+    return String(label || "").replace(/\s*\(\d+\s+UNIDADES?\)\s*$/i, "");
+  }
+
   function persistRememberedAccount() {
     if (window.APP_CHAT_ADMIN_ONLY) {
       try {
@@ -264,7 +268,7 @@
           const item=masterOptions[0];
           const option=document.createElement("option");
           option.value=item.key;
-          option.textContent=item.label;
+          option.textContent=displayAdminAccountLabel(item.label);
           option.dataset.role=item.role;
           option.dataset.unitCode=item.unitCode||"";
           option.dataset.userId=item.userId||"";
@@ -277,7 +281,7 @@
         options.forEach(item=>{
           const option=document.createElement("option");
           option.value=item.key;
-          option.textContent=item.label;
+          option.textContent=displayAdminAccountLabel(item.label);
           option.dataset.role=item.role;
           option.dataset.unitCode=item.unitCode||"";
           option.dataset.userId=item.userId||"";
@@ -520,7 +524,6 @@
         } else if (result && result.success) {
           persistRememberedAccount();
           persistRememberedPassword();
-          document.getElementById("adminAuthPassword").value = "";
           authenticated(result.user, false, true);
         } else {
           setError(result && result.error ? result.error : "Não foi possível autenticar.");
