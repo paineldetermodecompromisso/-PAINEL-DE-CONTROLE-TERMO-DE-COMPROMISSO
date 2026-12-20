@@ -49,6 +49,16 @@ test('prioridade reconhece grafias em minúsculas e a variante UFR de Pinheiro',
   ]);
 });
 
+test('prioridade reconhece CME/Imperatriz com barra e UFR de Pinheiro', () => {
+  const sortUnits = getUnitSorter();
+  assert.deepEqual(Array.from(sortUnits(['UFR DE PINHEIRO', 'UPR DE OUTRA UNIDADE', 'CME/IMPERATRIZ', 'SME'])), [
+    'SME',
+    'CME/IMPERATRIZ',
+    'UFR DE PINHEIRO',
+    'UPR DE OUTRA UNIDADE',
+  ]);
+});
+
 test('preencherFiltros usa a lista priorizada sem alterar os outros seletores', () => {
   assert.match(adminHtml, /ordenarUnidadesFiltro\(filtros && filtros\.unidades\)\.forEach/);
   assert.match(adminHtml, /filtros\.situacoes\.forEach/);

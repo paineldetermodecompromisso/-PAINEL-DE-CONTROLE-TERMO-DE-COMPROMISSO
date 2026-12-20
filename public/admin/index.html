@@ -1202,8 +1202,8 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           .replace(/\s+/g, ' ')
           .trim();
         if (unidade === 'SME') return 0;
-        if (unidade === 'CME - IMPERATRIZ') return 1;
-        if (unidade === 'UPR DE PINHEIRO' || unidade === 'UFR DE PINHEIRO') return 2;
+        if (unidade.startsWith('CME') && unidade.includes('IMPERATRIZ')) return 1;
+        if ((unidade.startsWith('UPR') || unidade.startsWith('UFR')) && unidade.includes('PINHEIRO')) return 2;
         return 3;
       };
       return (Array.isArray(unidades) ? unidades : [])
