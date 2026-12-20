@@ -53,6 +53,29 @@
     .btn-cache { background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.3); padding: 7px 14px; border-radius: 10px; font-size: 11px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; font-family: 'Inter', sans-serif; white-space: nowrap; text-transform: uppercase; }
     .btn-cache:hover { background: rgba(255,255,255,0.24); }
 
+    .admin-greeting-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-height: 50px;
+      margin: 0 0 14px;
+      padding: 10px 18px;
+      box-sizing: border-box;
+      border: 1px solid #c7dafc;
+      border-left: 4px solid var(--blue);
+      border-radius: 13px;
+      background: linear-gradient(90deg, #eaf3ff 0%, #f8fbff 100%);
+      color: var(--navy-1);
+      box-shadow: var(--shadow);
+    }
+    .admin-greeting-emoji { font-size: 21px; line-height: 1; flex: 0 0 auto; }
+    .admin-greeting-text { font-size: 15px; font-weight: 800; line-height: 1.35; }
+    @media (max-width: 700px) {
+      .admin-greeting-bar { min-height: 44px; padding: 9px 13px; gap: 9px; }
+      .admin-greeting-text { font-size: 13px; }
+    }
+
     /* ===== CARDS DE ESTATÍSTICA ===== */
     .stats-grid-header { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 12px; }
     .stat-card { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--blue); border-radius: 14px; padding: 14px 18px; text-align: left; transition: all 0.25s ease; cursor: pointer; box-shadow: var(--shadow); display: flex; flex-direction: column-reverse; gap: 4px; }
@@ -689,6 +712,10 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
         </div>
       </div>
     </div>
+    <div class="admin-greeting-bar" id="adminGreetingBar" role="group" aria-label="Saudação do administrador">
+      <span class="admin-greeting-emoji" id="adminGreetingEmoji" aria-hidden="true">☀️</span>
+      <strong class="admin-greeting-text" id="adminGreetingText">Bom dia, Administrador</strong>
+    </div>
 
     <!-- ESTATÍSTICAS -->
     <div class="stats-grid-header">
@@ -1109,6 +1136,57 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       toastTimeout = setTimeout(function() { toast.className = 'toast-message'; }, 3000);
     }
 
+    function capitalizarNomeSaudacaoAdmin(valor) {
+      return String(valor || "")
+        .toLocaleLowerCase("pt-BR")
+        .replace(/(^|[\s-])([a-zá-ú])/g, function(_, separador, letra) {
+          return separador + letra.toLocaleUpperCase("pt-BR");
+        })
+        .replace(/\b(da|de|do|das|dos)\b/gi, function(preposicao) {
+          return preposicao.toLocaleLowerCase("pt-BR");
+        })
+        .replace(/\bUpr\b/g, "UPR");
+    }
+
+    function formatarNomeSaudacaoAdmin(user) {
+      const perfil = String((user && user.role) || "").toLowerCase();
+      const nomePerfil = String((user && user.displayName) || "").trim();
+      if (perfil === "super_admin") {
+        return capitalizarNomeSaudacaoAdmin(nomePerfil.replace(/^ADMINISTRADOR MASTER\s*[-–—]\s*/i, "")) || "Yuri Cruz";
+      }
+      if (perfil === "sme") return "Sr. Inácio";
+      if (perfil === "cme") return "Sr. Renato";
+      if (perfil === "supervisor") return "Supervisão";
+      if (perfil === "supervisor_cme") return "Supervisão - CME";
+      if (perfil === "director") {
+        const unidade = nomePerfil.replace(/^DIRETOR\s*[-–—]\s*/i, "").trim();
+        return unidade ? "Diretor da " + capitalizarNomeSaudacaoAdmin(unidade) : "Diretor";
+      }
+      if (perfil === "admin") return "Administrador";
+      return capitalizarNomeSaudacaoAdmin(nomePerfil) || "Administrador";
+    }
+
+    function obterPeriodoSaudacaoAdmin(hora) {
+      const horaLocal = Number(hora);
+      if (horaLocal >= 5 && horaLocal < 12) return { mensagem: "Bom dia", emoji: "☀️" };
+      if (horaLocal >= 12 && horaLocal < 18) return { mensagem: "Boa tarde", emoji: "🌤️" };
+      return { mensagem: "Boa noite", emoji: "🌙" };
+    }
+
+    function atualizarSaudacaoAdmin() {
+      const texto = document.getElementById("adminGreetingText");
+      const icone = document.getElementById("adminGreetingEmoji");
+      if (!texto || !icone) return;
+      const hora = Number(new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Fortaleza", hour: "2-digit", hourCycle: "h23"
+      }).format(new Date()));
+      const periodo = obterPeriodoSaudacaoAdmin(hora);
+      const nome = formatarNomeSaudacaoAdmin(window.APP_AUTH_USER || {});
+      const mensagem = periodo.mensagem + ", " + nome;
+      if (texto.textContent !== mensagem) texto.textContent = mensagem;
+      if (icone.textContent !== periodo.emoji) icone.textContent = periodo.emoji;
+    }
+
     function atualizarTimerDisplay() {
       const agora = new Date();
       const fuso = "America/Fortaleza";
@@ -1124,6 +1202,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       document.getElementById("clockTime").textContent = hora;
       document.getElementById("clockWeekday").textContent = diaSemana.toLocaleUpperCase("pt-BR");
       document.getElementById("clockDate").textContent = data.toLocaleUpperCase("pt-BR");
+      atualizarSaudacaoAdmin();
     }
 
     function isMariaDaPenha(valor) {

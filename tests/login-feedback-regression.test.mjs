@@ -41,11 +41,43 @@ for (const [screen, html] of [['login principal', rootHtml], ['/unidades/', unit
   });
 }
 
-test('/unidades/: usa sua confirmação própria sem mensagem verde adicional', () => {
+test('/unidades/: mantém a animação de entrada, sem modal verde adicional, e exibe o acesso admin', () => {
   assert.ok(unitsHtml.includes('function loginAnimSucesso(fn)'));
   assert.ok(unitsHtml.includes('function loginTerminal(unidade,fim)'));
   assert.ok(!unitsHtml.includes('mostrarFeedbackLogin("Acesso confirmado com sucesso!","success")'));
-  assert.ok(unitsHtml.includes('CONTROLE GERAL | ADMIN'));
+  assert.ok(!unitsHtml.includes("mostrarModalInfo('LOGIN REALIZADO COM SUCESSO!'"));
+  assert.ok(unitsHtml.includes('CONTROLE GERAL / ADMIN'));
+});
+
+test('/admin/: saudação superior usa perfil autenticado e horário de São Luís', () => {
+  const greetingPosition = adminHtml.indexOf('id="adminGreetingBar"');
+  const statsPosition = adminHtml.indexOf('<!-- ESTATÍSTICAS -->');
+  assert.ok(greetingPosition >= 0 && greetingPosition < statsPosition);
+  assert.ok(adminHtml.includes('window.APP_AUTH_USER || {}'));
+  assert.ok(adminHtml.includes('timeZone: "America/Fortaleza"'));
+  assert.ok(adminHtml.includes('atualizarSaudacaoAdmin();'));
+
+  const nameHelperMatch = adminHtml.match(/function capitalizarNomeSaudacaoAdmin\(valor\)\s*\{[\s\S]*?\n    \}/);
+  const formatterMatch = adminHtml.match(/function formatarNomeSaudacaoAdmin\(user\)\s*\{[\s\S]*?\n    \}/);
+  const periodMatch = adminHtml.match(/function obterPeriodoSaudacaoAdmin\(hora\)\s*\{[\s\S]*?\n    \}/);
+  assert.ok(nameHelperMatch && formatterMatch && periodMatch);
+  const nameHelper = vm.runInNewContext('(' + nameHelperMatch[0] + ')');
+  const formatter = vm.runInNewContext('(' + formatterMatch[0] + ')', { capitalizarNomeSaudacaoAdmin: nameHelper });
+  const period = vm.runInNewContext('(' + periodMatch[0] + ')');
+
+  assert.equal(formatter({ role: 'super_admin', displayName: 'ADMINISTRADOR MASTER - YURI CRUZ' }), 'Yuri Cruz');
+  assert.equal(formatter({ role: 'sme', displayName: 'SR. INÁCIO - SME' }), 'Sr. Inácio');
+  assert.equal(formatter({ role: 'cme', displayName: 'SR. RENATO - CME' }), 'Sr. Renato');
+  assert.equal(formatter({ role: 'supervisor', displayName: 'SUPERVISÃO' }), 'Supervisão');
+  assert.equal(formatter({ role: 'supervisor_cme', displayName: 'SUPERVISÃO - CME' }), 'Supervisão - CME');
+  assert.equal(formatter({ role: 'director', displayName: 'DIRETOR - UPR DE AÇAILÂNDIA' }), 'Diretor da UPR de Açailândia');
+
+  assert.equal(period(8).mensagem, 'Bom dia');
+  assert.equal(period(8).emoji, '☀️');
+  assert.equal(period(14).mensagem, 'Boa tarde');
+  assert.equal(period(14).emoji, '🌤️');
+  assert.equal(period(21).mensagem, 'Boa noite');
+  assert.equal(period(21).emoji, '🌙');
 });
 
 test('perfis de supervisão não exibem contagem de unidades no seletor', () => {
