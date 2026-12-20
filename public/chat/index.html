@@ -165,6 +165,28 @@
 @media(max-width:1050px) and (min-width:761px){.layout{grid-template-columns:355px minmax(0,1fr)}}
 @media(max-width:760px){.layout{grid-template-columns:1fr;grid-template-rows:minmax(140px,30%) minmax(0,1fr)}.filters button{padding:8px 5px;font-size:9px}}
 @media(prefers-reduced-motion:reduce){#imageLightbox,#imageLightbox img{transition:none}#imageLightbox img{transform:none}.bubble p.emoji-only{font-size:32px}}
+
+
+/* Ajustes de espaçamento dos filtros e expansão suave das ações de modelos. */
+@media (min-width:761px){
+ .layout{grid-template-columns:clamp(380px,40vw,430px) minmax(0,1fr)}
+}
+.filters{gap:8px}
+.filters button{padding-left:8px;padding-right:8px;font-size:9.5px;letter-spacing:0}
+.tools .quick-reply-manage{display:inline-flex;align-items:center;gap:0;flex:0 0 auto;min-width:0}
+.tools .quick-reply-manage-toggle{display:inline-flex;align-items:center;justify-content:center;width:37px;height:37px;min-height:37px;flex:0 0 37px;padding:0;border-radius:10px;font-size:20px;line-height:1;background:linear-gradient(180deg,#edf7fb,#dcecf5);border-color:#b9d1e0;color:#145b80;transition:transform .18s,box-shadow .18s,background .18s}
+.tools .quick-reply-manage-actions{display:flex;align-items:center;gap:7px;width:0;max-width:0;flex:0 0 auto;min-width:0;overflow:hidden;opacity:0;transform:translateX(-8px);pointer-events:none;transition:width .24s ease,max-width .24s ease,opacity .18s ease,transform .24s ease}
+.tools .quick-reply-manage.expanded{gap:7px}
+.tools .quick-reply-manage.expanded .quick-reply-manage-actions{width:235px;max-width:235px;opacity:1;transform:translateX(0);pointer-events:auto}
+.tools .quick-reply-manage-actions button,.tools #saveQuickReply,.tools #deleteQuickReply{display:inline-flex;align-items:center;justify-content:center;height:37px;min-height:37px;box-sizing:border-box;padding:0 10px;line-height:1.1;white-space:nowrap;flex:0 0 auto}
+.tools > #stickers,.tools > #images,.tools > #audioBtn{height:37px;min-height:37px;box-sizing:border-box}
+@media (prefers-reduced-motion:reduce){
+ .tools .quick-reply-manage-actions,.tools .quick-reply-manage-toggle{transition:none}
+}
+@media (max-width:760px){
+ .filters{gap:5px}
+ .filters button{padding-left:4px;padding-right:4px;font-size:clamp(8px,2.6vw,9px)}
+}
 </style>
 </head><body>
 <div class="page"><header class="header"><div><h1>Central do Chat Geral</h1><p>SEAP Maranhão · Atendimento centralizado por Yuri Cruz</p></div><div class="auth-page-actions"><button id="openCompletedConversations" class="auth-nav-button auth-nav-conversations" type="button" aria-haspopup="dialog" aria-controls="completedConversationsModal" style="display:none">▣ CONVERSAS</button></div></header>
@@ -184,7 +206,7 @@
  </button>
  <div id="quickReplyMenu" class="quick-reply-menu" role="menu" aria-label="Modelos de resposta rápida" hidden></div>
  <select id="quickReplySelect" aria-hidden="true" tabindex="-1" hidden disabled><option value="">Respostas rápidas...</option></select>
-</div><button id="saveQuickReply" type="button" disabled>Salvar modelo</button><button id="deleteQuickReply" type="button" disabled>Remover modelo</button><button id="stickers" aria-controls="stickerTray" aria-expanded="false" disabled>☺ Figurinhas</button><button id="images" disabled>▧ Imagens</button><button id="audioBtn" disabled>● Gravar áudio</button><button id="send" class="send" disabled>Enviar resposta</button><input id="files" type="file" accept="image/*" multiple hidden></div><div id="notice"></div></div></main></div></div>
+</div><div id="quickReplyManage" class="quick-reply-manage"><button id="quickReplyManageToggle" class="quick-reply-manage-toggle" type="button" aria-expanded="false" aria-controls="quickReplyManageActions" aria-label="Mostrar ações de modelos">＋</button><div id="quickReplyManageActions" class="quick-reply-manage-actions" aria-hidden="true" inert><button id="saveQuickReply" type="button" disabled>Salvar modelo</button><button id="deleteQuickReply" type="button" disabled>Remover modelo</button></div></div><button id="stickers" aria-controls="stickerTray" aria-expanded="false" disabled>☺ Figurinhas</button><button id="images" disabled>▧ Imagens</button><button id="audioBtn" disabled>● Gravar áudio</button><button id="send" class="send" disabled>Enviar resposta</button><input id="files" type="file" accept="image/*" multiple hidden></div><div id="notice"></div></div></main></div></div>
 
 <div id="reopenConfirmModal" class="chat-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="reopenConfirmTitle" style="display:none">
  <div class="chat-confirm-card">
@@ -361,6 +383,7 @@ function closeReopenConfirmModal(){const modal=$("reopenConfirmModal");modal.sty
 async function confirmReopenSelectedConversation(){const modal=$("reopenConfirmModal"),conversationId=modal.dataset.conversationId;if(!conversationId||!selected||selected.id!==conversationId||selected.status!=="respondido"){closeReopenConfirmModal();notice("A conversa selecionada mudou. Confira a fila antes de reabrir.");return;}const button=$("confirmReopenConversation");button.disabled=true;button.textContent="Reabrindo...";try{await api("/api/chat/admin/management",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({action:"reopen",conversationId})});selected.status="pendente";const item=conversations.find(c=>c.id===conversationId);if(item)item.status="pendente";filter="pendente";document.querySelectorAll("[data-filter]").forEach(b=>{const active=b.dataset.filter===filter;b.classList.toggle("active",active);b.setAttribute("aria-pressed",active?"true":"false");});$("currentStatus").textContent="pendente";$("reopenConversation").style.display="none";closeReopenConfirmModal();drawList();notice("Conversa reaberta e devolvida à fila de pendentes.");if($("adminToolsModal").style.display==="flex")await loadAdminTools();await loadConversations();}catch(e){notice(e.message);}finally{if(modal.style.display==="flex"){button.disabled=false;button.textContent="Reabrir conversa";}}}
 function updateQuickReplyPicker(){const select=$("quickReplySelect"),trigger=$("quickReplyTrigger"),label=$("quickReplyLabel"),menu=$("quickReplyMenu");if(!select||!trigger||!label||!menu)return;const current=quickReplies.find(r=>String(r.id)===String(select.value));trigger.disabled=select.disabled||!quickReplies.length;label.textContent=current?current.title:(quickReplies.length?"Escolher modelo":"Nenhum modelo salvo");$("deleteQuickReply").disabled=!current||!selected;menu.innerHTML="";if(!quickReplies.length){const empty=document.createElement("div");empty.className="quick-reply-empty";empty.textContent="Nenhum modelo salvo. Use Salvar modelo para criar um.";menu.appendChild(empty);return;}quickReplies.forEach(reply=>{const option=document.createElement("button");option.type="button";option.className="quick-reply-option";option.setAttribute("role","menuitem");option.setAttribute("aria-current",current&&String(current.id)===String(reply.id)?"true":"false");const title=document.createElement("strong");title.textContent=reply.title||"Resposta rápida";const preview=document.createElement("small");preview.textContent=String(reply.body||"").replace(/\s+/g," ").trim();option.append(title,preview);option.onclick=()=>{select.value=String(reply.id);$("draft").value=reply.body||"";closeQuickReplyMenu();updateQuickReplyPicker();$("draft").focus();};menu.appendChild(option);});}
 function closeQuickReplyMenu(){const picker=$("quickReplyPicker"),trigger=$("quickReplyTrigger"),menu=$("quickReplyMenu");if(!picker||!trigger||!menu)return;picker.classList.remove("open");menu.hidden=true;trigger.setAttribute("aria-expanded","false");}
+function toggleQuickReplyManage(){const group=$("quickReplyManage"),toggle=$("quickReplyManageToggle"),actions=$("quickReplyManageActions"),expanded=!group.classList.contains("expanded");group.classList.toggle("expanded",expanded);toggle.textContent=expanded?"−":"＋";toggle.setAttribute("aria-expanded",String(expanded));toggle.setAttribute("aria-label",expanded?"Ocultar ações de modelos":"Mostrar ações de modelos");actions.setAttribute("aria-hidden",String(!expanded));actions.inert=!expanded;}
 function toggleQuickReplyMenu(){const trigger=$("quickReplyTrigger"),picker=$("quickReplyPicker"),menu=$("quickReplyMenu");if(trigger.disabled)return;if(!menu.hidden){closeQuickReplyMenu();return;}menu.hidden=false;picker.classList.add("open");trigger.setAttribute("aria-expanded","true");}
 async function loadQuickReplies(){try{const d=await api("/api/chat/admin/management?kind=replies");quickReplies=Array.isArray(d.replies)?d.replies:[];const select=$("quickReplySelect"),current=select.value;select.innerHTML='<option value="">Respostas rápidas...</option>';quickReplies.forEach(r=>{const option=document.createElement("option");option.value=r.id;option.textContent=r.title;select.appendChild(option);});select.value=quickReplies.some(r=>String(r.id)===String(current))?current:"";updateQuickReplyPicker();}catch(e){notice("Nao foi possivel carregar as respostas rapidas: "+e.message);}}
 async function saveQuickReply(){const body=$("draft").value.trim();if(!body)return notice("Escreva a resposta antes de salvar um modelo.");const title=prompt("Nome da resposta rapida:");if(!title||!title.trim())return;try{await api("/api/chat/admin/management?kind=reply",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({title:title.trim(),body})});await loadQuickReplies();notice("Resposta rapida salva.");}catch(e){notice(e.message);}}
@@ -483,7 +506,7 @@ async function deleteQuickReply(){const id=$("quickReplySelect").value;if(!id)re
  document.addEventListener("click",event=>{const picker=$("quickReplyPicker");if(picker&&!picker.contains(event.target))closeQuickReplyMenu();});
  document.addEventListener("keydown",event=>{if(event.key==="Escape")closeQuickReplyMenu();});
  window.addEventListener("resize",closeQuickReplyMenu);window.addEventListener("scroll",closeQuickReplyMenu,true);
- $("saveQuickReply").onclick=saveQuickReply;$("deleteQuickReply").onclick=deleteQuickReply;
+ $("quickReplyManageToggle").onclick=toggleQuickReplyManage;$("saveQuickReply").onclick=saveQuickReply;$("deleteQuickReply").onclick=deleteQuickReply;
  $("openCompletedConversations").onclick=openCompletedConversations;
  $("closeCompletedConversations").onclick=closeCompletedConversations;
 

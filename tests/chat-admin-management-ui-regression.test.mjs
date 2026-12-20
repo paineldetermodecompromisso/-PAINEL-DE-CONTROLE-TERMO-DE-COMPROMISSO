@@ -50,3 +50,11 @@ assert.match(html,/function closeZoom\(\)/,"the image viewer must animate its cl
 assert.match(html,/lightbox\.addEventListener\("click",event=>\{if\(event\.target===lightbox\)closeZoom\(\);\}\)/,"clicking outside the enlarged image must close the viewer");
 assert.doesNotMatch(html,/lightbox\.innerHTML='<button[^>]*modal-close/,"the enlarged-image viewer must not render the X button");
 console.log("PASS: chat admin features are present and new-message alerts remain silent");
+
+assert.ok(html.includes("grid-template-columns:clamp(380px,40vw,430px) minmax(0,1fr)"), "the conversation sidebar must gain width so all four filters have comfortable side spacing");
+assert.ok(html.includes('id="quickReplyManageToggle" class="quick-reply-manage-toggle" type="button" aria-expanded="false"'), "the model-actions toggle must start collapsed");
+assert.ok(html.includes('id="quickReplyManageActions" class="quick-reply-manage-actions" aria-hidden="true" inert'), "save and remove model buttons must start hidden from keyboard and assistive technology");
+assert.ok(html.includes("function toggleQuickReplyManage()") && html.includes("actions.inert=!expanded;"), "the model-actions toggle must expand and collapse accessibly");
+assert.ok(html.includes('$("quickReplyManageToggle").onclick=toggleQuickReplyManage'), "the model-actions toggle must be wired to its state handler");
+assert.ok(html.includes("width:235px;max-width:235px;opacity:1;transform:translateX(0);pointer-events:auto"), "model actions must expand smoothly and push the media controls aside");
+assert.ok(html.includes("height:37px;min-height:37px;box-sizing:border-box"), "model action buttons and media controls must share the same toolbar height");
