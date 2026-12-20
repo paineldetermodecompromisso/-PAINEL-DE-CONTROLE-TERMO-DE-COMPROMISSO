@@ -64,3 +64,51 @@ test('scripts inline das duas rotas continuam sintaticamente válidos', () => {
     assert.ok(index > 0, file + ': ao menos um script inline deve existir');
   }
 });
+
+
+function getObservationsCounter(html) {
+  const start = html.indexOf('function atualizarContadorObservacoesTermo(input){');
+  const end = html.indexOf('\nfunction formatarTelefone(', start);
+  assert.ok(start >= 0 && end > start, 'contador de observações deve estar presente');
+  const counter = {
+    textContent: '',
+    classes: new Set(),
+    classList: {
+      remove(...names) { for (const name of names) counter.classes.delete(name); },
+      add(...names) { for (const name of names) counter.classes.add(name); }
+    }
+  };
+  const document = { getElementById(id) { return id === 'termoObservacoesContador' ? counter : null; } };
+  const update = new Function('document', html.slice(start, end) + '\nreturn atualizarContadorObservacoesTermo;')(document);
+  return { update, counter };
+}
+
+test('contador de observações respeita 500 caracteres e muda de cor perto do limite', () => {
+  for (const [file, html] of pages) {
+    assert.match(html, /id="termoObservacoes"[^>]*maxlength="500"/);
+    assert.match(html, /id="termoObservacoesContador"[^>]*class="termo-obs-contador"/);
+    assert.match(html, /atualizarContadorObservacoesTermo\(this\)/);
+    const { update, counter } = getObservationsCounter(html);
+    const input = { value: 'x'.repeat(399) };
+    update(input);
+    assert.equal(counter.textContent, '399 de 500 caracteres', file + ': contagem normal');
+    assert.equal(counter.classes.has('aviso'), false);
+    assert.equal(counter.classes.has('limite'), false);
+    input.value = 'x'.repeat(400);
+    update(input);
+    assert.equal(counter.classes.has('aviso'), true, file + ': aviso laranja a partir de 400');
+    input.value = 'x'.repeat(474);
+    update(input);
+    assert.equal(counter.classes.has('aviso'), true);
+    assert.equal(counter.classes.has('limite'), false);
+    input.value = 'x'.repeat(475);
+    update(input);
+    assert.equal(counter.classes.has('aviso'), false);
+    assert.equal(counter.classes.has('limite'), true, file + ': alerta vermelho a partir de 475');
+    input.value = 'x'.repeat(550);
+    update(input);
+    assert.equal(input.value.length, 500, file + ': limite efetivo também protege valor programático');
+    assert.equal(counter.textContent, '500 de 500 caracteres');
+    assert.equal(counter.classes.has('limite'), true);
+  }
+});

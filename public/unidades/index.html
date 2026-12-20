@@ -575,6 +575,9 @@
     .termo-sub-itens.alerta-vazio { border: 2px solid #dc3545; background: #fff5f5; border-radius: 8px; padding: 5px; }
     .termo-obs-container { display: flex; flex-direction: column; }
     .termo-obs-container textarea { flex: 1; min-height: 100%; resize: none; }
+    .termo-obs-contador { display: block; align-self: flex-end; margin-top: 5px; color: #64748b; font-size: 10px; font-weight: 700; line-height: 1.3; transition: color .15s ease; }
+    .termo-obs-contador.aviso { color: #d97706; }
+    .termo-obs-contador.limite { color: #dc2626; }
     .termo-titulo-servico { font-size: 11px; font-weight: 700; color: #555; text-transform: uppercase; margin-bottom: 3px; }
     .termo-titulo-servico-sub { font-size: 9px; font-weight: 500; color: #777; margin-bottom: 8px; }
     .termo-servidor-matricula-row { display: flex; gap: 8px; }
@@ -1173,7 +1176,8 @@ body [contenteditable=""] {
           <div class="termo-obs-container">
             <div class="form-group" style="flex:1;display:flex;flex-direction:column;">
               <label>OBSERVAÇÕES ADICIONAIS</label>
-              <textarea id="termoObservacoes" placeholder="Outras informações se necessário..." oninput="this.value = this.value.toUpperCase();" style="flex:1;min-height:100%;resize:none;width:100%;" maxlength="50"></textarea>
+              <textarea id="termoObservacoes" placeholder="Outras informações se necessário..." oninput="this.value = this.value.toUpperCase(); atualizarContadorObservacoesTermo(this);" style="flex:1;min-height:100%;resize:none;width:100%;" maxlength="500" aria-describedby="termoObservacoesContador"></textarea>
+              <small id="termoObservacoesContador" class="termo-obs-contador">0 de 500 caracteres</small>
             </div>
           </div>
         </div>
@@ -1747,6 +1751,17 @@ function atualizarFeedbackCPF(input, validarIncompleto){
   feedback.className = 'termo-cpf-feedback valido';
   return true;
 }
+function atualizarContadorObservacoesTermo(input){
+  if(!input) return;
+  if(input.value.length > 500) input.value = input.value.slice(0, 500);
+  const contador = document.getElementById('termoObservacoesContador');
+  if(!contador) return;
+  const quantidade = String(input.value || '').length;
+  contador.textContent = quantidade + ' de 500 caracteres';
+  contador.classList.remove('aviso', 'limite');
+  if(quantidade >= 475) contador.classList.add('limite');
+  else if(quantidade >= 400) contador.classList.add('aviso');
+}
 function formatarTelefone(input){let v=input.value.replace(/\D/g,'');if(v.length>11)v=v.substring(0,11);if(v.length>0)v='('+v;if(v.length>3)v=v.substring(0,3)+') '+v.substring(3);if(v.length>10)v=v.substring(0,10)+'-'+v.substring(10);input.value=v;}
 
 function formatarNomeProprio(str){
@@ -2242,6 +2257,7 @@ function abrirModalGerarTermo(registro){
   document.getElementById('termoServidorNome').value = '';
   document.getElementById('termoServidorMatriculaNum').value = '';
   document.getElementById('termoObservacoes').value = '';
+  atualizarContadorObservacoesTermo(document.getElementById('termoObservacoes'));
   document.getElementById('termoFormAlerta').style.display = 'none';
   document.getElementById('termoOpcoesOcultas').classList.remove('visivel');
   document.getElementById('termoSubItensEquipamento').classList.remove('visivel');
@@ -2697,6 +2713,7 @@ function limparFormularioTermo(){
   document.getElementById('termoServidorNome').value = '';
   document.getElementById('termoServidorMatriculaNum').value = '';
   document.getElementById('termoObservacoes').value = '';
+  atualizarContadorObservacoesTermo(document.getElementById('termoObservacoes'));
   document.getElementById('termoFormAlerta').style.display = 'none';
   document.getElementById('termoOpcoesOcultas').classList.remove('visivel');
   document.getElementById('termoSubItensEquipamento').classList.remove('visivel');
