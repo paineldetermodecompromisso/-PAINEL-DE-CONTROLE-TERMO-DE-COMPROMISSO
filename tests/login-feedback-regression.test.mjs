@@ -86,6 +86,69 @@ test('/admin/: saudação superior usa perfil autenticado e horário de São Lu�
   assert.equal(period(21).emoji, '🌙');
 });
 
+test('perfil administrativo escolhido é salvo automaticamente e restaurado somente se continuar ativo', () => {
+  assert.ok(!authScript.includes('adminRememberAccount'));
+  assert.ok(authScript.includes('O último perfil selecionado será lembrado neste dispositivo.'));
+  assert.ok(authScript.includes('restoreRememberedAccount(options);'));
+  assert.ok(authScript.includes('adminAccountSelect.addEventListener("change",persistRememberedAccount);'));
+
+  const persistMatch = authScript.match(/function persistRememberedAccount\(\)\s*\{[\s\S]*?\n  \}/);
+  const restoreMatch = authScript.match(/function restoreRememberedAccount\(options\)\s*\{[\s\S]*?\n  \}/);
+  const credentialsMatch = authScript.match(/function restoreAdminCredentials\(\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(persistMatch && restoreMatch && credentialsMatch);
+
+  const profileKey = 'painel_tc_admin_perfil_unidade_v1';
+  const rememberKey = 'painel_tc_admin_lembrar_perfil_unidade_v1';
+  const values = new Map([[rememberKey, '1']]);
+  const storage = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); }
+  };
+  const context = {
+    window: { APP_CHAT_ADMIN_ONLY: false },
+    localStorage: storage,
+    adminAccountSelect: { value: 'profile-director-01' },
+    ADMIN_ACCOUNT_KEY: profileKey,
+    ADMIN_REMEMBER_ACCOUNT_KEY: rememberKey
+  };
+
+  vm.runInNewContext(persistMatch[0] + '; persistRememberedAccount();', context);
+  assert.equal(values.get(profileKey), 'profile-director-01');
+  assert.equal(values.has(rememberKey), false);
+
+  context.adminAccountSelect.value = '';
+  vm.runInNewContext(persistMatch[0] + '; persistRememberedAccount();', context);
+  assert.equal(values.get(profileKey), 'profile-director-01');
+
+  vm.runInNewContext(restoreMatch[0] + '; restoreRememberedAccount(options);', {
+    ...context,
+    options: [{ key: 'other-profile' }, { key: 'profile-director-01' }]
+  });
+  assert.equal(context.adminAccountSelect.value, 'profile-director-01');
+
+  values.set(profileKey, 'inactive-profile');
+  context.adminAccountSelect.value = '';
+  vm.runInNewContext(restoreMatch[0] + '; restoreRememberedAccount(options);', {
+    ...context,
+    options: [{ key: 'other-profile' }]
+  });
+  assert.equal(values.has(profileKey), false);
+  assert.equal(context.adminAccountSelect.value, '');
+
+  values.set(profileKey, 'profile-chat');
+  context.window.APP_CHAT_ADMIN_ONLY = true;
+  vm.runInNewContext(persistMatch[0] + '; persistRememberedAccount();', context);
+  assert.equal(values.has(profileKey), false);
+  values.set(profileKey, 'profile-chat');
+  context.rememberPasswordCheckbox = { checked: false };
+  context.adminPasswordInput = { value: '' };
+  context.ADMIN_PASSWORD_KEY = 'admin-password';
+  context.ADMIN_REMEMBER_PASSWORD_KEY = 'remember-password';
+  vm.runInNewContext(credentialsMatch[0] + '; restoreAdminCredentials();', context);
+  assert.equal(values.has(profileKey), false);
+});
+
 test('perfis de supervisão não exibem contagem de unidades no seletor', () => {
   assert.ok(authScript.includes('function displayAdminAccountLabel(label)'));
   assert.ok(authScript.includes('return String(label || "").replace'));
