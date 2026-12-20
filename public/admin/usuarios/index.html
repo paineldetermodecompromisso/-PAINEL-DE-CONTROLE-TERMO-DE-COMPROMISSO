@@ -149,6 +149,8 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .password-policy-rules [data-password-rule].ok::before{content:"✓"}
 .status-confirm-card{max-width:440px;text-align:center;padding:30px}
 .status-confirm-icon{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 15px;background:#fff0ee;color:#b42318;font-size:30px;font-weight:900}
+.default-password-confirm-icon{background:#e7f0ff;color:#1759a6}
+#defaultPasswordError{display:none;text-align:left;color:#b42318;background:#fff0f0;border-radius:9px;padding:10px;font-size:11px;margin-top:12px}
 #accountStatusOverlay.is-safe .status-confirm-icon{background:#e8f5e9;color:#166534}
 .status-confirm-card h2{font-size:19px;letter-spacing:.2px}
 .status-confirm-card p{font-size:13px;line-height:1.65;color:#52647b;margin:8px 0 18px}
@@ -431,7 +433,20 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
   </section>
 </div>
 
-<div class="modal-overlay" id="editUnitsOverlay" role="dialog" aria-modal="true" aria-labelledby="editUnitsTitle">
+<div class="modal-overlay" id="defaultPasswordOverlay" role="dialog" aria-modal="true" aria-labelledby="defaultPasswordTitle">
+  <section class="modal-card status-confirm-card">
+    <div class="status-confirm-icon default-password-confirm-icon" aria-hidden="true">↻</div>
+    <h2 id="defaultPasswordTitle">RESETAR SENHA PADRÃO?</h2>
+    <p id="defaultPasswordDescription"></p>
+    <div id="defaultPasswordError" role="alert"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" type="button" id="defaultPasswordCancel">CANCELAR</button>
+      <button class="btn primary" type="button" id="defaultPasswordSubmit">RESETAR PADRÃO</button>
+    </div>
+  </section>
+</div>
+
+<div class="modal-overlay" id="editUnitsOverlay" role="dialog" aria-modal="true" aria-labelledby="editUnitsTitle>
   <section class="modal-card edit-units-card">
     <div style="text-align:center;font-size:28px;margin-bottom:8px">🏢</div>
     <h2 id="editUnitsTitle">EDITAR UNIDADES</h2>
@@ -486,6 +501,9 @@ let editUnitsTarget=null;
 let statusTarget=null;
 let statusNextActive=null;
 let statusAction="status";
+let defaultPasswordTarget=null;
+let defaultPasswordType=null;
+let defaultPasswordSubmitting=false;
 const el=id=>document.getElementById(id);
 const roleNames={unit:"UNIDADE",operator:"OPERADOR MASTER",sme:"SR. INÁCIO - SME",cme:"SR. RENATO - CME",supervisor:"SUPERVISÃO",supervisor_cme:"SUPERVISÃO - CME",director:"DIRETOR",admin:"ADMINISTRADOR",super_admin:"ADMINISTRADOR MASTER - YURI CRUZ"};
 
@@ -1161,15 +1179,70 @@ function openReset(user){
   el("resetOverlay").style.display="flex";el("resetPassword").focus();
 }
 function closeReset(){el("resetOverlay").style.display="none";resetTarget=null;}
-function restoreUnitDefault(user){
-  if(!user.has_default_password)return;
+function openDefaultPasswordConfirm(user,type){
+  if(!user||!["unit","standard"].includes(type))return;
+  if(type==="unit"&&!user.has_default_password)return;
+  defaultPasswordTarget=user;
+  defaultPasswordType=type;
+  defaultPasswordSubmitting=false;
+  const isUnit=type==="unit";
   const label=accountLabel(user);
-  if(!confirm("Restaurar a senha padrão da unidade para a conta "+label+"? A sessão atual será encerrada e o usuário precisará trocar a senha no próximo acesso."))return;
-  google.script.run.withSuccessHandler(r=>{
-    if(r&&r.success){feedback("listFeedback",r.message||"Senha padrão restaurada.","success");loadUsers();}
-    else feedback("listFeedback",(r&&r.error)||"Não foi possível restaurar a senha.","error");
-  }).withFailureHandler(()=>feedback("listFeedback","Falha de comunicação ao restaurar a senha.","error")).resetUserPassword(user.id,"unit_default");
+  el("defaultPasswordTitle").textContent="RESETAR SENHA PADRÃO?";
+  el("defaultPasswordDescription").textContent=isUnit
+    ?"A senha padrão da unidade será restaurada para a conta "+label+". A sessão atual será encerrada e o usuário precisará trocar a senha no próximo acesso."
+    :"A senha padrão SME será restaurada para "+label+". No próximo acesso, será obrigatório criar uma senha pessoal.";
+  el("defaultPasswordError").textContent="";
+  el("defaultPasswordError").style.display="none";
+  el("defaultPasswordCancel").disabled=false;
+  el("defaultPasswordSubmit").disabled=false;
+  el("defaultPasswordSubmit").textContent="RESETAR PADRÃO";
+  el("defaultPasswordOverlay").style.display="flex";
+  el("defaultPasswordCancel").focus();
 }
+function closeDefaultPasswordConfirm(){
+  if(defaultPasswordSubmitting)return;
+  el("defaultPasswordOverlay").style.display="none";
+  defaultPasswordTarget=null;
+  defaultPasswordType=null;
+}
+function submitDefaultPasswordConfirm(){
+  if(!defaultPasswordTarget||!["unit","standard"].includes(defaultPasswordType)||defaultPasswordSubmitting)return;
+  const target=defaultPasswordTarget;
+  const type=defaultPasswordType;
+  const isUnit=type==="unit";
+  const confirmButton=el("defaultPasswordSubmit");
+  const cancelButton=el("defaultPasswordCancel");
+  const errorBox=el("defaultPasswordError");
+  defaultPasswordSubmitting=true;
+  confirmButton.disabled=true;
+  cancelButton.disabled=true;
+  confirmButton.textContent="RESTAURANDO...";
+  errorBox.textContent="";
+  errorBox.style.display="none";
+  const restoreButtons=()=>{
+    defaultPasswordSubmitting=false;
+    confirmButton.disabled=false;
+    cancelButton.disabled=false;
+    confirmButton.textContent="RESETAR PADRÃO";
+  };
+  google.script.run.withSuccessHandler(result=>{
+    defaultPasswordSubmitting=false;
+    if(result&&result.success){
+      closeDefaultPasswordConfirm();
+      feedback("listFeedback",result.message||(isUnit?"Senha padrão restaurada.":"Senha padrão SME restaurada."),"success");
+      loadUsers();
+      return;
+    }
+    errorBox.textContent=(result&&result.error)||(isUnit?"Não foi possível restaurar a senha.":"Não foi possível restaurar a senha padrão.");
+    errorBox.style.display="block";
+    restoreButtons();
+  }).withFailureHandler(error=>{
+    errorBox.textContent=error&&error.message?error.message:(isUnit?"Falha de comunicação ao restaurar a senha.":"Falha ao restaurar a senha padrão.");
+    errorBox.style.display="block";
+    restoreButtons();
+  }).resetUserPassword(target.id,isUnit?"unit_default":"standard_default");
+}
+function restoreUnitDefault(user){openDefaultPasswordConfirm(user,"unit");}
 function copyText(value){
   if(!value)return;
   navigator.clipboard.writeText(value)
@@ -1187,13 +1260,7 @@ function loadPasswordDefaults(){
     if(usersLoaded)renderUsers(latestUsers);
   }).withFailureHandler(()=>feedback("listFeedback","Falha ao consultar as senhas padrão.","error")).listPasswordDefaults();
 }
-function restoreStandardDefault(user){
-  if(!confirm("Restaurar SME@1234 para "+accountLabel(user)+"? No próximo login, será obrigatório criar uma senha pessoal."))return;
-  google.script.run.withSuccessHandler(r=>{
-    if(r&&r.success){feedback("listFeedback",r.message||"Senha padrão SME restaurada.","success");loadUsers();}
-    else feedback("listFeedback",(r&&r.error)||"Não foi possível restaurar a senha.","error");
-  }).withFailureHandler(()=>feedback("listFeedback","Falha ao restaurar a senha padrão.","error")).resetUserPassword(user.id,"standard_default");
-}
+function restoreStandardDefault(user){openDefaultPasswordConfirm(user,"standard");}
 let viewPasswordCloseTimer=null;
 let viewPasswordFadeTimer=null;
 function resetViewPasswordFeedback(){
@@ -1402,6 +1469,10 @@ el("editUnitsCancel").addEventListener("click",closeEditUnits);
 el("editUnitsSave").addEventListener("click",submitEditUnits);
 el("editUnitsOverlay").addEventListener("click",event=>{if(event.target===el("editUnitsOverlay"))closeEditUnits();});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&el("editUnitsOverlay").style.display==="flex")closeEditUnits();});
+el("defaultPasswordCancel").addEventListener("click",closeDefaultPasswordConfirm);
+el("defaultPasswordSubmit").addEventListener("click",submitDefaultPasswordConfirm);
+el("defaultPasswordOverlay").addEventListener("click",event=>{if(event.target===el("defaultPasswordOverlay"))closeDefaultPasswordConfirm();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&el("defaultPasswordOverlay").style.display==="flex")closeDefaultPasswordConfirm();});
 el("statusConfirmCancel").addEventListener("click",closeStatusConfirm);
 el("statusConfirmButton").addEventListener("click",submitStatusConfirm);
 el("accountStatusOverlay").addEventListener("click",event=>{if(event.target===el("accountStatusOverlay"))closeStatusConfirm();});
