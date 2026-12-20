@@ -485,6 +485,7 @@ let resetTarget=null;
 let editUnitsTarget=null;
 let statusTarget=null;
 let statusNextActive=null;
+let statusAction="status";
 const el=id=>document.getElementById(id);
 const roleNames={unit:"UNIDADE",operator:"OPERADOR MASTER",sme:"SR. INÁCIO - SME",cme:"SR. RENATO - CME",supervisor:"SUPERVISÃO",supervisor_cme:"SUPERVISÃO - CME",director:"DIRETOR",admin:"ADMINISTRADOR",super_admin:"ADMINISTRADOR MASTER - YURI CRUZ"};
 
@@ -686,6 +687,7 @@ function renderUsers(users){
       else appendActionButton(group,"RESETAR PADRÃO","secondary",()=>restoreStandardDefault(u),"Restaurar SME@1234 e exigir nova senha no próximo acesso");
       if(currentAdmin&&currentAdmin.role==="super_admin")appendPasswordEyeButton(group,u);
       appendActionButton(group,u.active?"DESATIVAR":"ATIVAR",u.active?"danger":"success-btn",()=>toggleActive(u),u.active?"Bloquear o acesso sem apagar o histórico":"Reativar esta conta");
+      if(u.role==="director")appendActionButton(group,"APAGAR PERFIL","danger",()=>openDeleteDirectorConfirm(u),"Remover o perfil de Diretor e encerrar o acesso sem apagar o histórico");
       actions.appendChild(group);
     }
     tr.append(role,unit,passwordDefault,status,actions);body.appendChild(tr);
@@ -1246,6 +1248,7 @@ function viewUserPassword(user){
   }).getUserPassword(user.id);
 }
 function openStatusConfirm(user,nextActive){
+  statusAction="status";
   statusTarget=user;
   statusNextActive=!!nextActive;
   const deactivating=!statusNextActive;
@@ -1267,39 +1270,66 @@ function openStatusConfirm(user,nextActive){
   overlay.style.display="flex";
   el("statusConfirmCancel").focus();
 }
+function openDeleteDirectorConfirm(user){
+  if(!user||user.role!=="director"||!currentAdmin||!["super_admin","admin"].includes(currentAdmin.role))return;
+  statusAction="deleteDirector";
+  statusTarget=user;
+  statusNextActive=null;
+  const overlay=el("accountStatusOverlay");
+  const confirmButton=el("statusConfirmButton");
+  overlay.classList.add("is-danger");
+  overlay.classList.remove("is-safe");
+  el("statusConfirmIcon").textContent="!";
+  el("statusConfirmTitle").textContent="APAGAR PERFIL DE DIRETOR?";
+  el("statusConfirmDescription").textContent="O perfil "+accountLabel(user)+" será retirado da lista e perderá o acesso ao sistema. Termos, transferências, mensagens, anexos e registros de auditoria serão preservados. Um novo perfil de Diretor poderá ser cadastrado para esta unidade.";
+  el("statusConfirmError").style.display="none";
+  el("statusConfirmError").textContent="";
+  confirmButton.textContent="APAGAR PERFIL";
+  confirmButton.className="btn status-danger-btn";
+  confirmButton.disabled=false;
+  el("statusConfirmCancel").disabled=false;
+  overlay.style.display="flex";
+  el("statusConfirmCancel").focus();
+}
 function closeStatusConfirm(){
   el("accountStatusOverlay").style.display="none";
   statusTarget=null;
   statusNextActive=null;
+  statusAction="status";
 }
 function submitStatusConfirm(){
-  if(!statusTarget||statusNextActive===null)return;
+  const deleting=statusAction==="deleteDirector";
+  if(!statusTarget||(!deleting&&statusNextActive===null))return;
   const target=statusTarget;
   const next=statusNextActive;
   const confirmButton=el("statusConfirmButton");
   const cancelButton=el("statusConfirmCancel");
+  const actionLabel=deleting?"APAGAR PERFIL":next?"REATIVAR CONTA":"DESATIVAR CONTA";
   confirmButton.disabled=true;
   cancelButton.disabled=true;
-  confirmButton.textContent=next?"REATIVANDO...":"DESATIVANDO...";
-  google.script.run.withSuccessHandler(r=>{
+  confirmButton.textContent=deleting?"APAGANDO...":next?"REATIVANDO...":"DESATIVANDO...";
+  const restoreButtons=()=>{
+    confirmButton.disabled=false;
+    cancelButton.disabled=false;
+    confirmButton.textContent=actionLabel;
+  };
+  const runner=google.script.run.withSuccessHandler(r=>{
     if(r&&r.success){
       closeStatusConfirm();
-      feedback("listFeedback",r.message||"Status da conta atualizado.","success");
+      feedback("listFeedback",r.message||"Ação concluída com sucesso.","success");
       loadUsers();
       return;
     }
-    el("statusConfirmError").textContent=(r&&r.error)||"Não foi possível alterar o status da conta.";
+    el("statusConfirmError").textContent=(r&&r.error)||(deleting?"Não foi possível apagar o perfil de Diretor.":"Não foi possível alterar o status da conta.");
     el("statusConfirmError").style.display="block";
-    confirmButton.disabled=false;
-    cancelButton.disabled=false;
-    confirmButton.textContent=next?"REATIVAR CONTA":"DESATIVAR CONTA";
+    restoreButtons();
   }).withFailureHandler(error=>{
-    el("statusConfirmError").textContent=error&&error.message?error.message:"Falha de comunicação ao alterar a conta. Tente novamente.";
+    el("statusConfirmError").textContent=error&&error.message?error.message:(deleting?"Falha de comunicação ao apagar o perfil de Diretor. Tente novamente.":"Falha de comunicação ao alterar a conta. Tente novamente.");
     el("statusConfirmError").style.display="block";
-    confirmButton.disabled=false;
-    cancelButton.disabled=false;
-    confirmButton.textContent=next?"REATIVAR CONTA":"DESATIVAR CONTA";
-  }).setUserActive(target.id,next);
+    restoreButtons();
+  });
+  if(deleting)runner.deleteDirectorProfile(target.id);
+  else runner.setUserActive(target.id,next);
 }
 function toggleActive(user){
   openStatusConfirm(user,!user.active);

@@ -1060,6 +1060,30 @@ async function applyLegacyExcelSync(env,user,plan) {
   return {success:true,...plan.summary,message:"Atualização concluída: "+plan.summary.novos+" novo(s), "+plan.summary.atualizados+" atualizado(s), "+plan.summary.movidos+" movido(s) para outra aba e "+plan.summary.inalterados+" sem alteração."};
 }
 
+async function deleteDirectorProfileRecord(env, actor, target) {
+  const unitName=String(await unitNameFromCode(env,target.unit_code)||target.unit_code||"UNIDADE NÃO DEFINIDA").toLocaleUpperCase("pt-BR");
+  const timestamp=nowIso();
+  const suffix=String(target.id).replace(/[^a-z0-9]/gi,"").toLowerCase();
+  const disabledUsername="deleted_director_"+suffix;
+  const disabledSalt=randomHex(16);
+  const disabledHash=randomHex(32);
+  const loginIdentityHashes=[await sha256(("admin:user:"+target.id).toLowerCase())];
+  if(target.unit_code)loginIdentityHashes.push(await sha256(("admin:director:"+target.unit_code).toLowerCase()));
+  const statements=[
+    env.DB.prepare("UPDATE users SET username=?,display_name=?,role='deleted_director',unit_code=NULL,password_hash=?,password_salt=?,password_iterations=?,password_ciphertext=NULL,password_nonce=NULL,must_change_password=1,active=0,failed_attempts=0,locked_until=NULL,updated_at=? WHERE id=? AND role='director'")
+      .bind(disabledUsername,"DIRETOR REMOVIDO — "+unitName,disabledHash,disabledSalt,PBKDF2_ITERATIONS,timestamp,target.id),
+    env.DB.prepare("DELETE FROM web_sessions WHERE user_id=?").bind(target.id),
+    env.DB.prepare("DELETE FROM user_unit_access WHERE user_id=?").bind(target.id),
+    ...loginIdentityHashes.map(hash=>env.DB.prepare("DELETE FROM login_attempts WHERE identifier_hash=?").bind(hash))
+  ];
+  const results=await env.DB.batch(statements);
+  if(Number(results?.[0]?.meta?.changes||0)!==1)throw new Error("O perfil já foi removido ou alterado.");
+  await audit(env,actor,"DELETE_DIRECTOR_PROFILE","user",target.id,target.unit_code,{
+    role:"director",unitName,preservedHistoricalReferences:true,removalMode:"tombstone"
+  });
+  return {unitName};
+}
+
 async function compat(request, env, user, body) {
   const method = request.url.split("/api/compat/")[1]?.split("?")[0] || "";
   const args = Array.isArray(body.args) ? body.args : [];
@@ -1496,6 +1520,7 @@ async function compat(request, env, user, body) {
         (SELECT GROUP_CONCAT(ua2.unit_code,',')
           FROM user_unit_access ua2 WHERE ua2.user_id=u.id) AS authorized_unit_codes
       FROM users u LEFT JOIN units un ON un.code=u.unit_code
+      WHERE u.role<>'deleted_director'
       ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 WHEN 'sme' THEN 2
         WHEN 'cme' THEN 3 WHEN 'supervisor' THEN 4 WHEN 'supervisor_cme' THEN 5 WHEN 'director' THEN 6
         WHEN 'operator' THEN 6 ELSE 7 END,COALESCE(un.name,'')
@@ -1548,6 +1573,7 @@ async function compat(request, env, user, body) {
     const target = await env.DB.prepare("SELECT id,username,role,unit_code FROM users WHERE id=?").bind(targetId).first();
     if (!target) return fail("Conta não encontrada.",404);
     if (target.role === "super_admin") return fail("A conta Superadministrador é protegida e não pode ser redefinida por esta rotina.",403);
+    if (target.role === "deleted_director") return fail("Este perfil de Diretor já foi apagado e não pode ser redefinido.",403);
     if (target.id === user.id) return fail("Para alterar sua própria senha, utilize a opção de troca de senha da conta.",403);
 
     let digest, salt, iterations, passwordCiphertext, passwordNonce, resetPassword;
@@ -1608,6 +1634,18 @@ async function compat(request, env, user, body) {
     }
     return success({success:true,standard:{label:"SME",password:"SME@1234"},units:defaults});
   }
+  if (method === "deleteDirectorProfile") {
+    if (!admin) return fail("Somente administradores podem apagar perfis de Diretor.",403);
+    const targetId=String(args[0]||"");
+    const target=await env.DB.prepare("SELECT id,role,unit_code FROM users WHERE id=?").bind(targetId).first();
+    if(!target)return fail("Perfil não encontrado.",404);
+    if(target.role!=="director")return fail("Esta ação está disponível somente para perfis de Diretor.",403);
+    if(target.id===user.id)return fail("Você não pode apagar a própria conta durante a sessão atual.",403);
+    let result;
+    try{result=await deleteDirectorProfileRecord(env,user,target);}
+    catch(error){return fail(error instanceof Error?error.message:"Não foi possível apagar o perfil de Diretor.",409);}
+    return success({success:true,message:"Perfil de Diretor apagado. O acesso foi encerrado, o perfil saiu da lista e o histórico foi preservado. Já é possível cadastrar outro Diretor para esta unidade.",unitName:result.unitName});
+  }
   if (method === "setUserActive") {
     if (!admin) return fail("Somente administradores podem alterar o acesso de usuários.",403);
     const targetId = String(args[0] || "");
@@ -1615,6 +1653,7 @@ async function compat(request, env, user, body) {
     const target = await env.DB.prepare("SELECT id,username,role,unit_code,active FROM users WHERE id=?").bind(targetId).first();
     if (!target) return fail("Conta não encontrada.",404);
     if (target.role === "super_admin") return fail("A conta Superadministrador é protegida e não pode ser desativada.",403);
+    if (target.role === "deleted_director") return fail("Este perfil de Diretor já foi apagado e não pode ser reativado.",403);
     if (!active && target.id === user.id) return fail("Você não pode desativar a própria conta durante a sessão atual.",403);
     const activeStatements = [
       env.DB.prepare("UPDATE users SET active=?,updated_at=? WHERE id=?").bind(active ? 1 : 0,nowIso(),target.id)
