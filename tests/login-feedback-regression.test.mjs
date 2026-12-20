@@ -180,6 +180,58 @@ test('confirmação verde de acesso concluído permanece exclusiva do login admi
   assert.ok(!unitsHtml.includes('mostrarFeedbackLogin("Acesso confirmado com sucesso!","success")'));
 });
 
+
+test('painel administrativo impede seleção/arraste só na interface principal, preservando campos e modais', () => {
+  const protectionStyle = adminHtml.match(new RegExp('/\\* Painel administrativo: textos informativos[\\s\\S]*?\\*/([\\s\\S]*?)<\\/style>'));
+  assert.ok(protectionStyle, 'CSS da proteção deve existir');
+  assert.match(protectionStyle[1], new RegExp('\\.admin-static-ui,\\s*\\.admin-static-ui \\*'));
+  assert.match(protectionStyle[1], /user-select: none !important/);
+  assert.match(protectionStyle[1], new RegExp('\\.admin-static-ui img[\\s\\S]*?pointer-events: none !important'));
+  assert.match(protectionStyle[1], new RegExp('\\.admin-static-ui input,[\\s\\S]*?user-select: text !important'));
+  assert.ok(adminHtml.includes('<div class="page admin-static-ui">'));
+  assert.ok(adminHtml.includes('<div class="footer admin-static-ui">'));
+  assert.ok(adminHtml.includes('<div class="lateral-pilha admin-static-ui" id="lateralPilha">'));
+  const modalPosition = adminHtml.indexOf('<div class="modal-overlay" id="modalObservacao"');
+  const lateralPosition = adminHtml.indexOf('<div class="lateral-pilha admin-static-ui"');
+  assert.ok(lateralPosition >= 0 && modalPosition > lateralPosition);
+  assert.ok(adminHtml.includes("protectedSelector = '.admin-static-ui'"));
+  assert.ok(adminHtml.includes("editableSelector = 'input, textarea, [contenteditable=\"true\"], [contenteditable=\"\"]'"));
+  assert.ok(adminHtml.includes("addEventListener('selectstart'"));
+  assert.ok(adminHtml.includes("addEventListener('dragstart'"));
+});
+
+test('proteção administrativa bloqueia arraste/seleção dos painéis, sem bloquear modais ou campos', () => {
+  const start = adminHtml.indexOf('/* Proteção da interface administrativa');
+  const scriptStart = adminHtml.lastIndexOf('<script>', start);
+  const scriptEnd = adminHtml.indexOf('</script>', start) + 9;
+  assert.ok(start >= 0 && scriptStart >= 0 && scriptEnd > scriptStart);
+  const script = adminHtml.slice(scriptStart + 8, scriptEnd - 9);
+  assert.doesNotThrow(() => new vm.Script(script, { filename: 'admin-selection-protection.js' }));
+
+  class FakeElement {
+    constructor(protectedArea, editable) { this.protectedArea = protectedArea; this.editable = editable; }
+    closest(selector) {
+      if (selector === '.admin-static-ui') return this.protectedArea ? this : null;
+      if (selector.startsWith('input') || selector.includes('contenteditable')) return this.editable ? this : null;
+      return null;
+    }
+  }
+  const listeners = {};
+  const context = { Element: FakeElement, document: { addEventListener: (name, callback) => { listeners[name] = callback; } } };
+  vm.runInNewContext(script, context, { filename: 'admin-selection-protection.js' });
+  function dispatch(name, target) {
+    let prevented = false;
+    listeners[name]({ target, preventDefault: () => { prevented = true; } });
+    return prevented;
+  }
+  assert.equal(dispatch('selectstart', new FakeElement(true, false)), true, 'texto do painel não deve ser selecionável');
+  assert.equal(dispatch('dragstart', new FakeElement(true, false)), true, 'brasão/elemento do painel não deve ser arrastável');
+  assert.equal(dispatch('selectstart', new FakeElement(true, true)), false, 'campos continuam selecionáveis/editáveis');
+  assert.equal(dispatch('dragstart', new FakeElement(true, true)), false, 'campos mantêm comportamento nativo');
+  assert.equal(dispatch('selectstart', new FakeElement(false, false)), false, 'modais fora do escopo permanecem livres');
+  assert.equal(dispatch('dragstart', new FakeElement(false, false)), false, 'modais não têm arraste bloqueado por este script');
+});
+
 test('login de diretor mantém a troca obrigatória visível sobre a tela de login admin', () => {
   assert.ok(authScript.includes('html.admin-auth-pending body>*:not(#adminAuthOverlay):not(#forcePasswordOverlay)'));
   assert.ok(authScript.includes('if (user && user.mustChangePassword)'));
