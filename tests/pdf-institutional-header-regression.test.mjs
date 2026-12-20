@@ -8,10 +8,14 @@ const unitHtml = readFileSync(new URL('../public/unidades/index.html', import.me
 const adminHtml = readFileSync(new URL('../public/admin/index.html', import.meta.url), 'utf8');
 const helper = readFileSync(new URL('../public/shared/pdf-institutional.js', import.meta.url), 'utf8');
 
-test('estrutura institucional reutilizável preserva brasão, marca d’água e rodapé de referência', () => {
-  const context = { window: { setTimeout, open: () => null } };
-  vm.runInNewContext(helper, context);
-  const api = context.window.PdfInstitutional;
+function buildApi() {
+  const context = { window: { setTimeout, Promise, open: () => null } };
+  vm.runInNewContext(helper, context, { filename: 'pdf-institutional.js' });
+  return context.window.PdfInstitutional;
+}
+
+test('estrutura institucional mantém os cinco textos oficiais e o mesmo brasão/marca d’água/rodapé', () => {
+  const api = buildApi();
   assert.ok(api);
   assert.deepEqual(Array.from(api.institutionLines), [
     'ESTADO DO MARANHÃO',
@@ -26,20 +30,36 @@ test('estrutura institucional reutilizável preserva brasão, marca d’água e 
     orientation: 'landscape',
     contentHtml: '<h1>CONTEÚDO DO RELATÓRIO</h1>'
   });
-  assert.match(html, /size: A4 landscape/);
+  assert.match(html, /size: A4 landscape; margin: 0/);
   assert.match(html, /logo-seap-2\.vercel\.app\/logo\.png/);
   assert.match(html, /logo-seap-3\.vercel\.app\/logo\.png/);
-  assert.match(html, /class="pdf-watermark"/);
-  assert.match(html, /top: -34mm/);
-  assert.match(html, /bottom: -31mm/);
-  assert.match(html, /white-space: nowrap/);
-  assert.match(html, /class="pdf-identification">DEMONSTRATIVO GERAL/);
+  assert.match(html, /class=\\?"pdf-watermark/);
+  assert.match(html, /class=\\?"pdf-institutional-header/);
+  assert.match(html, /class=\\?"pdf-institutional-footer/);
+  assert.match(html, /class=\\?"pdf-identification/);
+  assert.match(html, /class=\\?"pdf-source-content/);
+  assert.match(html, /class=\\?"pdf-pages/);
+  assert.match(html, /data-pdf-ready/);
+  assert.match(html, /position: absolute/);
+  assert.match(html, /page-break-after: always/);
+  assert.match(html, /break-after: page/);
+  assert.match(html, /pdf-page-content/);
   assert.match(html, /AV\. JERÔNIMO DE ALBUQUERQUE/);
   assert.match(html, /Fone: \(98\) 99219-8113 \/ \(98\) 99238-2613/);
   assert.match(html, /CONTEÚDO DO RELATÓRIO/);
+  assert.doesNotMatch(html, /position: fixed/);
+  assert.doesNotMatch(html, /top: -34mm|bottom: -31mm/);
 });
 
-test('demonstrativo das unidades usa a moldura institucional sem alterar o gerador do termo individual', () => {
+test('orientação retrato também cria folhas A4 físicas independentes', () => {
+  const html = buildApi().buildDocument({ orientation: 'portrait', label: 'TOTAIS POR UNIDADE', contentHtml: '<p>Dados</p>' });
+  assert.match(html, /size: A4 portrait; margin: 0/);
+  assert.match(html, /width: 210mm/);
+  assert.match(html, /height: 297mm/);
+  assert.match(html, /bottom: 30mm/);
+});
+
+test('demonstrativos das unidades usam a moldura institucional sem alterar o gerador do termo individual', () => {
   for (const html of [rootHtml, unitHtml]) {
     assert.match(html, /src="\/shared\/pdf-institutional\.js"/);
     assert.match(html, /window\.PdfInstitutional\.buildDocument/);
@@ -70,7 +90,7 @@ test('demonstrativo administrativo imprime uma tabela limpa, e não a tela com s
   assert.match(fn, /button, input, select, textarea/);
 });
 
-test('relatórios Maria da Penha e totais por unidade preservam seus títulos e rótulos próprios', () => {
+test('relatórios Maria da Penha e totais por unidade preservam os próprios títulos e rótulos', () => {
   assert.match(adminHtml, /label: 'RELATÓRIO MARIA DA PENHA'/);
   assert.match(adminHtml, /RELAÇÃO DE PRIORIDADES EMERGENCIAIS \( MARIA DA PENHA \)/);
   assert.match(adminHtml, /label: 'TOTAIS POR UNIDADE'/);
@@ -78,6 +98,17 @@ test('relatórios Maria da Penha e totais por unidade preservam seus títulos e 
   assert.match(adminHtml, /CENTRAL DE MONITORAMENTO - CME/);
   assert.match(adminHtml, /SUPERVISÃO DE MONITORAMENTO - SME/);
   assert.match(adminHtml, /src="\/shared\/pdf-institutional\.js"/);
+});
+
+test('paginação cria páginas com elementos próprios e repete cabeçalho das colunas', () => {
+  assert.match(helper, /function paginateTable\(/);
+  assert.match(helper, /function makePage\(/);
+  assert.match(helper, /state\.box=makePage\(\)/);
+  assert.match(helper, /original\.tHead/);
+  assert.match(helper, /break-after: page/);
+  assert.match(helper, /pdf-page-content/);
+  assert.match(helper, /popup\.print\(\)/);
+  assert.match(helper, /popup\.__pdfReady/);
 });
 
 test('scripts inline e helper permanecem sintaticamente válidos', () => {
