@@ -66,18 +66,26 @@ test('preencherFiltros usa a lista priorizada sem alterar os outros seletores', 
   assert.match(adminHtml, /tiposMon\.sort\(\)\.forEach/);
 });
 
-test('aviso verde é acionado somente no caminho de login concluído do painel admin', () => {
-  assert.match(authScript, /function authenticated\(user, chatSessionReady, showLoginSuccessNotice\)/);
-  assert.match(authScript, /authenticated\(result\.user, false, true\)/);
-  assert.match(authScript, /Acesso confirmado com sucesso!/);
-  assert.match(authScript, /setTimeout\(\(\) => notice\.classList\.remove\("visivel"\), 4200\)/);
-  assert.match(authScript, /aria-live", "polite"/);
+test('confirmação de acesso fica no rodapé da tela de login antes de abrir o dashboard', () => {
+  assert.ok(authScript.includes('function authenticated(user, chatSessionReady, showLoginSuccessNotice)'));
+  assert.ok(authScript.includes('authenticated(result.user, false, true)'));
+  assert.ok(authScript.includes('Acesso confirmado com sucesso!'));
+  assert.ok(authScript.includes('const footer = card.querySelector("#adminAuthFoot")'));
+  assert.ok(authScript.includes('footer.parentNode.insertBefore(notice, footer)'));
+  assert.ok(authScript.includes('showAdminLoginSuccessNotice().then(() => revealAdminDashboard())'));
+  assert.ok(authScript.includes('aria-live", "polite"'));
+  assert.ok(authScript.includes('setTimeout(resolve, 2100)'));
+  assert.equal(authScript.includes('position: fixed; left: 50%; bottom: 24px'), false);
 });
 
-test('entrada do dashboard tem transição reduzida para preferências de movimento reduzido', () => {
-  assert.match(authScript, /html\.admin-auth-revealing \.page/);
-  assert.match(authScript, /prefers-reduced-motion: reduce/);
-  assert.match(authScript, /function revealAdminDashboard\(showSuccessNotice\)/);
+test('abertura do dashboard é gradual e respeita movimento reduzido', () => {
+  assert.ok(authScript.includes('html.admin-auth-revealing .page'));
+  assert.ok(authScript.includes('transition: opacity 1.65s cubic-bezier'));
+  assert.ok(authScript.includes('transform 1.8s cubic-bezier'));
+  assert.ok(authScript.includes('#adminAuthOverlay { opacity: 1; transform: translateY(0); transition: opacity 1.25s'));
+  assert.ok(authScript.includes('admin-auth-closing'));
+  assert.ok(authScript.includes('prefers-reduced-motion: reduce'));
+  assert.ok(authScript.includes('function revealAdminDashboard()'));
 });
 
 test('bridge anterior da tela principal foi restaurado e não injeta o aviso admin nela', () => {

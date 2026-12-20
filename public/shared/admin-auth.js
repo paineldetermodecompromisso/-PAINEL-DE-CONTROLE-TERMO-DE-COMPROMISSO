@@ -41,79 +41,94 @@
   document.head.appendChild(style);
 
   const isAdminDashboardRoute = window.location.pathname === "/admin/" || window.location.pathname === "/admin";
-  let adminLoginNoticeTimer = null;
-
   if (isAdminDashboardRoute) {
     const dashboardEntryStyle = document.createElement("style");
     dashboardEntryStyle.textContent = [
-      ".page {",
-      "  opacity: 1;",
-      "  transform: translate3d(0, 0, 0) scale(1);",
-      "  filter: blur(0);",
-      "  transition: opacity .72s cubic-bezier(.16,1,.3,1), transform .78s cubic-bezier(.16,1,.3,1), filter .72s cubic-bezier(.16,1,.3,1);",
+      ".page { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0);",
+      "  transition: opacity 1.65s cubic-bezier(.22,1,.36,1), transform 1.8s cubic-bezier(.22,1,.36,1), filter 1.65s cubic-bezier(.22,1,.36,1);",
       "  will-change: opacity, transform, filter;",
       "}",
       "html.admin-auth-pending .page, html.admin-auth-revealing .page {",
-      "  opacity: 0;",
-      "  transform: translate3d(0, 18px, 0) scale(.995);",
-      "  filter: blur(3px);",
+      "  opacity: 0; transform: translate3d(0,28px,0) scale(.99); filter: blur(6px);",
       "}",
-      "#adminLoginSuccessNotice {",
-      "  position: fixed; left: 50%; bottom: 24px; z-index: 30000; display: flex; align-items: center; gap: 10px;",
-      "  width: max-content; max-width: calc(100vw - 28px); padding: 13px 18px;",
-      "  border: 1px solid #86efac; border-radius: 12px; background: #f0fdf4; color: #166534;",
-      "  box-shadow: 0 12px 32px rgba(22, 101, 52, .2); font: 700 13px/1.35 Inter, 'Segoe UI', sans-serif;",
-      "  opacity: 0; visibility: hidden; transform: translate(-50%, 12px);",
-      "  transition: opacity .32s ease, transform .38s cubic-bezier(.16,1,.3,1), visibility 0s linear .32s; pointer-events: none;",
+      "#adminAuthOverlay { opacity: 1; transform: translateY(0); transition: opacity 1.25s ease, transform 1.25s ease; }",
+      "#adminAuthOverlay.admin-auth-closing { opacity: 0; transform: translateY(-6px); pointer-events: none; }",
+      "#adminAuthSuccessNotice { display: flex; align-items: center; justify-content: center; gap: 9px;",
+      "  width: 100%; margin: 14px 0 0; padding: 12px 14px; box-sizing: border-box;",
+      "  border: 1px solid #86efac; border-radius: 10px; background: #f0fdf4; color: #166534;",
+      "  box-shadow: 0 7px 18px rgba(22,101,52,.10); font: 700 12px/1.4 Inter, 'Segoe UI', sans-serif; text-align: center;",
+      "  opacity: 0; transform: translateY(8px); transition: opacity .55s ease, transform .65s cubic-bezier(.16,1,.3,1);",
       "}",
-      "#adminLoginSuccessNotice.visivel { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }",
-      "#adminLoginSuccessNotice .admin-login-success-icon { display: grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; border-radius: 50%; background: #15803d; color: #fff; font-size: 15px; line-height: 1; }",
-      "@media (max-width: 520px) { #adminLoginSuccessNotice { bottom: 14px; padding: 12px 15px; font-size: 12px; } }",
-      "@media (prefers-reduced-motion: reduce) { .page, #adminLoginSuccessNotice { transition: none !important; } .page { will-change: auto; } }"
+      "#adminAuthSuccessNotice.visivel { opacity: 1; transform: translateY(0); }",
+      "#adminAuthSuccessNotice .admin-auth-success-icon { display: grid; place-items: center; flex: 0 0 22px;",
+      "  width: 22px; height: 22px; border-radius: 50%; background: #15803d; color: #fff; font-size: 14px; line-height: 1;",
+      "}",
+      "@media (max-width: 520px) { #adminAuthSuccessNotice { padding: 11px 12px; font-size: 11px; } }",
+      "@media (prefers-reduced-motion: reduce) { .page, #adminAuthOverlay, #adminAuthSuccessNotice { transition: none !important; } .page { will-change: auto; } }"
     ].join("\n");
     document.head.appendChild(dashboardEntryStyle);
   }
 
   function showAdminLoginSuccessNotice() {
-    if (!isAdminDashboardRoute || !document.body) return;
-    let notice = document.getElementById("adminLoginSuccessNotice");
+    if (!isAdminDashboardRoute) return Promise.resolve();
+    const card = document.getElementById("adminAuthCard");
+    if (!card) return Promise.resolve();
+
+    let notice = document.getElementById("adminAuthSuccessNotice");
     if (!notice) {
       notice = document.createElement("div");
-      notice.id = "adminLoginSuccessNotice";
+      notice.id = "adminAuthSuccessNotice";
       notice.setAttribute("role", "status");
       notice.setAttribute("aria-live", "polite");
       notice.setAttribute("aria-atomic", "true");
+
       const icon = document.createElement("span");
-      icon.className = "admin-login-success-icon";
+      icon.className = "admin-auth-success-icon";
       icon.setAttribute("aria-hidden", "true");
       icon.textContent = "✓";
+
       const message = document.createElement("span");
       message.textContent = "Acesso confirmado com sucesso!";
       notice.append(icon, message);
-      document.body.appendChild(notice);
+
+      const footer = card.querySelector("#adminAuthFoot");
+      if (footer && footer.parentNode) footer.parentNode.insertBefore(notice, footer);
+      else card.appendChild(notice);
     }
-    notice.classList.add("visivel");
-    if (adminLoginNoticeTimer) clearTimeout(adminLoginNoticeTimer);
-    adminLoginNoticeTimer = setTimeout(() => notice.classList.remove("visivel"), 4200);
+
+    return new Promise(resolve => {
+      window.requestAnimationFrame(() => {
+        notice.classList.add("visivel");
+        window.setTimeout(resolve, 2100);
+      });
+    });
   }
 
-  function revealAdminDashboard(showSuccessNotice) {
+  function revealAdminDashboard() {
     if (!isAdminDashboardRoute) {
       document.documentElement.classList.remove("admin-auth-pending");
       overlay.style.display = "none";
       return;
     }
+
     const root = document.documentElement;
+    const closeLoginScreen = overlay.style.display === "flex";
     root.classList.add("admin-auth-revealing");
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        root.classList.remove("admin-auth-pending", "admin-auth-revealing");
-        overlay.style.display = "none";
-        if (showSuccessNotice) showAdminLoginSuccessNotice();
+
+    window.requestAnimationFrame(() => {
+      root.classList.remove("admin-auth-pending");
+      window.requestAnimationFrame(() => {
+        root.classList.remove("admin-auth-revealing");
+        if (closeLoginScreen) {
+          overlay.classList.add("admin-auth-closing");
+          window.setTimeout(() => {
+            overlay.style.display = "none";
+            overlay.classList.remove("admin-auth-closing");
+          }, 1300);
+        }
       });
     });
   }
-
 
   const overlay = document.createElement("div");
   overlay.id = "adminAuthOverlay";
@@ -282,8 +297,14 @@
   }
 
   function showOverlay() {
-    if (isAdminDashboardRoute) document.documentElement.classList.add("admin-auth-pending");
-    else document.documentElement.classList.remove("admin-auth-pending");
+    if (isAdminDashboardRoute) {
+      document.documentElement.classList.add("admin-auth-pending");
+      overlay.classList.remove("admin-auth-closing");
+      const previousNotice = document.getElementById("adminAuthSuccessNotice");
+      if (previousNotice) previousNotice.remove();
+    } else {
+      document.documentElement.classList.remove("admin-auth-pending");
+    }
     overlay.style.display = "flex";
     usersLink.style.display = "none";
     logout.style.display = "none";
@@ -339,7 +360,11 @@
   function authenticated(user, chatSessionReady, showLoginSuccessNotice) {
     const finish = finalUser => {
       window.APP_AUTH_USER = finalUser;
-      revealAdminDashboard(!!showLoginSuccessNotice);
+      if (showLoginSuccessNotice && isAdminDashboardRoute) {
+        showAdminLoginSuccessNotice().then(() => revealAdminDashboard());
+      } else {
+        revealAdminDashboard();
+      }
       placeHeaderActions(finalUser);
       if (window.APP_PASSWORD && typeof window.APP_PASSWORD.attachSelfService === "function") window.APP_PASSWORD.attachSelfService();
       if (!window.APP_CHAT_ADMIN_ONLY && finalUser && ["unit", "operator"].includes(finalUser.role) && finalUser.unitCode && !document.getElementById("tcChatLaunch")) {
