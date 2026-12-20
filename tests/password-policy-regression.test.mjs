@@ -40,6 +40,18 @@ test("regras do formulário compartilhado validam os cinco requisitos", () => {
   assert.ok(shared.includes("A confirmação não corresponde à nova senha."));
 });
 
+test("modal compartilhado apresenta carregamento e sucesso em linha e fecha suavemente", () => {
+  assert.ok(shared.includes('id="forcePasswordStatus" role="status" aria-live="polite"'));
+  assert.ok(shared.includes('setStatus("loading","Alteração sendo realizada...")'));
+  assert.ok(shared.includes('setStatus("success","Senha alterada com sucesso.")'));
+  assert.ok(shared.includes('successTimer=setTimeout(()=>{successTimer=null;hide(onComplete);},2000)'));
+  assert.ok(shared.includes('overlay.classList.remove("is-open")'));
+  assert.ok(shared.includes('transition:opacity .24s ease'));
+  assert.ok(shared.includes('transitionTimer=setTimeout(()=>{'));
+  assert.ok(shared.indexOf('id="forcePasswordStatus"') > shared.indexOf('class="force-password-actions"'));
+  assert.ok(!shared.includes("alert("), "a confirmação não deve usar modal global do navegador");
+});
+
 test("modal administrativo informa critérios, acompanha digitação e exige coincidência", () => {
   assert.ok(adminUsers.includes('id="resetPasswordRules"'));
   for (const label of ["length", "uppercase", "lowercase", "number", "special"]) {
