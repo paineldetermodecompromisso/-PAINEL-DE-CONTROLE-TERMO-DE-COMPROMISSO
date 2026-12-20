@@ -117,16 +117,88 @@ test('botões CME/SME são ocultados somente quando o perfil autenticado é dire
   assert.doesNotMatch(match[0], /else\s*\{[\s\S]*?btnGrupo(?:CME|SME)/);
 });
 
-test('resumo colorido fica ao lado do título somente no dashboard de diretores', () => {
-  const match = adminHtml.match(/const iniciarPainel = function\(user\) \{[\s\S]*?\n      \};/);
-  assert.ok(match, 'inicialização do dashboard deve existir');
-  const directorBlock = match[0].match(/if \(adminRoleAtual === 'director'\) \{[\s\S]*?\n        \}/);
-  assert.ok(directorBlock, 'a regra deve ficar restrita ao perfil diretor');
-  assert.match(directorBlock[0], /resumoTiposTermoHeader[\s\S]*?cabecalhoRegistros\.appendChild\(resumoIndicadores\)/);
-  assert.match(directorBlock[0], /table-header-resumo-diretor/);
-  assert.match(directorBlock[0], /linhaBotoesGrupo\.style\.display = 'none'/);
+function simularInicializacaoDashboard(role) {
+  const makeNode = () => ({
+    style: { display: '' },
+    children: [],
+    parentNode: null,
+    classes: new Set(),
+    classList: { add(value) { this.owner.classes.add(value); }, owner: null },
+    appendChild(child) {
+      if (child.parentNode) {
+        child.parentNode.children = child.parentNode.children.filter(item => item !== child);
+      }
+      child.parentNode = this;
+      this.children.push(child);
+    },
+  });
+  const header = makeNode();
+  const groupRow = makeNode();
+  const summary = makeNode();
+  const btnCme = makeNode();
+  const btnSme = makeNode();
+  const btnClear = makeNode();
+  const btnArchive = makeNode();
+  [header, groupRow, summary, btnCme, btnSme, btnClear, btnArchive].forEach(node => {
+    node.classList.owner = node;
+  });
+  groupRow.appendChild(summary);
+  const elements = {
+    resumoTiposTermoHeader: summary,
+    btnGrupoCME: btnCme,
+    btnGrupoSME: btnSme,
+    btnLimparRegistro: btnClear,
+    btnAbrirArquivoConcluidos: btnArchive,
+  };
+  const document = {
+    getElementById(id) { return elements[id] || null; },
+    querySelector(selector) {
+      return selector === '.table-header' ? header :
+        selector === '.grupo-botoes-linha' ? groupRow : null;
+    },
+  };
+  const start = adminHtml.indexOf('const iniciarPainel = function(user) {');
+  const end = adminHtml.indexOf('\n      };', start) + '\n      };'.length;
+  assert.ok(start >= 0 && end > start, 'inicialização do dashboard deve existir');
+  const initializerSource = adminHtml.slice(start, end);
+  const createInitializer = new Function(
+    'document', 'carregarDados', 'iniciarTimerAtualizacao', 'atualizarTimerDisplay',
+    'let adminRoleAtual = null; ' + initializerSource + '; return iniciarPainel;'
+  );
+  createInitializer(document, () => {}, () => {}, () => {})({ role });
+  return { header, groupRow, summary, btnCme, btnSme, btnClear, btnArchive };
+}
+
+test('resumo colorido fica ao lado do título para todos os perfis e preserva os botões por perfil', () => {
+  for (const role of ['admin', 'super_admin', 'director']) {
+    const ui = simularInicializacaoDashboard(role);
+    assert.equal(ui.summary.parentNode, ui.header, 'resumo deve ser movido para o cabeçalho: ' + role);
+    assert.ok(ui.header.classes.has('table-header-com-resumo'), 'estilo compartilhado deve ser aplicado: ' + role);
+  }
+
+  const admin = simularInicializacaoDashboard('admin');
+  assert.equal(admin.btnCme.style.display, '');
+  assert.equal(admin.btnSme.style.display, '');
+  assert.equal(admin.groupRow.style.display, '');
+  assert.equal(admin.btnClear.style.display, 'none');
+  assert.equal(admin.btnArchive.style.display, 'none');
+
+  const superAdmin = simularInicializacaoDashboard('super_admin');
+  assert.equal(superAdmin.btnCme.style.display, '');
+  assert.equal(superAdmin.btnSme.style.display, '');
+  assert.equal(superAdmin.groupRow.style.display, '');
+  assert.equal(superAdmin.btnClear.style.display, 'inline-flex');
+  assert.equal(superAdmin.btnArchive.style.display, 'inline-flex');
+
+  const director = simularInicializacaoDashboard('director');
+  assert.equal(director.btnCme.style.display, 'none');
+  assert.equal(director.btnSme.style.display, 'none');
+  assert.equal(director.groupRow.style.display, 'none');
+  assert.equal(director.btnClear.style.display, 'none');
+  assert.equal(director.btnArchive.style.display, 'none');
+
   assert.match(adminHtml, /resumo-chip-manutencao/);
   assert.match(adminHtml, /resumo-chip-reu-solto/);
   assert.match(adminHtml, /resumo-chip-requer-atencao/);
-  assert.match(adminHtml, /\.table-header-resumo-diretor \.total-filtrado-card/);
+  assert.match(adminHtml, /\.table-header-com-resumo \.total-filtrado-card/);
 });
