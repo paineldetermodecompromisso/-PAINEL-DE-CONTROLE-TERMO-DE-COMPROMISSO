@@ -217,7 +217,7 @@
  </button>
  <div id="quickReplyMenu" class="quick-reply-menu" role="menu" aria-label="Modelos de resposta rápida" hidden></div>
  <select id="quickReplySelect" aria-hidden="true" tabindex="-1" hidden disabled><option value="">Respostas rápidas...</option></select>
-</div><div id="quickReplyManage" class="quick-reply-manage"><button id="quickReplyManageToggle" class="quick-reply-manage-toggle" type="button" disabled aria-expanded="false aria-controls="quickReplyManageActions" aria-label="Mostrar ações de modelos">＋</button><div id="quickReplyManageActions" class="quick-reply-manage-actions" aria-hidden="true" inert><button id="saveQuickReply" type="button" disabled>Salvar modelo</button><button id="deleteQuickReply" type="button" disabled>Remover modelo</button></div></div><button id="stickers" aria-controls="stickerTray" aria-expanded="false" disabled>☺ Figurinhas</button><button id="images" disabled>▧ Imagens</button><button id="audioBtn" disabled>● Gravar áudio</button><button id="send" class="send" disabled>Enviar resposta</button><input id="files" type="file" accept="image/*" multiple hidden></div><div id="notice"></div></div></main></div></div>
+</div><div id="quickReplyManage" class="quick-reply-manage"><button id="quickReplyManageToggle" class="quick-reply-manage-toggle" type="button" disabled aria-expanded="false" aria-controls="quickReplyManageActions" aria-label="Mostrar ações de modelos">＋</button><div id="quickReplyManageActions" class="quick-reply-manage-actions" aria-hidden="true" inert><button id="saveQuickReply" type="button" disabled>Salvar modelo</button><button id="deleteQuickReply" type="button" disabled>Remover modelo</button></div></div><button id="stickers" aria-controls="stickerTray" aria-expanded="false" disabled>☺ Figurinhas</button><button id="images" disabled>▧ Imagens</button><button id="audioBtn" disabled>● Gravar áudio</button><button id="send" class="send" disabled>Enviar resposta</button><input id="files" type="file" accept="image/*" multiple hidden></div><div id="notice"></div></div></main></div></div>
 
 <div id="reopenConfirmModal" class="chat-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="reopenConfirmTitle" style="display:none">
  <div class="chat-confirm-card">
@@ -339,20 +339,9 @@ function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinit
   });
  }
  function hasCurrentDraft(){return !!String($("draft").value||"").trim()||images.length>0||!!audioBlob;}
- function renderDraftStatus(){
-  const status=$("draftStatus");if(!status)return;
-  const has=!!selected&&hasCurrentDraft();status.hidden=!has;if(!has)return;
-  const parts=[];
-  if(String($("draft").value||"").trim())parts.push("texto");
-  if(images.length)parts.push(images.length===1?"1 imagem":images.length+" imagens");
-  if(audioBlob)parts.push("áudio");
-  $("draftStatusDetail").textContent=parts.join(" · ")+" ainda não enviado(s)";
- }
+ function renderDraftStatus(){const status=$("draftStatus");if(status)status.hidden=true;}
  function queueDraftSave(){
   if(suppressDraftUpdates||!selected)return;
-  const id=String(selected.id),has=hasCurrentDraft();
-  if(has)draftConversationIds.add(id);else draftConversationIds.delete(id);
-  renderDraftStatus();drawList();
   if(draftSaveTimer)clearTimeout(draftSaveTimer);
   draftSaveTimer=setTimeout(()=>{draftSaveTimer=null;saveCurrentDraft();},260);
  }
@@ -366,9 +355,14 @@ function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinit
   try{
    if(has)await draftStoreRequest("put",{conversationId,text,images:savedImages,audio:savedAudio,updatedAt:Date.now()});
    else await draftStoreRequest("delete",conversationId);
-   if(has)draftConversationIds.add(conversationId);else draftConversationIds.delete(conversationId);
-   renderDraftStatus();drawList();
-  }catch(error){console.warn("Não foi possível persistir o rascunho:",error);notice("Não foi possível guardar o rascunho neste navegador.");}
+   return true;
+  }catch(error){console.warn("Não foi possível persistir o rascunho:",error);notice("Não foi possível guardar o rascunho neste navegador.");return false;}
+ }
+ function markCurrentDraftAsDetached(){
+  if(!selected)return;
+  const conversationId=String(selected.id);
+  if(hasCurrentDraft())draftConversationIds.add(conversationId);
+  else draftConversationIds.delete(conversationId);
  }
  async function loadDraftIndex(){
   try{const records=await draftStoreRequest("getAll");draftConversationIds.clear();for(const record of records||[]){if(record&&(String(record.text||"").trim()||(record.images||[]).length||record.audio))draftConversationIds.add(String(record.conversationId));}drawList();}
@@ -384,7 +378,7 @@ function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinit
    images=(record?.images||[]).map(item=>{const file=new File([item.blob],item.name||"imagem.jpg",{type:item.type||item.blob?.type||"image/jpeg",lastModified:item.lastModified||Date.now()});return{file,url:URL.createObjectURL(file)};});
    renderPreview();
    if(record?.audio?.blob){audioBlob=record.audio.blob;audioUrl=URL.createObjectURL(audioBlob);$("audioPlayer").src=audioUrl;$("audioPlayer").load();$("audioPreview").style.display="flex";}
-   if(record&&((String(record.text||"").trim())||(record.images||[]).length||record.audio))draftConversationIds.add(String(conversationId));else draftConversationIds.delete(String(conversationId));
+   draftConversationIds.delete(String(conversationId));
   }catch(error){console.warn("Não foi possível restaurar o rascunho:",error);notice("Não foi possível recuperar o rascunho desta conversa.");}
   finally{if(token===draftRestoreToken){suppressDraftUpdates=false;renderDraftStatus();drawList();}}
  }
@@ -406,7 +400,7 @@ function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinit
     const badges=document.createElement("span");badges.className="chat-item-badges";
     const status=document.createElement("span");status.className="chat-item-status "+(pending?"pending":"answered");status.textContent=pending?"PENDENTE":"RESPONDIDA";
     const statusStack=document.createElement("span");statusStack.className="chat-item-status-stack";statusStack.appendChild(status);
-    if(draftConversationIds.has(String(c.id))){const draftBadge=document.createElement("span");draftBadge.className="chat-draft-badge";draftBadge.textContent="RASCUNHO";draftBadge.title="Há conteúdo não enviado nesta conversa";statusStack.appendChild(draftBadge);}
+    if(draftConversationIds.has(String(c.id))&&(!selected||String(selected.id)!==String(c.id))){const draftBadge=document.createElement("span");draftBadge.className="chat-draft-badge";draftBadge.textContent="RASCUNHO";draftBadge.title="Há conteúdo não enviado nesta conversa";statusStack.appendChild(draftBadge);}
     badges.appendChild(statusStack);
     if(hasNew||unreadCount>0){
       const newStack=document.createElement("span");newStack.className="chat-item-new-stack";
@@ -564,8 +558,8 @@ async function confirmDeleteQuickReply(){
   }catch(e){if(selected&&selected.id===id)notice(e.message);}
   finally{messagePollBusy=false;}
  }
- async function clearSelection(){if(busy||imagePreparationBusy||audioPreparing){notice("Aguarde o envio ou a preparação do anexo terminar antes de sair da conversa.");return;}if(recorder&&recorder.state==="recording"){notice("Finalize ou cancele a gravação antes de sair da conversa.");return;}await saveCurrentDraft();draftRestoreToken++;closeStickerTray();pauseAudioControls();selected=null;suppressDraftUpdates=true;loadedMessages=[];messageCursor=null;statusCursor="";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("draft").value="";$("draftStatus").hidden=true;const manage=$("quickReplyManage"),manageToggle=$("quickReplyManageToggle"),manageActions=$("quickReplyManageActions");manage.classList.remove("expanded");manageToggle.textContent="＋";manageToggle.disabled=true;manageToggle.setAttribute("aria-expanded","false");manageToggle.setAttribute("aria-label","Mostrar ações de modelos");manageActions.setAttribute("aria-hidden","true");manageActions.inert=true;suppressDraftUpdates=false;$("messages").innerHTML='<div class="empty">Selecione uma conversa na lista.</div>';$("currentName").textContent="Selecione uma conversa";$("currentInfo").textContent="As mensagens aparecerão aqui.";$("currentStatus").textContent="";$("closeConversation").style.display="none";["draft","stickers","images","audioBtn","send","prioritySelect","openAdminTools","reopenConversation","quickReplySelect","quickReplyTrigger","saveQuickReply","deleteQuickReply"].forEach(id=>{if($(id))$(id).disabled=true;});$("reopenConversation").style.display="none";$("prioritySelect").value="normal";updateQuickReplyPicker();drawList();notice("");}
- async function selectConversation(c){if(busy||imagePreparationBusy||audioPreparing){notice("Aguarde o envio ou a preparação do anexo terminar antes de trocar de conversa.");return;}if(recorder&&recorder.state==="recording"){notice("Finalize ou cancele a gravação antes de trocar de conversa.");return;}await saveCurrentDraft();closeStickerTray();pauseAudioControls();selected=c;suppressDraftUpdates=true;loadedMessages=[];messageCursor=null;statusCursor="";$("closeConversation").style.display="inline-flex";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("draft").value="";$("draftStatus").hidden=true;$("messages").innerHTML="";suppressDraftUpdates=false;$("currentName").textContent=c.user_name||"Conta";$("currentInfo").textContent=(c.unit_code?"Unidade: "+c.unit_code+" · ":"")+"Conversa com "+(c.user_role||"conta");$("currentStatus").textContent=c.status||"pendente";["draft","stickers","images","audioBtn","send","prioritySelect","openAdminTools","quickReplySelect","quickReplyTrigger","quickReplyManageToggle","saveQuickReply","deleteQuickReply"].forEach(id=>$(id).disabled=false);$("quickReplyManageToggle").setAttribute("aria-expanded",String($("quickReplyManage").classList.contains("expanded")));updateQuickReplyPicker();$("prioritySelect").value=c.priority||"normal";$("reopenConversation").style.display=c.status==="respondido"?"inline-flex":"none";$("reopenConversation").disabled=c.status!=="respondido";$("deleteQuickReply").disabled=!$("quickReplySelect").value;await restoreDraftForConversation(c.id);drawList();await refreshMessages(false);}
+ async function clearSelection(){if(busy||imagePreparationBusy||audioPreparing){notice("Aguarde o envio ou a preparação do anexo terminar antes de sair da conversa.");return;}if(recorder&&recorder.state==="recording"){notice("Finalize ou cancele a gravação antes de sair da conversa.");return;}await saveCurrentDraft();markCurrentDraftAsDetached();draftRestoreToken++;closeStickerTray();pauseAudioControls();selected=null;suppressDraftUpdates=true;loadedMessages=[];messageCursor=null;statusCursor="";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("draft").value="";$("draftStatus").hidden=true;const manage=$("quickReplyManage"),manageToggle=$("quickReplyManageToggle"),manageActions=$("quickReplyManageActions");manage.classList.remove("expanded");manageToggle.textContent="＋";manageToggle.disabled=true;manageToggle.setAttribute("aria-expanded","false");manageToggle.setAttribute("aria-label","Mostrar ações de modelos");manageActions.setAttribute("aria-hidden","true");manageActions.inert=true;suppressDraftUpdates=false;$("messages").innerHTML='<div class="empty">Selecione uma conversa na lista.</div>';$("currentName").textContent="Selecione uma conversa";$("currentInfo").textContent="As mensagens aparecerão aqui.";$("currentStatus").textContent="";$("closeConversation").style.display="none";["draft","stickers","images","audioBtn","send","prioritySelect","openAdminTools","reopenConversation","quickReplySelect","quickReplyTrigger","saveQuickReply","deleteQuickReply"].forEach(id=>{if($(id))$(id).disabled=true;});$("reopenConversation").style.display="none";$("prioritySelect").value="normal";updateQuickReplyPicker();drawList();notice("");}
+ async function selectConversation(c){if(busy||imagePreparationBusy||audioPreparing){notice("Aguarde o envio ou a preparação do anexo terminar antes de trocar de conversa.");return;}if(recorder&&recorder.state==="recording"){notice("Finalize ou cancele a gravação antes de trocar de conversa.");return;}await saveCurrentDraft();markCurrentDraftAsDetached();closeStickerTray();pauseAudioControls();selected=c;draftConversationIds.delete(String(c.id));suppressDraftUpdates=true;loadedMessages=[];messageCursor=null;statusCursor="";$("closeConversation").style.display="inline-flex";lastDrawSignature="";seen.clear();clearImages();clearAudio();$("draft").value="";$("draftStatus").hidden=true;$("messages").innerHTML="";suppressDraftUpdates=false;$("currentName").textContent=c.user_name||"Conta";$("currentInfo").textContent=(c.unit_code?"Unidade: "+c.unit_code+" · ":"")+"Conversa com "+(c.user_role||"conta");$("currentStatus").textContent=c.status||"pendente";["draft","stickers","images","audioBtn","send","prioritySelect","openAdminTools","quickReplySelect","quickReplyTrigger","quickReplyManageToggle","saveQuickReply","deleteQuickReply"].forEach(id=>$(id).disabled=false);$("quickReplyManageToggle").setAttribute("aria-expanded",String($("quickReplyManage").classList.contains("expanded")));updateQuickReplyPicker();$("prioritySelect").value=c.priority||"normal";$("reopenConversation").style.display=c.status==="respondido"?"inline-flex":"none";$("reopenConversation").disabled=c.status!=="respondido";$("deleteQuickReply").disabled=!$("quickReplySelect").value;await restoreDraftForConversation(c.id);drawList();await refreshMessages(false);}
  async function send(type,body,attachments,stickerId){if(!selected||busy)return false;busy=true;notice("Enviando resposta...");let persisted=false;try{await api("/api/chat/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:selected.id,type,body,attachments,stickerId})});persisted=true;const previousSuppress=suppressDraftUpdates;suppressDraftUpdates=true;$("draft").value="";if(type==="image")clearImages();if(type==="audio")clearAudio();suppressDraftUpdates=previousSuppress;await saveCurrentDraft();notice("Mensagem enviada.");try{await refreshMessages(true);}catch(_){}await loadConversations();notice("");return true;}catch(e){suppressDraftUpdates=false;notice(persisted?"Mensagem enviada, mas a atualização da conversa falhou. Recarregue para conferir.":e.message);return persisted;}finally{busy=false;}}
  async function upload(file){
   if(!selected)throw new Error("Selecione uma conversa primeiro.");
