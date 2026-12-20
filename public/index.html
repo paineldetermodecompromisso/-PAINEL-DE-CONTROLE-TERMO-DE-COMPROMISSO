@@ -2220,7 +2220,103 @@ function fecharModalFiltrosPDF(){document.getElementById('modalFiltrosPDF').styl
 
 function gerarPDFComFiltros(){fecharModalFiltrosPDF();resetInactivityTimer();const b=document.getElementById('pdfBusca').value.toLowerCase(),si=document.querySelector('input[name="pdf_situacao"]:checked').value,st=document.querySelector('input[name="pdf_status"]:checked').value,tt=document.querySelector('input[name="pdf_tipoTermo"]:checked').value,tm=document.querySelector('input[name="pdf_tipoMonitorado"]:checked').value,un=unidadeLogada;let d=[...todosRegistros];if(b)d=d.filter(r=>(r.colA_id&&r.colA_id.toString().toLowerCase().includes(b))||(r.colB&&r.colB.toLowerCase().includes(b)));if(si)d=d.filter(r=>r.colC_situacao===si);if(st)d=d.filter(r=>(r.colG_status||'SEM STATUS')===st);if(tt)d=d.filter(r=>r.colM_tipoTermo===tt);if(tm)d=d.filter(r=>r.colN_tipoMonitorado===tm);if(un)d=d.filter(r=>r.colI_local===un);if(pdfRegistroSelecionado)d=d.filter(r=>r.colA_id&&r.colA_id.toString()===pdfRegistroSelecionado);if(d.length===0){mostrarAlerta('Nenhum registro encontrado!','error');return;}gerarPDFDinamico(d);}
 
-function gerarPDFDinamico(regs){const bp=document.getElementById('btnGerarPDF'),to=bp.innerHTML;if(printTimeout)clearTimeout(printTimeout);setButtonLoading('btnGerarPDF',true);bp.innerHTML='⏳ GERANDO PDF...';const oc=document.querySelector('.pdf-print-container');if(oc)oc.remove();const pc=document.createElement('div');pc.className='pdf-print-container';pc.style.cssText='position:absolute;top:0;left:0;width:100%;background:white;padding:20px;box-sizing:border-box;';const ph=document.createElement('div');ph.className='pdf-header';ph.innerHTML=`<p class="super-text">SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</p><p class="demo-text">DEMONSTRATIVO GERAL DE TERMOS</p><p style="font-size:11px;margin-top:10px;">Unidade: ${unidadeLogada} | Total: ${regs.length}</p><p style="font-size:10px;">${new Date().toLocaleDateString('pt-BR')} - ${new Date().toLocaleTimeString('pt-BR')}</p>`;pc.appendChild(ph);const tb=document.createElement('table');tb.className='pdf-table';const thd=document.createElement('thead'),thr=document.createElement('tr');['MATRICULA','NOME','PARECER DA UNIDADE (MOTIVO)','DATA INICIAL','DATA RETORNO','STATUS','UNIDADE','TIPO DE TERMO','TIPO DE MONITORADO','SITUAÇÃO'].forEach(h=>{const th=document.createElement('th');th.textContent=h;thr.appendChild(th);});thd.appendChild(thr);tb.appendChild(thd);const tbd=document.createElement('tbody');regs.forEach(r=>{const tr=document.createElement('tr');[r.colA_id||'-',r.colB||'-',r.colC_situacao||'-',formatarDataBrasil(r.colD_dataInicial),formatarDataBrasil(r.colF_dataFinal),r.colG_status||'SEM STATUS',r.colI_local||'-',r.colM_tipoTermo||'-',r.colN_tipoMonitorado||'-',r.colH_finalizado||'-'].forEach(c=>{const td=document.createElement('td');td.textContent=c;tr.appendChild(td);});tbd.appendChild(tr);});tb.appendChild(tbd);pc.appendChild(tb);const pf=document.createElement('div');pf.className='pdf-footer';pf.innerHTML=`<p>Documento gerado em: ${new Date().toLocaleDateString('pt-BR')} - Sistema de Gestão de Termos</p>`;pc.appendChild(pf);document.body.appendChild(pc);setTimeout(()=>window.print(),100);const ah=function(){if(pc&&pc.remove)pc.remove();window.removeEventListener('afterprint',ah);if(printTimeout){clearTimeout(printTimeout);printTimeout=null;}setButtonLoading('btnGerarPDF',false);bp.innerHTML=to;document.title='📊 PAINEL DE CONTROLE - TERMO DE COMPROMISSO';};window.addEventListener('afterprint',ah);printTimeout=setTimeout(()=>{if(pc&&pc.remove)pc.remove();window.removeEventListener('afterprint',ah);setButtonLoading('btnGerarPDF',false);bp.innerHTML=to;printTimeout=null;},10000);mostrarAlerta(`PDF gerado com ${regs.length} registro(s)!`,'success');}
+function gerarPDFDinamico(regs) {
+  const bp = document.getElementById('btnGerarPDF');
+  const textoOriginal = bp.innerHTML;
+  if (printTimeout) clearTimeout(printTimeout);
+  setButtonLoading('btnGerarPDF', true);
+  bp.innerHTML = '⏳ GERANDO PDF...';
+
+  const conteudo = document.createElement('div');
+  const titulo = document.createElement('h1');
+  titulo.className = 'pdf-report-title';
+  titulo.textContent = 'DEMONSTRATIVO GERAL DE TERMOS';
+  conteudo.appendChild(titulo);
+
+  const unidade = document.createElement('p');
+  unidade.className = 'pdf-report-meta';
+  unidade.textContent = 'Unidade: ' + unidadeLogada + ' | Total: ' + regs.length;
+  conteudo.appendChild(unidade);
+
+  const geradoEm = new Date();
+  const dataHora = document.createElement('p');
+  dataHora.className = 'pdf-report-meta';
+  dataHora.textContent = geradoEm.toLocaleDateString('pt-BR') + ' - ' + geradoEm.toLocaleTimeString('pt-BR');
+  conteudo.appendChild(dataHora);
+
+  const tabela = document.createElement('table');
+  tabela.className = 'pdf-report-table pdf-table';
+  const cabecalho = document.createElement('thead');
+  const linhaCabecalho = document.createElement('tr');
+  ['MATRICULA', 'NOME', 'PARECER DA UNIDADE (MOTIVO)', 'DATA INICIAL', 'DATA RETORNO', 'STATUS', 'UNIDADE', 'TIPO DE TERMO', 'TIPO DE MONITORADO', 'SITUAÇÃO'].forEach(function (texto) {
+    const th = document.createElement('th');
+    th.textContent = texto;
+    linhaCabecalho.appendChild(th);
+  });
+  cabecalho.appendChild(linhaCabecalho);
+  tabela.appendChild(cabecalho);
+
+  const corpo = document.createElement('tbody');
+  regs.forEach(function (registro) {
+    const linha = document.createElement('tr');
+    [
+      registro.colA_id || '-',
+      registro.colB || '-',
+      registro.colC_situacao || '-',
+      formatarDataBrasil(registro.colD_dataInicial),
+      formatarDataBrasil(registro.colF_dataFinal),
+      registro.colG_status || 'SEM STATUS',
+      registro.colI_local || '-',
+      registro.colM_tipoTermo || '-',
+      registro.colN_tipoMonitorado || '-',
+      registro.colH_finalizado || '-'
+    ].forEach(function (valor) {
+      const celula = document.createElement('td');
+      celula.textContent = valor == null ? '' : String(valor);
+      linha.appendChild(celula);
+    });
+    corpo.appendChild(linha);
+  });
+  tabela.appendChild(corpo);
+  conteudo.appendChild(tabela);
+
+  const rodapeRelatorio = document.createElement('div');
+  rodapeRelatorio.className = 'pdf-report-note';
+  rodapeRelatorio.textContent = 'Documento gerado em: ' + geradoEm.toLocaleDateString('pt-BR') + ' - Sistema de Gestão de Termos';
+  conteudo.appendChild(rodapeRelatorio);
+
+  const html = window.PdfInstitutional.buildDocument({
+    title: 'DEMONSTRATIVO GERAL DE TERMOS',
+    label: 'DEMONSTRATIVO GERAL',
+    orientation: 'landscape',
+    contentHtml: conteudo.innerHTML
+  });
+  const janelaPDF = window.PdfInstitutional.openDocument(html);
+
+  const restaurarBotao = function () {
+    if (printTimeout) {
+      clearTimeout(printTimeout);
+      printTimeout = null;
+    }
+    setButtonLoading('btnGerarPDF', false);
+    bp.innerHTML = textoOriginal;
+    document.title = '📊 PAINEL DE CONTROLE - TERMO DE COMPROMISSO';
+  };
+
+  if (!janelaPDF) {
+    restaurarBotao();
+    mostrarAlerta('Permita a abertura de janelas para gerar o PDF.', 'error');
+    return;
+  }
+
+  janelaPDF.addEventListener('afterprint', function () {
+    restaurarBotao();
+    try { janelaPDF.close(); } catch (error) {}
+  }, { once: true });
+
+  printTimeout = setTimeout(restaurarBotao, 10000);
+  mostrarAlerta('PDF gerado com ' + regs.length + ' registro(s)!', 'success');
+}
 
 function solicitarSenhaForcarEnvio(){document.getElementById('passwordModal').style.display='flex';document.getElementById('senhaForcarEnvio').value='';document.getElementById('senhaForcarEnvio').focus();}
 function fecharModalSenha(){document.getElementById('passwordModal').style.display='none';}
@@ -3121,5 +3217,6 @@ if(restaurarSessao())console.log("Sessão restaurada: "+unidadeLogada);
 })();
 </script>
 
+<script src="/shared/pdf-institutional.js"></script>
 </body>
 </html>

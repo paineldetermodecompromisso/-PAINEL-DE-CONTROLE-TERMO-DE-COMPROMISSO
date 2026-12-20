@@ -1435,7 +1435,90 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       });
     }
     function limparBusca() { document.getElementById('campoBusca').value = ''; definirMotivoAtivo(null); aplicarTodosFiltros(); }
-    function gerarDemonstrativo() { window.print(); }
+    function gerarDemonstrativo() {
+      const tabelaOriginal = document.getElementById('tabelaDados');
+      if (!tabelaOriginal) return;
+
+      const tabela = tabelaOriginal.cloneNode(true);
+      tabela.removeAttribute('id');
+
+      const linhasOriginais = Array.from(tabelaOriginal.tBodies[0] ? tabelaOriginal.tBodies[0].rows : []);
+      const linhasClonadas = Array.from(tabela.tBodies[0] ? tabela.tBodies[0].rows : []);
+      linhasClonadas.forEach(function (linha, indice) {
+        const linhaOriginal = linhasOriginais[indice];
+        if (linhaOriginal && window.getComputedStyle(linhaOriginal).display === 'none') {
+          linha.remove();
+          return;
+        }
+        if (linha.lastElementChild) linha.lastElementChild.remove();
+        linha.querySelectorAll('.badge-duplicado, button, input, select, textarea').forEach(function (elemento) {
+          elemento.remove();
+        });
+      });
+      tabela.querySelectorAll('thead tr').forEach(function (linha) {
+        if (linha.lastElementChild) linha.lastElementChild.remove();
+      });
+      tabela.querySelectorAll('[onclick]').forEach(function (elemento) {
+        elemento.removeAttribute('onclick');
+      });
+      tabela.className = 'pdf-report-table admin-report-table';
+
+      const conteudo = document.createElement('div');
+      const titulo = document.createElement('h1');
+      titulo.className = 'pdf-report-title';
+      titulo.textContent = 'DEMONSTRATIVO GERAL DE TERMOS';
+      conteudo.appendChild(titulo);
+
+      const subtitulo = document.createElement('h2');
+      subtitulo.className = 'pdf-report-section-title';
+      subtitulo.textContent = 'REGISTRO DE TERMOS EMITIDOS';
+      conteudo.appendChild(subtitulo);
+
+      const abaAtiva = document.querySelector('.archive-tab-button.active');
+      const total = document.getElementById('totalFiltradoValor');
+      const dataGeracao = new Date().toLocaleDateString('pt-BR');
+      const meta = document.createElement('p');
+      meta.className = 'pdf-report-meta';
+      meta.textContent = (abaAtiva ? 'Aba: ' + abaAtiva.textContent.trim() + ' | ' : '') +
+        'Total filtrado: ' + (total ? total.textContent.trim() : linhasClonadas.length) +
+        ' | Gerado em: ' + dataGeracao;
+      conteudo.appendChild(meta);
+
+      const resumoTipos = document.getElementById('resumoItensHeader');
+      if (resumoTipos && resumoTipos.textContent.trim()) {
+        const resumo = document.createElement('p');
+        resumo.className = 'pdf-report-summary';
+        resumo.textContent = resumoTipos.textContent.trim();
+        conteudo.appendChild(resumo);
+      }
+
+      const resumoUnidades = document.getElementById('resumoGrupoUnidadeHeader');
+      const resumoUnidadesTexto = resumoUnidades ? resumoUnidades.textContent.trim() : '';
+      if (resumoUnidadesTexto && resumoUnidades.classList.contains('visivel')) {
+        const resumo = document.createElement('p');
+        resumo.className = 'pdf-report-summary';
+        resumo.textContent = resumoUnidadesTexto;
+        conteudo.appendChild(resumo);
+      }
+
+      conteudo.appendChild(tabela);
+      conteudo.querySelectorAll('tbody tr').forEach(function (linha) {
+        if (linha.lastElementChild && linha.lastElementChild.querySelector('button')) {
+          linha.lastElementChild.remove();
+        }
+      });
+
+      const html = window.PdfInstitutional.buildDocument({
+        title: 'DEMONSTRATIVO GERAL DE TERMOS',
+        label: 'DEMONSTRATIVO GERAL',
+        orientation: 'landscape',
+        contentHtml: conteudo.innerHTML
+      });
+      const janelaPDF = window.PdfInstitutional.openDocument(html);
+      if (!janelaPDF) {
+        mostrarToast('Permita a abertura de janelas para gerar o demonstrativo.', 'error');
+      }
+    }
     function escaparTexto(t) { if (!t) return ''; return t.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t'); }
     function formatarDataExibicao(d) { if (!d) return ''; const m = d.toString().match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : d.toString(); }
     function calcularDiasDesdePrimeiroTermo(dt) { if (!dt) return null; const m = dt.toString().match(/^(\d{4})-(\d{2})-(\d{2})$/); const d = m ? new Date(m[1], m[2]-1, m[3]) : new Date(dt); if (isNaN(d)) return null; const h = new Date(); h.setHours(0,0,0,0); d.setHours(0,0,0,0); return Math.floor((h - d) / 86400000); }
@@ -1746,30 +1829,30 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       const registros = listarTodosAtivo ? obterTodosRegistrosMaria() : obterRegistrosMariaDaData(new Date().getDate());
       const hoje = new Date();
       const dataFormatada = hoje.toLocaleDateString('pt-BR');
-      let html = `
-        <html><head><title>RELAÇÃO DE PRIORIDADES EMERGENCIAIS ( MARIA DA PENHA )</title>
-        <style>
-          body { font-family: 'Times New Roman', serif; font-size: 9px; padding: 20px; }
-          h1 { text-align: center; font-size: 14px; margin-bottom: 4px; }
-          h2 { text-align: center; font-size: 12px; font-weight: normal; margin-bottom: 10px; }
-          .info { text-align: center; font-size: 8px; margin-bottom: 15px; }
-          table { width: 100%; border-collapse: collapse; font-size: 8px; }
-          th { background: #ddd; border: 1px solid #000; padding: 5px 4px; font-size: 7px; font-weight: bold; text-align: center; }
-          td { border: 1px solid #000; padding: 5px 4px; font-size: 7.5px; text-align: center; }
-          .footer-info { text-align: center; margin-top: 20px; font-size: 8px; color: #666; border-top: 1px solid #000; padding-top: 6px; }
-        </style></head><body>
-        <h1>SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</h1>
-        <h2>RELAÇÃO DE PRIORIDADES EMERGENCIAIS ( MARIA DA PENHA )</h2>
-        <div class="info">Total de registros: ${registros.length} | Gerado em: ${dataFormatada}</div>
-        <table><thead><tr><th>MATRÍCULA</th><th>NOME DO INTERNO</th><th>UNIDADE SUPORTE</th><th>SITUAÇÃO</th><th>DATA RETORNO</th></tr></thead><tbody>
-        ${registros.map(i => `<tr><td>${i.colA_id||''}</td><td style="text-align:left;">${i.colB||''}</td><td>${i.colI_local||''}</td><td>${i.colG_status||''}</td><td>${formatarDataExibicao(i.colF_dataFinal)}</td></tr>`).join('')}
-        </tbody></table>
-        <div class="footer-info">SÃO LUIS/MA, ${dataFormatada} | Desenvolvido e Elaborado por Uriandson's Cruz</div>
-        </body></html>`;
-      const win = window.open('', '_blank');
-      win.document.write(html);
-      win.document.close();
-      win.onload = () => win.print();
+
+      const linhas = registros.map(function (item) {
+        return '<tr><td>' + (item.colA_id || '') + '</td>' +
+          '<td style="text-align:left;">' + (item.colB || '') + '</td>' +
+          '<td>' + (item.colI_local || '') + '</td>' +
+          '<td>' + (item.colG_status || '') + '</td>' +
+          '<td>' + formatarDataExibicao(item.colF_dataFinal) + '</td></tr>';
+      }).join('');
+
+      const conteudo = '<h1 class="pdf-report-title">RELAÇÃO DE PRIORIDADES EMERGENCIAIS ( MARIA DA PENHA )</h1>' +
+        '<p class="pdf-report-meta">Total de registros: ' + registros.length + ' | Gerado em: ' + dataFormatada + '</p>' +
+        '<table class="pdf-report-table"><thead><tr>' +
+          '<th>MATRÍCULA</th><th>NOME DO INTERNO</th><th>UNIDADE SUPORTE</th><th>SITUAÇÃO</th><th>DATA RETORNO</th>' +
+        '</tr></thead><tbody>' + linhas + '</tbody></table>' +
+        '<div class="pdf-report-note">SÃO LUIS/MA, ' + dataFormatada + ' | Desenvolvido e Elaborado por Uriandson&#39;s Cruz</div>';
+
+      const html = window.PdfInstitutional.buildDocument({
+        title: 'RELAÇÃO DE PRIORIDADES EMERGENCIAIS ( MARIA DA PENHA )',
+        label: 'RELATÓRIO MARIA DA PENHA',
+        orientation: 'portrait',
+        contentHtml: conteudo
+      });
+      const janelaPDF = window.PdfInstitutional.openDocument(html);
+      if (!janelaPDF) mostrarToast('Permita a abertura de janelas para gerar o relatório.', 'error');
     }
 
     document.addEventListener('click', function(e) { if (e.target.id === 'modalMariaPenha') fecharModalMariaPenha(); });
@@ -1880,52 +1963,26 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
         nomes.forEach(u => {
           const d = grupo[u];
           totalGeral += d.total; totalReuSolto += d.reuSolto; totalManutencao += d.manutencao;
-          linhas += `<tr><td style="text-align:left;">${u}</td><td>${d.total}</td><td>${d.reuSolto}</td><td>${d.manutencao}</td></tr>`;
+          linhas += '<tr><td style="text-align:left;">' + u + '</td><td>' + d.total + '</td><td>' + d.reuSolto + '</td><td>' + d.manutencao + '</td></tr>';
         });
-        return `<h3>${titulo}</h3>
-          <table><thead><tr><th>UNIDADE</th><th>TOTAL</th><th>RÉU SOLTO</th><th>MANUTENÇÃO</th></tr></thead>
-          <tbody>${linhas}<tr class="linha-total"><td style="text-align:left;">TOTAL GERAL</td><td>${totalGeral}</td><td>${totalReuSolto}</td><td>${totalManutencao}</td></tr></tbody></table>`;
+        return '<h3>' + titulo + '</h3>' +
+          '<table class="pdf-report-table"><thead><tr><th>UNIDADE</th><th>TOTAL</th><th>RÉU SOLTO</th><th>MANUTENÇÃO</th></tr></thead>' +
+          '<tbody>' + linhas + '<tr class="linha-total"><td style="text-align:left;">TOTAL GERAL</td><td>' + totalGeral + '</td><td>' + totalReuSolto + '</td><td>' + totalManutencao + '</td></tr></tbody></table>';
       };
 
-      let html = `
-        <html><head><title>TOTAL DE TERMOS EMITIDOS POR UNIDADE</title>
-        <style>
-          body { font-family: 'Times New Roman', serif; font-size: 9px; padding: 20px; }
-          h1 { text-align: center; font-size: 14px; margin-bottom: 4px; }
-          h2 { text-align: center; font-size: 11px; font-weight: normal; margin-bottom: 15px; }
-          h3 { font-size: 11px; margin: 18px 0 6px 0; border-bottom: 1px solid #000; padding-bottom: 4px; }
-          table { width: 100%; border-collapse: collapse; font-size: 8px; margin-bottom: 10px; }
-          th { background: #ddd; border: 1px solid #000; padding: 5px 4px; font-size: 7.5px; font-weight: bold; text-align: center; }
-          td { border: 1px solid #000; padding: 5px 4px; font-size: 8px; text-align: center; }
-          .linha-total td { font-weight: bold; background: #f0f0f0; }
-          .footer-info { text-align: center; margin-top: 20px; font-size: 8px; color: #666; border-top: 1px solid #000; padding-top: 6px; }
-        </style><style id="brand-aspect-ratio-fix">
-/* Mantém o brasão da Central na proporção original, sem deformação. */
-.header-logo{
-  width:auto!important;
-  height:auto!important;
-  max-width:84px;
-  max-height:84px;
-  object-fit:contain!important;
-  object-position:center!important;
-  aspect-ratio:auto!important;
-}
-@media(max-width:768px){
-  .header-logo{max-width:60px;max-height:60px}
-}
-@media(prefers-reduced-motion:reduce){.modal-close{transition:none!important}.modal-close:hover{transform:none!important}}
-</style>
-</head><body>
-        <h1>SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</h1>
-        <h2>TOTAL DE TERMOS EMITIDOS POR UNIDADE — Gerado em ${dataFormatada}</h2>
-        ${montarTabelaBloco('CENTRAL DE MONITORAMENTO - CME', grupoCME)}
-        ${montarTabelaBloco('SUPERVISÃO DE MONITORAMENTO - SME', grupoSME)}
-        <div class="footer-info">SÃO LUIS/MA, ${dataFormatada} | Desenvolvido e Elaborado por Uriandson's Cruz</div>
-        </body></html>`;
-      const win = window.open('', '_blank');
-      win.document.write(html);
-      win.document.close();
-      win.onload = () => win.print();
+      const conteudo = '<h1 class="pdf-report-title">TOTAL DE TERMOS EMITIDOS POR UNIDADE — Gerado em ' + dataFormatada + '</h1>' +
+        montarTabelaBloco('CENTRAL DE MONITORAMENTO - CME', grupoCME) +
+        montarTabelaBloco('SUPERVISÃO DE MONITORAMENTO - SME', grupoSME) +
+        '<div class="pdf-report-note">SÃO LUIS/MA, ' + dataFormatada + ' | Desenvolvido e Elaborado por Uriandson&#39;s Cruz</div>';
+
+      const html = window.PdfInstitutional.buildDocument({
+        title: 'TOTAL DE TERMOS EMITIDOS POR UNIDADE',
+        label: 'TOTAIS POR UNIDADE',
+        orientation: 'portrait',
+        contentHtml: conteudo
+      });
+      const janelaPDF = window.PdfInstitutional.openDocument(html);
+      if (!janelaPDF) mostrarToast('Permita a abertura de janelas para gerar o relatório.', 'error');
     }
 
     // ============ MODAL OBSERVAÇÃO ============
@@ -2268,5 +2325,6 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
     }
   </script>
 <script src="/shared/admin-auth.js"></script>
+<script src="/shared/pdf-institutional.js"></script>
 </body>
 </html>
