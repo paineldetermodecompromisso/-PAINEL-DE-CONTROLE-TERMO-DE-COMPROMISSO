@@ -413,9 +413,9 @@
   }
 
   function authenticated(user, chatSessionReady, showLoginSuccessNotice) {
-    const finish = finalUser => {
+    const finish = (finalUser, showSuccessNotice = showLoginSuccessNotice) => {
       window.APP_AUTH_USER = finalUser;
-      if (showLoginSuccessNotice && isAdminDashboardRoute) {
+      if (showSuccessNotice && isAdminDashboardRoute) {
         showAdminLoginSuccessNotice().then(() => revealAdminDashboard());
       } else {
         revealAdminDashboard();
@@ -430,9 +430,9 @@
       }
       if (typeof readyCallback === "function") readyCallback(finalUser);
     };
-    const bootstrapChat = finalUser => {
+    const bootstrapChat = (finalUser, showSuccessNotice = showLoginSuccessNotice) => {
       if (!window.APP_CHAT_ADMIN_ONLY || chatSessionReady) {
-        finish(finalUser);
+        finish(finalUser, showSuccessNotice);
         return;
       }
       fetch("/api/chat/auth", { credentials: "same-origin", cache: "no-store", headers: { "x-app-front": "chat_admin" } })
@@ -442,7 +442,7 @@
               (finalUser && String(session.user.id) !== String(finalUser.id))) {
             throw new Error(session.error || "Não foi possível iniciar a sessão independente da central.");
           }
-          finish(session.user);
+          finish(session.user, showSuccessNotice);
         })
         .catch(error => {
           setError(error && error.message ? error.message : "Não foi possível iniciar a sessão independente da central.");
@@ -455,7 +455,7 @@
           // A troca foi confirmada pelo servidor; entregue ao dashboard o estado atualizado
           // sem solicitar um segundo login com a senha recém-criada.
           const updatedUser = { ...user, mustChangePassword:false };
-          bootstrapChat(updatedUser);
+          bootstrapChat(updatedUser, false);
         });
       } else {
         setError("A tela de troca obrigatória de senha não foi carregada. Atualize a página e tente novamente.");
