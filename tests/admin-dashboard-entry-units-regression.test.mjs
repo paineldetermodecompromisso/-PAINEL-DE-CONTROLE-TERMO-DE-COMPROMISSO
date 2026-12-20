@@ -106,3 +106,13 @@ test('erro de acesso no admin entra com destaque e desaparece suavemente após d
 test('bridge anterior da tela principal foi restaurado e não injeta o aviso admin nela', () => {
   assert.doesNotMatch(bridgeScript, /app:login-success|loginSuccessNotice/);
 });
+
+test('botões CME/SME são ocultados somente quando o perfil autenticado é diretor', () => {
+  const match = adminHtml.match(/const iniciarPainel = function\(user\) \{[\s\S]*?\n      \};/);
+  assert.ok(match, 'inicialização do dashboard deve existir');
+  const directorBlock = match[0].match(/if \(adminRoleAtual === 'director'\) \{[\s\S]*?\n        \}/);
+  assert.ok(directorBlock, 'a regra deve ser restrita ao perfil diretor');
+  assert.match(directorBlock[0], /btnGrupoCME[\s\S]*?style\.display = 'none'/);
+  assert.match(directorBlock[0], /btnGrupoSME[\s\S]*?style\.display = 'none'/);
+  assert.doesNotMatch(match[0], /else\s*\{[\s\S]*?btnGrupo(?:CME|SME)/);
+});

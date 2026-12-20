@@ -1109,6 +1109,12 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       limparBuscaInicialRegistroTermos();
       const iniciarPainel = function(user) {
         adminRoleAtual = user && user.role ? user.role : null;
+        if (adminRoleAtual === 'director') {
+          const btnGrupoCME = document.getElementById('btnGrupoCME');
+          if (btnGrupoCME) btnGrupoCME.style.display = 'none';
+          const btnGrupoSME = document.getElementById('btnGrupoSME');
+          if (btnGrupoSME) btnGrupoSME.style.display = 'none';
+        }
         const btnLimpar = document.getElementById('btnLimparRegistro');
         if (btnLimpar) btnLimpar.style.display = adminRoleAtual === 'super_admin' ? 'inline-flex' : 'none';
         const btnArquivo = document.getElementById('btnAbrirArquivoConcluidos');
