@@ -213,6 +213,12 @@ async function verifyCurrentPassword(env, userId, password) {
   const calculated = await passwordHash(password, u.password_salt, u.password_iterations);
   return constantTimeEqual(calculated, u.password_hash);
 }
+async function passwordMatchesStoredPassword(env, userId, password) {
+  const u = await env.DB.prepare("SELECT password_hash,password_salt,password_iterations FROM users WHERE id=? AND active=1").bind(userId).first();
+  if (!u) return false;
+  const calculated = await passwordHash(String(password ?? ""), u.password_salt, u.password_iterations);
+  return constantTimeEqual(calculated, u.password_hash);
+}
 async function recordLoginFailure(env, identifier) {
   const key = await sha256(identifier.toLowerCase());
   const row = await env.DB.prepare("SELECT attempts,window_started_at,locked_until FROM login_attempts WHERE identifier_hash=?").bind(key).first();
@@ -1621,10 +1627,12 @@ async function compat(request, env, user, body) {
   }
   if (method === "changePassword") {
     const [currentPassword,newPassword] = args;
-    if (String(newPassword || "").length < 4) return fail("A nova senha deve ter pelo menos 4 caracteres.");
+    const nextPassword = String(newPassword ?? "");
+    if (nextPassword.length < 4) return fail("A nova senha deve ter pelo menos 4 caracteres.");
     if (!user.must_change_password && !(await verifyCurrentPassword(env,user.id,String(currentPassword || "")))) return fail("Senha atual incorreta.",401);
-    const salt=randomHex(16), digest=await passwordHash(String(newPassword),salt,PBKDF2_ITERATIONS);
-    const encryptedPassword=await encryptStoredPassword(env,String(newPassword));
+    if (await passwordMatchesStoredPassword(env,user.id,nextPassword)) return fail("A nova senha deve ser diferente da senha atual.");
+    const salt=randomHex(16), digest=await passwordHash(nextPassword,salt,PBKDF2_ITERATIONS);
+    const encryptedPassword=await encryptStoredPassword(env,nextPassword);
     await env.DB.batch([
       env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,password_ciphertext=?,password_nonce=?,must_change_password=0,password_changed_at=?,updated_at=? WHERE id=?")
         .bind(digest,salt,PBKDF2_ITERATIONS,encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),nowIso(),user.id),

@@ -79,6 +79,7 @@
     event.preventDefault();if(busy)return;
     const current=forced?"":byId("forceCurrentPassword").value,next=byId("forceNewPassword").value,confirm=byId("forceConfirmPassword").value,err=byId("forcePasswordError"),btn=byId("forcePasswordSubmit"),cancel=byId("forcePasswordExit");
     if(!forced&&!current){err.textContent="Informe sua senha atual.";err.style.display="block";return;}
+    if(!forced&&next===current){err.textContent="A nova senha deve ser diferente da senha atual.";err.style.display="block";return;}
     const policyError=passwordPolicyError(next);if(policyError){err.textContent=policyError;err.style.display="block";return;}
     if(next!==confirm){err.textContent="A confirmação não corresponde à nova senha.";err.style.display="block";return;}
     busy=true;btn.disabled=true;btn.textContent="SALVANDO...";cancel.disabled=true;err.style.display="none";

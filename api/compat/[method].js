@@ -21,7 +21,13 @@ export default async function handler(req, res) {
   const payload = req.body || {};
   const args = Array.isArray(payload.args) ? payload.args : [];
   let passwordToValidate = null;
-  if (method === "changePassword") passwordToValidate = String(args[1] ?? "");
+  if (method === "changePassword") {
+    const currentPassword = String(args[0] ?? "");
+    passwordToValidate = String(args[1] ?? "");
+    if (currentPassword && currentPassword === passwordToValidate) {
+      return res.status(400).json({ success:false, error:"A nova senha deve ser diferente da senha atual." });
+    }
+  }
   else if (method === "resetUserPassword" && !["unit_default", "standard_default"].includes(String(args[1] || "custom"))) passwordToValidate = String(args[2] ?? "");
   if (passwordToValidate !== null) {
     const passwordError = passwordPolicyError(passwordToValidate);

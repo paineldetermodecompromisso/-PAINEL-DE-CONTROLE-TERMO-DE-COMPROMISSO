@@ -6,6 +6,7 @@ import vm from "node:vm";
 const shared = readFileSync(new URL("../public/shared/password-change.js", import.meta.url), "utf8");
 const adminUsers = readFileSync(new URL("../public/admin/usuarios/index.html", import.meta.url), "utf8");
 const api = readFileSync(new URL("../api/compat/[method].js", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../cloudflare/worker/worker.js", import.meta.url), "utf8");
 
 function extractFunction(source, name) {
   const pattern = name === "passwordRuleStatus"
@@ -38,6 +39,8 @@ test("regras do formulário compartilhado validam os cinco requisitos", () => {
   }
   assert.ok(shared.includes('minlength="8"'));
   assert.ok(shared.includes("A confirmação não corresponde à nova senha."));
+  assert.ok(shared.includes("if(!forced&&next===current)"));
+  assert.ok(shared.includes("A nova senha deve ser diferente da senha atual."));
 });
 
 test("modal compartilhado apresenta carregamento e sucesso em linha e fecha suavemente", () => {
@@ -64,6 +67,24 @@ test("modal administrativo informa critérios, acompanha digitação e exige coi
   assert.ok(adminUsers.includes('resetUserPassword(resetTarget.id,"custom",first)'));
   assert.ok(adminUsers.includes('resetUserPassword(user.id,"unit_default")'));
   assert.ok(adminUsers.includes('resetUserPassword(user.id,"standard_default")'));
+});
+
+test("Worker bloqueia reutilização da senha armazenada inclusive em troca obrigatória", async () => {
+  const match = worker.match(/async function passwordMatchesStoredPassword\(env, userId, password\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(match, "comparador com o hash atual deve existir");
+  const comparator = new Function("passwordHash","constantTimeEqual","return (" + match[0] + ")")(
+    async (password, salt, iterations) => "digest:" + password + ":" + salt + ":" + iterations,
+    async (left, right) => left === right
+  );
+  let selected = 0;
+  const env = { DB:{ prepare(sql){ return { bind(id){ return { async first(){ selected++; return {password_hash:"digest:Senha#Forte2026:salt:100000",password_salt:"salt",password_iterations:100000}; } }; } }; } } };
+  assert.equal(await comparator(env,"user-1","Senha#Forte2026"),true);
+  assert.equal(await comparator(env,"user-1","Senha#Nova2027!"),false);
+  assert.equal(selected,2);
+  const changeStart=worker.indexOf('if (method === "changePassword")');
+  const compareAt=worker.indexOf('passwordMatchesStoredPassword(env,user.id,nextPassword)',changeStart);
+  const writeAt=worker.indexOf('UPDATE users SET password_hash=',changeStart);
+  assert.ok(changeStart>=0 && compareAt>changeStart && writeAt>compareAt,"a comparação deve ocorrer antes da gravação");
 });
 
 test("API Vercel aplica regra no servidor e preserva reset padrão sem validação", async () => {
@@ -96,6 +117,10 @@ test("API Vercel aplica regra no servidor e preserva reset padrão sem validaç�
   upstreamCalls=0;
   const weakChange=await invoke("changePassword",["","senha#forte2026"]);
   assert.equal(weakChange.statusCode,400);
+  assert.equal(upstreamCalls,0);
+  const sameChange=await invoke("changePassword",[validPassword,validPassword]);
+  assert.equal(sameChange.statusCode,400);
+  assert.match(sameChange.body.error,/diferente da senha atual/);
   assert.equal(upstreamCalls,0);
   const validChange=await invoke("changePassword",["",validPassword]);
   assert.equal(validChange.statusCode,200);
