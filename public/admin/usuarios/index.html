@@ -402,6 +402,17 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           </div>
           <div class="quota-note" id="quotaExtraNote"></div>
         </div>
+        <div id="quotaDoSection" style="margin-top:18px">
+          <div class="tool-heading" style="margin:18px 0 10px"><h2 style="font-size:14px">COTAS DO DURABLE OBJECT</h2><span class="tool-tag">REFERÊNCIA WORKERS FREE</span></div>
+          <div class="quota-grid" id="quotaDoGrid">
+            <div class="quota-metric"><h3>DO · Requisições</h3><div class="quota-value" id="quotaDoRequestsValue">—</div><div class="quota-sub" id="quotaDoRequestsSub"></div><div class="quota-track"><div id="quotaDoRequestsBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>DO · Duração (GB-s)</h3><div class="quota-value" id="quotaDoDurationValue">—</div><div class="quota-sub" id="quotaDoDurationSub"></div><div class="quota-track"><div id="quotaDoDurationBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>SQLite · Linhas lidas</h3><div class="quota-value" id="quotaDoRowsReadValue">—</div><div class="quota-sub" id="quotaDoRowsReadSub"></div><div class="quota-track"><div id="quotaDoRowsReadBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>SQLite · Linhas gravadas</h3><div class="quota-value" id="quotaDoRowsWrittenValue">—</div><div class="quota-sub" id="quotaDoRowsWrittenSub"></div><div class="quota-track"><div id="quotaDoRowsWrittenBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>SQLite · Armazenamento</h3><div class="quota-value" id="quotaDoStorageValue">—</div><div class="quota-sub" id="quotaDoStorageSub"></div><div class="quota-track"><div id="quotaDoStorageBar" class="quota-fill"></div></div></div>
+          </div>
+          <div class="quota-note" id="quotaDoNote"></div>
+        </div>
       </div>
     </section>
   </div>
@@ -1014,6 +1025,45 @@ function renderQuotaAdditional(data){
   notes.push("Nas janelas de 7 e 30 dias, a barra compara o pico diário com a cota diária. As métricas do Workers representam invocações do script, não subrequisições.");
   el("quotaExtraNote").textContent=notes.join(" ");
 }
+function renderDurableObjectQuota(data){
+  const usage=data.durableObjects||{},limits=(data.limits||{}).durableObjects||{};
+  const ranged=quotaActivePeriod==="sevenDays"||quotaActivePeriod==="thirtyDays";
+  const periodKey=quotaActivePeriod==="sevenDays"?"sevenDays":quotaActivePeriod==="thirtyDays"?"thirtyDays":quotaActivePeriod;
+  const period=usage[periodKey]||{};
+  const average=period.averagePerDay||{};
+  const metrics=[
+    ["requests","quotaDoRequestsValue","quotaDoRequestsSub","quotaDoRequestsBar",limits.requests,"requisições/dia"],
+    ["duration","quotaDoDurationValue","quotaDoDurationSub","quotaDoDurationBar",limits.duration,"GB-s/dia"],
+    ["rowsRead","quotaDoRowsReadValue","quotaDoRowsReadSub","quotaDoRowsReadBar",limits.rowsRead,"linhas/dia"],
+    ["rowsWritten","quotaDoRowsWrittenValue","quotaDoRowsWrittenSub","quotaDoRowsWrittenBar",limits.rowsWritten,"linhas/dia"]
+  ];
+  if(!usage.available){
+    metrics.forEach(([,valueId,subId,barId])=>{el(valueId).textContent="—";el(subId).textContent=usage.error||"Métrica indisponível.";el(barId).style.width="0";});
+    el("quotaDoStorageValue").textContent="—";el("quotaDoStorageSub").textContent=usage.error||"Métrica indisponível.";el("quotaDoStorageBar").style.width="0";
+    el("quotaDoNote").textContent="O Cloudflare não retornou métricas do Durable Object nesta consulta.";
+    return;
+  }
+  metrics.forEach(([key,valueId,subId,barId,limit,label])=>{
+    const value=Number(ranged?(average[key]??0):(period[key]??0));
+    setQuotaMetric(valueId,subId,barId,value,limit,label);
+    if(ranged)el(subId).textContent="média diária: "+quotaFormatNumber(value)+" · total no período: "+quotaFormatNumber(period[key]||0);
+  });
+  const storage=Number(usage.storageBytes||0),storageLimit=Number(limits.storageBytes||0);
+  if(usage.storageAvailable&&Number.isFinite(storage)){
+    const percent=storageLimit>0?storage/storageLimit*100:0;
+    el("quotaDoStorageValue").textContent=quotaFormatBytes(storage);
+    el("quotaDoStorageSub").textContent=quotaFormatBytes(storage)+" de "+quotaFormatBytes(storageLimit)+" ("+percent.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%)"+(usage.storageDate?" · "+usage.storageDate:"");
+    el("quotaDoStorageBar").style.width=Math.min(100,percent)+"%";
+    el("quotaDoStorageBar").classList.toggle("warning",percent>=70&&percent<90);
+    el("quotaDoStorageBar").classList.toggle("danger",percent>=90);
+  }else{
+    el("quotaDoStorageValue").textContent="—";el("quotaDoStorageSub").textContent="Armazenamento ainda não retornado pelo Cloudflare.";el("quotaDoStorageBar").style.width="0";
+  }
+  const cpuMs=Number(period.cpuTime||0)/1000;
+  const inbound=Number(period.inboundWebsocketMsgCount||0),outbound=Number(period.outboundWebsocketMsgCount||0);
+  const suffix=ranged?" · total do período":"";
+  el("quotaDoNote").textContent="CPU efetiva medida: "+cpuMs.toLocaleString("pt-BR",{maximumFractionDigits:2})+" ms"+suffix+". WebSocket: "+quotaFormatNumber(inbound)+" mensagens recebidas e "+quotaFormatNumber(outbound)+" enviadas"+suffix+". As referências mostradas são os limites inclusos do Workers Free; não indicam qual plano está ativo na conta. Métricas Analytics podem apresentar atraso.";
+}
 function renderQuotaPeriod(){
   if(!quotaAnalyticsData)return;
   document.querySelectorAll("[data-quota-period]").forEach(button=>button.classList.toggle("active",button.dataset.quotaPeriod===quotaActivePeriod));
@@ -1059,6 +1109,7 @@ function renderQuotaPeriod(){
     el("quotaStorageBar").style.width="0";
   }
   renderQuotaAdditional(data);
+  renderDurableObjectQuota(data);
   const mainDb=(data.databases||[]).find(db=>db.name==="painel-termo-compromisso");
   const breakdown=el("quotaBreakdown");breakdown.innerHTML="";
   const queryCard=document.createElement("div");queryCard.className="quota-note";

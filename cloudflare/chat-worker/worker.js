@@ -1,3 +1,4 @@
+import { DurableObject } from "cloudflare:workers";
 const APP_SESSION_COOKIE = "__Host-termo_session";
 const APP_ADMIN_CHAT_COOKIE = "__Host-termo_chat_admin_session";
 const CHAT_UNIT_COOKIE = "__Host-termo_chat_service_unit";
@@ -25,6 +26,35 @@ class ChatError extends Error {
 }
 
 function nowIso() { return new Date().toISOString(); }
+
+function encodeBase64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function decodeBase64Url(value) {
+  const normalized = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+async function chatRealtimeHmacKey(env) {
+  const secret = String(env.CHAT_WORKER_PROXY_SECRET || "");
+  if (secret.length < 32) throw new Error("Chat proxy secret is unavailable.");
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+async function createAdminRealtimeTicket(env, user) {
+  const payload = {
+    purpose: "admin-chat-realtime",
+    userId: String(user.id),
+    sessionId: String(user.chat_session_id),
+    expiresAt: Math.floor(Date.now() / 1000) + 60,
+    nonce: crypto.randomUUID()
+  };
+  const encoded = encodeBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const signature = await crypto.subtle.sign("HMAC", await chatRealtimeHmacKey(env), new TextEncoder().encode(encoded));
+  return encoded + "." + encodeBase64Url(new Uint8Array(signature));
+}
+
 function isoAfter(seconds) { return new Date(Date.now() + seconds * 1000).toISOString(); }
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -805,7 +835,7 @@ async function serveDirectMedia(request, env, token) {
   return new Response(object.body, { status, headers });
 }
 
-async function sendMessage(request, env, user) {
+async function sendMessage(request, env, user, ctx) {
   const body = await request.json().catch(() => ({}));
   const requestedConversationId = String(body.conversationId || "");
   let conversation;
@@ -879,13 +909,48 @@ async function sendMessage(request, env, user) {
     UPDATE chat_conversations SET updated_at=?,last_message_at=?,last_message_sender_role=? WHERE id=?
   `).bind(createdAt, createdAt, user.role, conversation.id));
   if (user.role === "super_admin") statements.push(env.DB.prepare("UPDATE chat_admin_conversation_meta SET status_override=NULL,updated_at=?,updated_by=? WHERE conversation_id=?").bind(createdAt,user.id,conversation.id));
+
   await env.DB.batch(statements);
+  if (user.role !== "super_admin" && env.CHAT_NOTIFICATIONS && ctx && typeof ctx.waitUntil === "function") {
+    const notification = env.CHAT_NOTIFICATIONS.getByName("admin").fetch("https://chat-notifications.internal/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "new_message",
+        conversationId: String(conversation.id),
+        messageId: String(messageId),
+        createdAt: String(createdAt)
+      })
+    }).catch(error => {
+      console.warn("Chat realtime notification failed:", error instanceof Error ? error.message : "unknown error");
+    });
+    ctx.waitUntil(notification);
+  }
   return json({ success: true, messageId });
+
 }
 
-async function handleChat(request, env, user, url) {
+async function handleChat(request, env, user, url, ctx) {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (!env.CHAT_MEDIA) throw new ChatError(503, "CHAT_MEDIA_UNAVAILABLE", "O armazenamento de mídia do chat não está configurado.", "configuration");
+
+  if (path === "/api/chat/realtime-ticket" && request.method === "POST") {
+    if (user.role !== "super_admin" || user.chat_front !== "chat_admin") {
+      throw new ChatError(403, "CHAT_REALTIME_ADMIN_ONLY", "O canal de notificações é exclusivo do administrador do Chat.", "authorization");
+    }
+    if (!env.CHAT_NOTIFICATIONS) {
+      throw new ChatError(503, "CHAT_REALTIME_UNAVAILABLE", "O canal em tempo real não está configurado.", "configuration");
+    }
+    const ticket = await createAdminRealtimeTicket(env, user);
+    return json({
+      success: true,
+      url: "wss://" + url.host + "/api/chat/realtime",
+      ticket,
+      expiresInSeconds: 60
+    });
+  }
+
+
 
   if (path === "/api/chat/logout" && request.method === "POST") {
     const cookieName = expectedChatCookie(user.chat_front);
@@ -1215,7 +1280,7 @@ async function handleChat(request, env, user, url) {
   }
 
   if (path === "/api/chat/messages" && request.method === "POST") {
-    return await sendMessage(request, env, user);
+    return await sendMessage(request, env, user, ctx);
   }
 
   if (path === "/api/chat/upload-ticket" && request.method === "POST") {
@@ -1245,6 +1310,132 @@ async function drainChatMediaCleanupQueue(env, request = null, limit = 500) {
   }
   const pendingRow=await env.DB.prepare("SELECT COUNT(*) AS total FROM chat_media_cleanup_jobs").first();
   return {deletedObjects,failedObjects,pending:Number(pendingRow?.total||0)};
+}
+
+
+export class ChatNotificationHub extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/broadcast" && request.method === "POST") {
+      const event = await request.json().catch(() => ({}));
+      if (event.type !== "new_message" || !event.conversationId || !event.messageId) {
+        return json({ success: false, error: "Evento do Chat inválido." }, 400);
+      }
+      const payload = JSON.stringify({
+        type: "new_message",
+        conversationId: String(event.conversationId),
+        messageId: String(event.messageId),
+        createdAt: String(event.createdAt || nowIso())
+      });
+      let delivered = 0;
+      for (const socket of this.ctx.getWebSockets("admin")) {
+        if (socket.readyState !== WebSocket.OPEN) continue;
+        const attachment = socket.deserializeAttachment() || {};
+        if (attachment.authenticated !== true || attachment.role !== "super_admin") continue;
+        try {
+          socket.send(payload);
+          delivered++;
+        } catch (_) {
+          try { socket.close(1011, "Falha ao enviar aviso"); } catch (_) {}
+        }
+      }
+      return json({ success: true, delivered });
+    }
+    if (!["/realtime", "/api/chat/realtime"].includes(url.pathname) || request.method !== "GET" ||
+        request.headers.get("Upgrade") !== "websocket") {
+      return json({ success: false, error: "Rota de notificações em tempo real inválida." }, 404);
+    }
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.ctx.acceptWebSocket(server, ["admin"]);
+    server.serializeAttachment({ authenticated: false });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(socket, message) {
+    const attachment = socket.deserializeAttachment() || {};
+    if (attachment.authenticated !== true) {
+      let data;
+      try { data = JSON.parse(typeof message === "string" ? message : ""); } catch (_) { data = null; }
+      if (!data || data.type !== "authenticate" || typeof data.ticket !== "string" || data.ticket.length > 2048) {
+        try { socket.close(1008, "Autenticação necessária"); } catch (_) {}
+        return;
+      }
+      const parts = data.ticket.split(".");
+      if (parts.length !== 2) {
+        try { socket.close(1008, "Ticket inválido"); } catch (_) {}
+        return;
+      }
+      let claims;
+      try {
+        const valid = await crypto.subtle.verify(
+          "HMAC",
+          await chatRealtimeHmacKey(this.env),
+          decodeBase64Url(parts[1]),
+          new TextEncoder().encode(parts[0])
+        );
+        if (!valid) throw new Error("Invalid signature");
+        claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
+      } catch (_) {
+        try { socket.close(1008, "Ticket inválido"); } catch (_) {}
+        return;
+      }
+      if (claims.purpose !== "admin-chat-realtime" || !claims.userId || !claims.sessionId ||
+          !Number.isFinite(claims.expiresAt) || claims.expiresAt < Math.floor(Date.now() / 1000)) {
+        try { socket.close(1008, "Ticket expirado"); } catch (_) {}
+        return;
+      }
+      let session;
+      try {
+        session = await this.env.DB.prepare(
+          "SELECT cs.id FROM chat_sessions cs JOIN users u ON u.id=cs.user_id " +
+          "WHERE cs.id=? AND cs.user_id=? AND cs.front='chat_admin' AND cs.expires_at>? " +
+          "AND u.active=1 AND u.role='super_admin' AND u.must_change_password=0"
+        ).bind(String(claims.sessionId), String(claims.userId), nowIso()).first();
+      } catch (_) {
+        try { socket.close(1011, "Falha ao validar sessão"); } catch (_) {}
+        return;
+      }
+      if (!session) {
+        try { socket.close(1008, "Sessão administrativa expirada"); } catch (_) {}
+        return;
+      }
+      for (const other of this.ctx.getWebSockets("admin")) {
+        if (other === socket) continue;
+        const otherAttachment = other.deserializeAttachment() || {};
+        if (otherAttachment.authenticated === true && String(otherAttachment.userId) === String(claims.userId)) {
+          try { other.close(1000, "Conexão substituída por uma nova aba"); } catch (_) {}
+        }
+      }
+      socket.serializeAttachment({
+        authenticated: true,
+        role: "super_admin",
+        userId: String(claims.userId),
+        sessionId: String(claims.sessionId)
+      });
+      try { socket.send(JSON.stringify({ type: "connected" })); } catch (_) {}
+      return;
+    }
+    if (message === "ping" && socket.readyState === WebSocket.OPEN) {
+      try { socket.send("pong"); } catch (_) {}
+    }
+  }
+
+  async webSocketClose(socket, code, reason) {
+    try {
+      const safeCode = code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code) ? code : 1000;
+      socket.close(safeCode, String(reason || "").slice(0, 100));
+    } catch (_) {}
+  }
+
+  async webSocketError(socket) {
+    try { socket.close(1011, "Erro no canal de notificações"); } catch (_) {}
+  }
 }
 
 async function cleanupChat(env) {
@@ -1297,7 +1488,7 @@ export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(cleanupChat(env));
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const uploadMatch = url.pathname.match(/^\/api\/chat\/upload\/([a-f0-9]{64})$/i);
     const directMediaMatch = url.pathname.match(/^\/api\/chat\/media\/([a-f0-9]{64})$/i);
@@ -1317,6 +1508,21 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") return json({ success: true, service: "chat-api", database: !!env.DB, media: !!env.CHAT_MEDIA });
+
+    if (url.pathname === "/api/chat/realtime") {
+      const origin = request.headers.get("origin") || "";
+      if (!allowedOrigin(origin)) {
+        return json({ success: false, error: "Origem não autorizada.", code: "CHAT_REALTIME_ORIGIN_FORBIDDEN" }, 403);
+      }
+      if (request.method !== "GET" || request.headers.get("Upgrade") !== "websocket") {
+        return json({ success: false, error: "A conexão exige WebSocket.", code: "CHAT_REALTIME_UPGRADE_REQUIRED" }, 426);
+      }
+      if (!env.CHAT_NOTIFICATIONS) {
+        return json({ success: false, error: "O canal em tempo real não está configurado.", code: "CHAT_REALTIME_UNAVAILABLE" }, 503);
+      }
+      return env.CHAT_NOTIFICATIONS.getByName("admin").fetch(request);
+    }
+
     if (!(await proxyAuthorized(request, env))) return fail(403, "CHAT_PROXY_UNAUTHORIZED", "Proxy do chat não autorizado.", "proxy_auth", request);
 
     let authenticatedUser = null;
@@ -1332,7 +1538,7 @@ export default {
       }
       const user = await getChatSession(request, env);
       authenticatedUser = user;
-      return await handleChat(request, env, user, url);
+      return await handleChat(request, env, user, url, ctx);
     } catch (error) {
       if (error instanceof ChatError) {
         return fail(error.status, error.code, error.message, error.phase, request, {

@@ -1237,9 +1237,11 @@ async function compat(request, env, user, body) {
     const yesterdayStartTime=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())-86400000).toISOString();
     const kvQuery="query KVUsage($accountTag:String!,$start:Date!,$today:Date!){viewer{accounts(filter:{accountTag:$accountTag}){operations:kvOperationsAdaptiveGroups(limit:10000,filter:{date_geq:$start,date_leq:$today}){sum{requests} dimensions{date actionType namespaceId}} storage:kvStorageAdaptiveGroups(limit:10000,filter:{date_geq:$start,date_leq:$today}){max{byteCount keyCount} dimensions{date namespaceId}}}}}";
     const workersQuery="query WorkerUsage($accountTag:String!,$start:Time!,$end:Time!){viewer{accounts(filter:{accountTag:$accountTag}){workers:workersInvocationsAdaptive(limit:10000,filter:{datetime_geq:$start,datetime_leq:$end}){sum{requests errors subrequests} dimensions{datetime status scriptName}}}}}";
-    const [kvResult,workersResult]=await Promise.all([
+    const durableObjectsQuery="query DurableObjectUsage($accountTag:String!,$start:Date!,$today:Date!,$namespaceId:String!){viewer{accounts(filter:{accountTag:$accountTag}){invocations:durableObjectsInvocationsAdaptiveGroups(limit:10000,filter:{date_geq:$start,date_leq:$today,scriptName:\"painel-termo-chat-api\",namespaceId:$namespaceId,isPreview:0}){sum{requests errors} dimensions{date}} periodic:durableObjectsPeriodicGroups(limit:10000,filter:{date_geq:$start,date_leq:$today,namespaceId:$namespaceId}){sum{cpuTime duration rowsRead rowsWritten inboundWebsocketMsgCount outboundWebsocketMsgCount} dimensions{date}} storage:durableObjectsSqlStorageGroups(limit:1000,filter:{date_geq:$start,date_leq:$today,namespaceId:$namespaceId}){max{storedBytes} dimensions{date}}}}}";
+    const [kvResult,workersResult,durableObjectsResult]=await Promise.all([
       analyticsRequest(kvQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStart,today:todayUtc}),
-      analyticsRequest(workersQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStartTime,end:now.toISOString()})
+      analyticsRequest(workersQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStartTime,end:now.toISOString()}),
+      analyticsRequest(durableObjectsQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStart,today:todayUtc,namespaceId:"64a28c65b56e44358ccec73a93855986"})
     ]);
     const emptyOps=()=>({read:0,write:0,delete:0,list:0});
     const kvByDay={};
@@ -1287,15 +1289,65 @@ async function compat(request, env, user, body) {
     const workerTotal=workerDays.reduce((sum,date)=>sum+workerForDate(date),0);
     const workerSevenDays=datesFrom(7).reduce((sum,date)=>sum+workerForDate(date),0);
     const workerPeak=days=>days.reduce((best,date)=>workerForDate(date)>best.requests?{date,requests:workerForDate(date)}:best,{date:"",requests:0});
+
+    const doByDay={};
+    const ensureDoDay=date=>{
+      if(!doByDay[date])doByDay[date]={requests:0,errors:0,cpuTime:0,duration:0,rowsRead:0,rowsWritten:0,inboundWebsocketMsgCount:0,outboundWebsocketMsgCount:0};
+      return doByDay[date];
+    };
+    if(durableObjectsResult.available){
+      for(const group of (durableObjectsResult.data.invocations||[])){
+        const date=String(group.dimensions&&group.dimensions.date||"");
+        if(!date)continue;
+        const day=ensureDoDay(date);
+        day.requests+=Number(group.sum&&group.sum.requests||0);
+        day.errors+=Number(group.sum&&group.sum.errors||0);
+      }
+      for(const group of (durableObjectsResult.data.periodic||[])){
+        const date=String(group.dimensions&&group.dimensions.date||"");
+        if(!date)continue;
+        const day=ensureDoDay(date);
+        for(const key of ["cpuTime","duration","rowsRead","rowsWritten","inboundWebsocketMsgCount","outboundWebsocketMsgCount"]){
+          day[key]+=Number(group.sum&&group.sum[key]||0);
+        }
+      }
+    }
+    const doForDate=date=>doByDay[date]||{requests:0,errors:0,cpuTime:0,duration:0,rowsRead:0,rowsWritten:0,inboundWebsocketMsgCount:0,outboundWebsocketMsgCount:0};
+    const aggregateDoDays=days=>{
+      const total={requests:0,errors:0,cpuTime:0,duration:0,rowsRead:0,rowsWritten:0,inboundWebsocketMsgCount:0,outboundWebsocketMsgCount:0};
+      const peakRequests={date:"",requests:0},peakRead={date:"",rowsRead:0},peakWrite={date:"",rowsWritten:0};
+      for(const date of days){
+        const item=doForDate(date);
+        for(const key of Object.keys(total))total[key]+=item[key];
+        if(item.requests>peakRequests.requests){peakRequests.date=date;peakRequests.requests=item.requests;}
+        if(item.rowsRead>peakRead.rowsRead){peakRead.date=date;peakRead.rowsRead=item.rowsRead;}
+        if(item.rowsWritten>peakWrite.rowsWritten){peakWrite.date=date;peakWrite.rowsWritten=item.rowsWritten;}
+      }
+      return {...total,averagePerDay:{
+        requests:Math.round(total.requests/days.length),
+        duration:total.duration/days.length,
+        rowsRead:Math.round(total.rowsRead/days.length),
+        rowsWritten:Math.round(total.rowsWritten/days.length)
+      },peak:{requests:peakRequests,rowsRead:peakRead,rowsWritten:peakWrite}};
+    };
+    const doCurrent=doForDate(todayUtc),doPrevious=doForDate(yesterday);
+    const doSevenDays=aggregateDoDays(datesFrom(7)),doThirtyDays=aggregateDoDays(datesFrom(30));
+    const doStorageRows=durableObjectsResult.available?(durableObjectsResult.data.storage||[]):[];
+    const latestDoStorage=doStorageRows.reduce((best,item)=>{
+      const date=String(item.dimensions&&item.dimensions.date||"");
+      return !best||date>best.date?{date,bytes:Number(item.max&&item.max.storedBytes||0)}:best;
+    },null);
+
     const localWindow = (date, time) => new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Fortaleza",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(date);
     const localStart = dayStart;
     const localEnd = new Date(dayStart.getTime()+86400000);
     return success({
       success:true,configured:true,generatedAt:nowIso(),todayUtc,
       cycle:{startUtc:dayStart.toISOString(),endUtc:new Date(dayStart.getTime()+86400000).toISOString(),startLocal:localWindow(localStart),nextResetLocal:localWindow(localEnd)},
-      limits:{rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000,kv:{read:100000,write:1000,delete:1000,list:1000,storageBytes:1073741824},workerRequests:100000},
+      limits:{rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000,kv:{read:100000,write:1000,delete:1000,list:1000,storageBytes:1073741824},workerRequests:100000,durableObjects:{requests:100000,duration:13000,rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000}},
       kv:{available:kvResult.available,error:kvResult.error||null,current:kvToday,previous:kvYesterday,sevenDays:{...kvSevenDays,averagePerDay:Object.fromEntries(Object.entries(kvSevenDays).map(([k,v])=>[k,Math.round(v/7)])),peak:kvDailyPeak(datesFrom(7)),storagePeak:kvStoragePeak(datesFrom(7))},thirtyDays:{...kvThirtyDays,averagePerDay:Object.fromEntries(Object.entries(kvThirtyDays).map(([k,v])=>[k,Math.round(v/30)])),peak:kvDailyPeak(datesFrom(30)),storagePeak:kvStoragePeak(datesFrom(30))},storageBytes:kvStorageForDate(kvStorageLatestDate),storagePreviousBytes:kvStorageForDate(yesterday),storageDate:kvStorageLatestDate,storagePeakBytes:kvStoragePeak(datesFrom(30)).bytes},
       workers:{available:workersResult.available,error:workersResult.error||null,scope:"Todos os Workers da conta",current:workerForDate(todayUtc),previous:workerForDate(yesterday),sevenDays:{requests:workerSevenDays,averagePerDay:Math.round(workerSevenDays/7),peak:workerPeak(datesFrom(7))},thirtyDays:{requests:workerTotal,averagePerDay:Math.round(workerTotal/30),peak:workerPeak(workerDays)},errors:workerErrors,subrequests:workerSubrequests},
+      durableObjects:{available:durableObjectsResult.available,error:durableObjectsResult.error||null,scope:"Worker painel-termo-chat-api · ChatNotificationHub",namespaceId:"64a28c65b56e44358ccec73a93855986",current:doCurrent,previous:doPrevious,sevenDays:doSevenDays,thirtyDays:doThirtyDays,storageBytes:latestDoStorage?latestDoStorage.bytes:null,storageDate:latestDoStorage?latestDoStorage.date:null,storageAvailable:!!latestDoStorage},
       current:{rowsRead:current.rowsRead,rowsWritten:current.rowsWritten,databases:Object.values(current.databases)},
       previous:{rowsRead:previous.rowsRead,rowsWritten:previous.rowsWritten},
       sevenDays:{rowsRead:seven.rowsRead,rowsWritten:seven.rowsWritten,averageReadPerDay:Math.round(seven.rowsRead/7),averageWritePerDay:Math.round(seven.rowsWritten/7),peakRead:sevenDaily.peakRead,peakWrite:sevenDaily.peakWrite},
