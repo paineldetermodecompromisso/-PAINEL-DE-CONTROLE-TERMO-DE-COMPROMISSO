@@ -200,7 +200,7 @@
 .tools .quick-reply-manage-toggle:disabled{opacity:.48;cursor:not-allowed;transform:none;box-shadow:none}
 </style>
 </head><body>
-<div class="page"><header class="header"><div><h1>Central do Chat Geral</h1><p>SEAP Maranhão · Atendimento centralizado por Yuri Cruz</p></div><div class="auth-page-actions"><button id="openCompletedConversations" class="auth-nav-button auth-nav-conversations" type="button" aria-haspopup="dialog" aria-controls="completedConversationsModal" style="display:none">▣ CONVERSAS</button></div></header>
+<div class="page"><header class="header"><div><h1>Central do Chat Geral</h1><p>SEAP Maranhão · Atendimento centralizado por Yuri Cruz</p></div><div class="auth-page-actions"><button id="toggleChatSound" class="auth-nav-button" type="button" aria-pressed="true" title="Silenciar avisos de novas mensagens">🔊 SOM ATIVO</button><button id="openCompletedConversations" class="auth-nav-button auth-nav-conversations" type="button" aria-haspopup="dialog" aria-controls="completedConversationsModal" style="display:none">▣ CONVERSAS</button></div></header>
 <section id="overviewCards" class="overview-cards" aria-label="Resumo do atendimento">
  <div class="overview-card"><span>CONVERSAS</span><strong id="overviewTotal">0</strong></div>
  <div class="overview-card"><span>PENDENTES</span><strong id="overviewPending">0</strong></div>
@@ -274,6 +274,13 @@
   return d;
  };
  let conversations=[],completedConversations=[],completedSelectedIds=new Set(),completedListBusy=false,completedDeleteBusy=false,selected=null,filter="pendente",poll=null,messagePoll=null,listPollBusy=false,messagePollBusy=false,recorder=null,chunks=[],busy=false,seen=new Set(),images=[],audioBlob=null,audioUrl=null,stream=null,analyser=null,audioContext=null,sourceNode=null,raf=0,cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="";const audioControls=new Map();let lastDrawSignature="",stickerIdleTimer=null;let quickReplies=[],searchTimer=null,previousUnreadCounts=new Map(),initialListLoaded=false,silentAlertTimer=null;const baseChatTitle=document.title;
+  const chatSoundPreferenceKey="chatAdminNotificationSoundEnabled";
+  let chatNotificationSoundEnabled=true;
+  try{chatNotificationSoundEnabled=localStorage.getItem(chatSoundPreferenceKey)!=="false";}catch(_){}
+  const incomingMessageSound=new Audio("/chat/assets/spy-alert-ui-sounds.mp3");
+  incomingMessageSound.preload="auto";incomingMessageSound.volume=.85;
+  let incomingMessageSoundUnlocked=false;
+  const alertedIncomingMessageIds=new Set();
  let webmDurationFixerPromise=null,audioPreparationToken=0,recordingStartedAt=0,recordingEndedAt=0;
  let draftDatabasePromise=null,draftSaveTimer=null,draftRestoreToken=0,suppressDraftUpdates=false,imagePreparationBusy=false,audioPreparing=false;const draftConversationIds=new Set();
  function ensureWebmDurationFixer(){
@@ -306,6 +313,55 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
  function notice(t){$("notice").textContent=String(t||"");}
 function renderOverview(data){const d=data||{};for(const [id,key] of [["overviewTotal","total"],["overviewPending","pending"],["overviewAnswered","answered"],["overviewUnread","unread"],["overviewPriority","priority"]])$(id).textContent=String(Number(d[key]||0));const unread=Number(d.unread||0);document.title=unread?"("+unread+") "+baseChatTitle:baseChatTitle;}
 function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)return;box.textContent=(conversation.unit_name||conversation.user_name||"Uma unidade")+" enviou "+count+" nova(s) mensagem(ns).";box.style.display="block";if(silentAlertTimer)clearTimeout(silentAlertTimer);silentAlertTimer=setTimeout(()=>{box.style.display="none";},6500);}
+  function collectNewIncomingChatMessages(incoming,loaded,alertedIds){
+   const known=new Set((loaded||[]).map(message=>String(message.id)));
+   (alertedIds||[]).forEach(id=>known.add(String(id)));
+   return (incoming||[]).filter(message=>message&&message.id!=null&&["unit","operator"].includes(message.sender_role)&&!known.has(String(message.id)));
+  }
+  function shouldPlayIncomingSoundForUnreadIncrease(conversation,selectedConversationId,previousCount,nextCount){
+   return previousCount!==undefined&&Number(nextCount||0)>Number(previousCount||0)&&
+    !(selectedConversationId&&conversation&&conversation.id===selectedConversationId)&&
+    !!(conversation&&["unit","operator"].includes(conversation.last_message_sender_role));
+  }
+  function updateChatSoundButton(){
+   const button=$("toggleChatSound");if(!button)return;
+   button.textContent=chatNotificationSoundEnabled?"🔊 SOM ATIVO":"🔇 SOM DESATIVADO";
+   button.setAttribute("aria-pressed",chatNotificationSoundEnabled?"true":"false");
+   button.title=chatNotificationSoundEnabled?"Silenciar avisos de novas mensagens":"Ativar som de novas mensagens";
+  }
+  function primeIncomingMessageSound(){
+   if(!chatNotificationSoundEnabled||incomingMessageSoundUnlocked)return;
+   const previousVolume=incomingMessageSound.volume;
+   incomingMessageSound.volume=0;
+   let playback;
+   try{playback=incomingMessageSound.play();}catch(_){incomingMessageSound.volume=previousVolume;return;}
+   if(playback&&typeof playback.then==="function"){
+    playback.then(()=>{incomingMessageSound.pause();incomingMessageSound.currentTime=0;incomingMessageSound.volume=previousVolume;incomingMessageSoundUnlocked=true;})
+     .catch(()=>{incomingMessageSound.volume=previousVolume;});
+   }else{
+    incomingMessageSound.pause();incomingMessageSound.currentTime=0;incomingMessageSound.volume=previousVolume;incomingMessageSoundUnlocked=true;
+   }
+  }
+  function playIncomingMessageSound(){
+   if(!chatNotificationSoundEnabled||document.visibilityState!=="visible"||!incomingMessageSound.paused)return;
+   try{
+    incomingMessageSound.currentTime=0;
+    const playback=incomingMessageSound.play();
+    if(playback&&typeof playback.catch==="function")playback.catch(()=>{});
+   }catch(_){}
+  }
+  function notifyIncomingMessages(incoming){
+   const fresh=collectNewIncomingChatMessages(incoming,loadedMessages,alertedIncomingMessageIds);
+   if(!fresh.length)return;
+   fresh.forEach(message=>alertedIncomingMessageIds.add(String(message.id)));
+   playIncomingMessageSound();
+  }
+  function toggleChatNotificationSound(){
+   chatNotificationSoundEnabled=!chatNotificationSoundEnabled;
+   try{localStorage.setItem(chatSoundPreferenceKey,String(chatNotificationSoundEnabled));}catch(_){}
+   updateChatSoundButton();
+   if(chatNotificationSoundEnabled)primeIncomingMessageSound();
+  }
 function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinite(stamp))return "";const minutes=Math.max(0,Math.floor((Date.now()-stamp)/60000));if(minutes<1)return "agora";if(minutes<60)return minutes+" min";const hours=Math.floor(minutes/60);if(hours<24)return hours+" h";return Math.floor(hours/24)+" d";}
 
   function closeStickerTray(){if(stickerIdleTimer){clearTimeout(stickerIdleTimer);stickerIdleTimer=null;}$("stickerTray").style.display="none";document.querySelector(".composer").classList.remove("stickers-open");$("stickers").setAttribute("aria-expanded","false");}
@@ -458,7 +514,7 @@ function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinit
    const term=$("search").value.trim(),query=term?"?q="+encodeURIComponent(term):"";
    const d=await api("/api/chat/admin/conversations"+query);
    const next=(d.conversations||[]).filter(c=>c.user_role!=="super_admin"&&c.unit_code);
-   if(initialListLoaded){for(const c of next){const value=Number(c.unread_count||0),previous=previousUnreadCounts.get(c.id);if(previous!==undefined&&value>previous&&document.visibilityState==="visible")showSilentAlert(c,value-previous);previousUnreadCounts.set(c.id,value);}}
+   if(initialListLoaded){for(const c of next){const value=Number(c.unread_count||0),previous=previousUnreadCounts.get(c.id);if(previous!==undefined&&value>previous&&document.visibilityState==="visible"){showSilentAlert(c,value-previous);if(shouldPlayIncomingSoundForUnreadIncrease(c,selected&&selected.id,previous,value))playIncomingMessageSound();}previousUnreadCounts.set(c.id,value);}}
    else{for(const c of next)previousUnreadCounts.set(c.id,Number(c.unread_count||0));initialListLoaded=true;}
    conversations=next;renderOverview(d.overview);
    if(selected){const newer=conversations.find(c=>c.id===selected.id);if(newer&&(filter==="todas"||filter==="prioridade"||newer.status===filter)){selected=newer;$("prioritySelect").value=newer.priority||"normal";$("currentStatus").textContent=newer.status||"pendente";$("reopenConversation").style.display=newer.status==="respondido"?"inline-flex":"none";$("reopenConversation").disabled=newer.status!=="respondido";}else clearSelection();}
@@ -632,7 +688,7 @@ let adminMessagesFollowCleanup=null;
    if(incremental&&statusCursor)params.set("statusAfter",statusCursor);
    const d=await api("/api/chat/messages?"+params.toString());
    if(!selected||selected.id!==id)return;
-   if(incremental)mergeMessageBatch(d.messages||[],d.statusUpdates||[]);
+   if(incremental){notifyIncomingMessages(d.messages||[]);mergeMessageBatch(d.messages||[],d.statusUpdates||[]);}
    else loadedMessages=d.messages||[];
    if(d.messageCursor)messageCursor=d.messageCursor;
    if(d.statusCursor)statusCursor=d.statusCursor;
@@ -731,6 +787,9 @@ let adminMessagesFollowCleanup=null;
  $("deleteCompletedButton").onclick=()=>{if(!completedSelectedIds.size||completedDeleteBusy)return;$("confirmDeleteCompletedDescription").textContent="Você selecionou "+completedSelectedIds.size+" conversa(s). Todas as mensagens e mídias associadas serão apagadas definitivamente do histórico. Esta ação não pode ser desfeita.";$("confirmDeleteCompletedModal").style.display="flex";$("confirmDeleteCompleted").focus();};
  $("cancelDeleteCompleted").onclick=closeCompletedConfirm;$("confirmDeleteCompleted").onclick=deleteSelectedCompletedConversations;
  document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(["reopenConfirmModal","deleteQuickReplyModal","confirmDeleteCompletedModal"].some(id=>$(id).style.display==="flex")){e.preventDefault();return;}if($("completedConversationsModal").style.display==="flex"){e.preventDefault();closeCompletedConversations();return;}if(selected){e.preventDefault();clearSelection();}});
+ $("toggleChatSound").onclick=toggleChatNotificationSound;updateChatSoundButton();
+ document.addEventListener("pointerdown",primeIncomingMessageSound,{once:true,capture:true});
+ document.addEventListener("keydown",primeIncomingMessageSound,{once:true,capture:true});
  document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>{const active=x===b;x.classList.toggle("active",active);x.setAttribute("aria-pressed",active?"true":"false");});if(selected&&["pendente","respondido"].includes(filter)&&selected.status!==filter)clearSelection();else drawList();});$("search").oninput=()=>{drawList();if(searchTimer)clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadConversations(),350);};$("periodFilter").onchange=drawList;
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"){if(selected)saveCurrentDraft();return;}if(!adminAuthReady)return;loadConversations();if(selected)refreshMessages(!!messageCursor);});window.addEventListener("pagehide",()=>{if(selected)saveCurrentDraft();});
  window.APP_AUTH.guard(user=>{
