@@ -83,32 +83,36 @@ function getObservationsCounter(html) {
   return { update, counter };
 }
 
-test('contador de observações respeita 500 caracteres e muda de cor perto do limite', () => {
+test('observações adicionais da criação do termo respeitam 100 caracteres e alertas em 75 e 90', () => {
   for (const [file, html] of pages) {
-    assert.match(html, /id="termoObservacoes"[^>]*maxlength="500"/);
-    assert.match(html, /id="termoObservacoesContador"[^>]*class="termo-obs-contador"/);
-    assert.match(html, /atualizarContadorObservacoesTermo\(this\)/);
+    const modalStart = html.indexOf('<div id="modalGerarTermo"');
+    const modalEnd = html.indexOf('<!-- MODAL ARQUIVO SALVO -->', modalStart);
+    assert.ok(modalStart >= 0 && modalEnd > modalStart, file + ': modal de criação do termo encontrado');
+    const modal = html.slice(modalStart, modalEnd);
+    assert.match(modal, /id="termoObservacoes"[^>]*maxlength="100"/);
+    assert.match(modal, /id="termoObservacoesContador"[^>]*class="termo-obs-contador">0 de 100 caracteres/);
+    assert.match(modal, /atualizarContadorObservacoesTermo\(this\)/);
     const { update, counter } = getObservationsCounter(html);
-    const input = { value: 'x'.repeat(399) };
+    const input = { value: 'x'.repeat(74) };
     update(input);
-    assert.equal(counter.textContent, '399 de 500 caracteres', file + ': contagem normal');
+    assert.equal(counter.textContent, '74 de 100 caracteres', file + ': contagem normal');
     assert.equal(counter.classes.has('aviso'), false);
     assert.equal(counter.classes.has('limite'), false);
-    input.value = 'x'.repeat(400);
+    input.value = 'x'.repeat(75);
     update(input);
-    assert.equal(counter.classes.has('aviso'), true, file + ': aviso laranja a partir de 400');
-    input.value = 'x'.repeat(474);
+    assert.equal(counter.classes.has('aviso'), true, file + ': aviso laranja a partir de 75');
+    input.value = 'x'.repeat(89);
     update(input);
     assert.equal(counter.classes.has('aviso'), true);
     assert.equal(counter.classes.has('limite'), false);
-    input.value = 'x'.repeat(475);
+    input.value = 'x'.repeat(90);
     update(input);
     assert.equal(counter.classes.has('aviso'), false);
-    assert.equal(counter.classes.has('limite'), true, file + ': alerta vermelho a partir de 475');
-    input.value = 'x'.repeat(550);
+    assert.equal(counter.classes.has('limite'), true, file + ': alerta vermelho a partir de 90');
+    input.value = 'x'.repeat(101);
     update(input);
-    assert.equal(input.value.length, 500, file + ': limite efetivo também protege valor programático');
-    assert.equal(counter.textContent, '500 de 500 caracteres');
+    assert.equal(input.value.length, 100, file + ': limite efetivo também protege valor programático');
+    assert.equal(counter.textContent, '100 de 100 caracteres');
     assert.equal(counter.classes.has('limite'), true);
   }
 });

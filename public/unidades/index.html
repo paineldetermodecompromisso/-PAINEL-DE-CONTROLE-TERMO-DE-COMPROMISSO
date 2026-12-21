@@ -1177,8 +1177,8 @@ body [contenteditable=""] {
           <div class="termo-obs-container">
             <div class="form-group" style="flex:1;display:flex;flex-direction:column;">
               <label>OBSERVAÇÕES ADICIONAIS</label>
-              <textarea id="termoObservacoes" placeholder="Outras informações se necessário..." oninput="this.value = this.value.toUpperCase(); atualizarContadorObservacoesTermo(this);" style="flex:1;min-height:100%;resize:none;width:100%;" maxlength="500" aria-describedby="termoObservacoesContador"></textarea>
-              <small id="termoObservacoesContador" class="termo-obs-contador">0 de 500 caracteres</small>
+              <textarea id="termoObservacoes" placeholder="Outras informações se necessário..." oninput="this.value = this.value.toUpperCase(); atualizarContadorObservacoesTermo(this);" style="flex:1;min-height:100%;resize:none;width:100%;" maxlength="100" aria-describedby="termoObservacoesContador"></textarea>
+              <small id="termoObservacoesContador" class="termo-obs-contador">0 de 100 caracteres</small>
             </div>
           </div>
         </div>
@@ -1753,14 +1753,14 @@ function atualizarFeedbackCPF(input, validarIncompleto){
 }
 function atualizarContadorObservacoesTermo(input){
   if(!input) return;
-  if(input.value.length > 500) input.value = input.value.slice(0, 500);
+  if(input.value.length > 100) input.value = input.value.slice(0, 100);
   const contador = document.getElementById('termoObservacoesContador');
   if(!contador) return;
   const quantidade = String(input.value || '').length;
-  contador.textContent = quantidade + ' de 500 caracteres';
+  contador.textContent = quantidade + ' de 100 caracteres';
   contador.classList.remove('aviso', 'limite');
-  if(quantidade >= 475) contador.classList.add('limite');
-  else if(quantidade >= 400) contador.classList.add('aviso');
+  if(quantidade >= 90) contador.classList.add('limite');
+  else if(quantidade >= 75) contador.classList.add('aviso');
 }
 
 function atualizarContadorObservacoesCadastro(input, contadorId){
