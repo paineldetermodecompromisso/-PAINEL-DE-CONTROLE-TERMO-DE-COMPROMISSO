@@ -318,6 +318,11 @@
   rememberPasswordCheckbox.addEventListener("change",persistRememberedPassword);
   adminAccountSelect.addEventListener("change",persistRememberedAccount);
   adminPasswordInput.addEventListener("input",persistRememberedPassword);
+  if(!window.APP_CHAT_ADMIN_ONLY){
+    adminAccountSelect.addEventListener("input",persistRememberedAccount);
+    window.addEventListener("pagehide",persistRememberedAccount);
+    window.addEventListener("beforeunload",persistRememberedAccount);
+  }
 
   let readyCallback = null;
   let loginStarted = false;
@@ -510,6 +515,7 @@
 
   document.getElementById("adminAuthCard").addEventListener("submit", event => {
     event.preventDefault();
+    if(!window.APP_CHAT_ADMIN_ONLY)persistRememberedAccount();
     if (loginStarted) return;
     loginStarted = true;
 

@@ -86,6 +86,14 @@ test('/admin/: saudação superior usa perfil autenticado e horário de São Lu�
   assert.equal(period(21).emoji, '🌙');
 });
 
+test('perfil administrativo é salvo também no envio e na saída da página para sobreviver ao Ctrl+F5', () => {
+  assert.ok(authScript.includes('adminAccountSelect.addEventListener("input",persistRememberedAccount);'));
+  assert.ok(authScript.includes('window.addEventListener("pagehide",persistRememberedAccount);'));
+  assert.ok(authScript.includes('window.addEventListener("beforeunload",persistRememberedAccount);'));
+  assert.ok(authScript.includes('if(!window.APP_CHAT_ADMIN_ONLY)persistRememberedAccount();'));
+  assert.ok(authScript.includes('if(!window.APP_CHAT_ADMIN_ONLY){'));
+});
+
 test('perfil administrativo escolhido é salvo e não é apagado quando a lista temporariamente não o contém', () => {
   assert.ok(!authScript.includes('adminRememberAccount'));
   assert.ok(authScript.includes('O último perfil selecionado será lembrado neste dispositivo.'));
