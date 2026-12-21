@@ -248,7 +248,7 @@
     .btn-termos-registrados { background: linear-gradient(135deg, #17a2b8 0%, #138496 100%); color: white; border: none; border-radius: 8px; padding: 0 15px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.3s; white-space: nowrap; height: 42px; display: inline-flex; align-items: center; justify-content: center; }
     .btn-termos-registrados:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(23,162,184,0.3); }
     .modal-listagem { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); backdrop-filter: blur(5px); z-index: 3000; justify-content: center; align-items: center; }
-    .modal-listagem-content { background: linear-gradient(145deg, #ffffff 0%, #f3f8fe 100%); border-radius: 24px; padding: 0; width: min(98vw, 1800px); max-width: 1800px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 25px 60px rgba(0,0,0,0.25), 0 0 0 1px rgba(31,111,208,0.2); overflow-y: auto; }
+    .modal-listagem-content { background: linear-gradient(145deg, #ffffff 0%, #f3f8fe 100%); border-radius: 24px; padding: 0; width: 95%; max-width: 1500px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 25px 60px rgba(0,0,0,0.25), 0 0 0 1px rgba(31,111,208,0.2); overflow-y: auto; }
     .modal-listagem-content::-webkit-scrollbar { width: 0px; background: transparent; }
     .modal-listagem-content { -ms-overflow-style: none; scrollbar-width: none; }
     .modal-listagem-header-visualizar { background: linear-gradient(135deg, #1f6fd0 0%, #0b3a6e 100%); padding: 20px 25px 15px 25px; border-radius: 24px 24px 0 0; position: relative; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -271,16 +271,10 @@
     .modal-listagem-legenda .valor { font-weight: bold; }
     .modal-search-bar { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
     .modal-search-input { flex: 1; padding: 12px 15px; border: 1px solid #ddd; border-radius: 10px; font-size: 14px; font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-    .modal-table-wrapper { background: white; border-radius: 12px; border-top-left-radius: 0; border-top-right-radius: 0; overflow-y: auto; overflow-x: auto; flex: 1; max-height: calc(90vh - 280px); border: 1px solid #f0f0f0; }
-    .data-table { width: 100%; min-width: 1650px; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+    .modal-table-wrapper { background: white; border-radius: 12px; border-top-left-radius: 0; border-top-right-radius: 0; overflow-y: auto; overflow-x: hidden; flex: 1; max-height: calc(90vh - 280px); border: 1px solid #f0f0f0; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
     .data-table thead tr { background: linear-gradient(135deg, #1f6fd0 0%, #0b3a6e 100%); position: sticky; top: 0; z-index: 10; }
     .data-table th { padding: 12px 8px; text-align: center; font-weight: 600; color: white; font-size: 11px; letter-spacing: 0.3px; text-transform: uppercase; }
-    .modal-sort-button { position: relative; display: block; width: 100%; min-width: 0; min-height: 24px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; text-align: center; cursor: pointer; transition: color 0.15s ease; }
-    .modal-sort-label { position: relative; display: inline-block; text-align: center; white-space: nowrap; }
-    .modal-sort-button:hover { color: #0b3a6e; }
-    .modal-sort-button:focus-visible { outline: 2px solid #1f6fd0; outline-offset: 3px; border-radius: 4px; }
-    .modal-sort-indicator { position: absolute; left: calc(100% + 4px); right: auto; top: 50%; transform: translateY(-50%); display: inline-block; min-width: 10px; font-size: 12px; line-height: 1; font-weight: 900; opacity: 0.55; }
-    .modal-sort-button.is-active .modal-sort-indicator { color: #1f6fd0; opacity: 1; }
     .data-table td { padding: 10px 6px; text-align: center; border-bottom: 1px solid #f0f0f0; color: #1b2f4a; transition: all 0.2s; font-size: 12px; }
     .data-table tbody tr:nth-child(even) { background-color: #faf9ff; }
     .data-table tbody tr:nth-child(odd) { background-color: #ffffff; }
@@ -1298,7 +1292,7 @@ body [contenteditable=""] {
           <div class="modal-listagem-legenda" id="modalListagemLegenda"><span class="legenda-reu-solto">⚖️ RÉU SOLTO: <span class="valor" id="legendaReuSolto">0</span></span><span class="legenda-manutencao">🔄 MANUTENÇÃO: <span class="valor" id="legendaManutencao">0</span></span><span class="legenda-oficio">📋 OFÍCIO EMITIDO ( PENDENTE ): <span class="valor" id="legendaOficio">0</span></span></div>
         </div>
         <div class="modal-search-bar"><input type="text" class="modal-search-input" id="modalSearchInput" placeholder="🔍 Buscar por Matricula ou Nome..." onkeyup="filtrarTabelaModal(); iniciarTimerLimpezaModalBusca();" oninput="this.value = this.value.toUpperCase(); iniciarTimerLimpezaModalBusca();"><button class="btn btn-danger btn-limpar-filtro" onclick="limparFiltroModal()">🗑️ Limpar Filtro</button></div>
-        <div class="modal-table-wrapper"><table class="data-table" id="modalDataTable"><thead><tr><th style="width:7%;"><button type="button" class="modal-sort-button" data-sort-field="colA_id" data-sort-label="Matrícula" onclick="ordenarPorColunaTabelaModal('colA_id')" aria-label="Ordenar por Matrícula em ordem crescente" title="Ordenar por Matrícula em ordem crescente"><span class="modal-sort-label">MATRICULA<span class="modal-sort-indicator" aria-hidden="true">↕</span></span></button></th><th style="width:13%;"><button type="button" class="modal-sort-button" data-sort-field="colB" data-sort-label="Nome" onclick="ordenarPorColunaTabelaModal('colB')" aria-label="Ordenar por Nome em ordem crescente" title="Ordenar por Nome em ordem crescente"><span class="modal-sort-label">NOME<span class="modal-sort-indicator" aria-hidden="true">↕</span></span></button></th><th style="width:16%;"><button type="button" class="modal-sort-button" data-sort-field="colC_situacao" data-sort-label="Parecer da unidade (motivo)" onclick="ordenarPorColunaTabelaModal('colC_situacao')" aria-label="Ordenar por Parecer da unidade (motivo) em ordem crescente" title="Ordenar por Parecer da unidade (motivo) em ordem crescente"><span class="modal-sort-label">PARECER DA UNIDADE (MOTIVO)<span class="modal-sort-indicator" aria-hidden="true">↕</span></span></button></th><th style="width:8%;"><button type="button" class="modal-sort-button" data-sort-field="colD_dataInicial" data-sort-label="Data inicial" onclick="ordenarPorColunaTabelaModal('colD_dataInicial')" aria-label="Ordenar por Data inicial em ordem crescente" title="Ordenar por Data inicial em ordem crescente"><span class="modal-sort-label">DATA INICIAL<span class="modal-sort-indicator" aria-hidden="true">↕</span></span></button></th><th style="width:8%;"><button type="button" class="modal-sort-button" data-sort-field="colF_dataFinal" data-sort-label="Data retorno" onclick="ordenarPorColunaTabelaModal('colF_dataFinal')" aria-label="Ordenar por Data retorno em ordem crescente" title="Ordenar por Data retorno em ordem crescente"><span class="modal-sort-label">DATA RETORNO<span class="modal-sort-indicator" aria-hidden="true">↕</span></span></button></th><th style="width:9%;"><button type="button" class="modal-sort-button" data-sort-field="colG_status" data-sort-label="Status" onclick="ordenarPorColunaTabelaModal('colG_status')" aria-label="Ordenar por Status em ordem crescente" title="Ordenar por Status em ordem crescente"><span class="modal-sort-label">STATUS<span class="modal-sort-indicator" aria-hidden="true">↕</span></span></button></th><th style="width:10%;"><button type="button" class="modal-sort-button" data-sort-field="colM_tipoTermo" data-sort-label="Tipo de termo" onclick="ordenarPorColunaTabelaModal('colM_tipoTermo')" aria-label="Ordenar por Tipo de termo em ordem crescente" title="Ordenar por Tipo de termo em ordem crescente"><span class="modal-sort-label">TIPO DE TERMO<span class="modal-sort-indicator" aria-hidden="true">↕</span></span></button></th><th style="width:13%;"><button type="button" class="modal-sort-button" data-sort-field="colN_tipoMonitorado" data-sort-label="Tipo de monitorado" onclick="ordenarPorColunaTabelaModal('colN_tipoMonitorado')" aria-label="Ordenar por Tipo de monitorado em ordem crescente" title="Ordenar por Tipo de monitorado em ordem crescente"><span class="modal-sort-label">TIPO DE MONITORADO<span class="modal-sort-indicator" aria-hidden="true">↕</span></span></button></th><th style="width:7%;"><button type="button" class="modal-sort-button" data-sort-field="colH_finalizado" data-sort-label="Situação" onclick="ordenarPorColunaTabelaModal('colH_finalizado')" aria-label="Ordenar por Situação em ordem crescente" title="Ordenar por Situação em ordem crescente"><span class="modal-sort-label">SITUAÇÃO<span class="modal-sort-indicator" aria-hidden="true">↕</span></span></button></th><th style="width:9%;">AÇÕES</th></tr></thead><tbody id="modalTableBody"><tr class="empty-row"><td colspan="10">Carregando dados...</td></tr></tbody></table></div>
+        <div class="modal-table-wrapper"><table class="data-table" id="modalDataTable"><thead><tr><th>MATRICULA</th><th>NOME</th><th>PARECER DA UNIDADE (MOTIVO)</th><th>DATA INICIAL</th><th>DATA RETORNO</th><th>STATUS</th><th>TIPO DE TERMO</th><th>TIPO DE MONITORADO</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody id="modalTableBody"><tr class="empty-row"><td colspan="10">Carregando dados...</td></tr></tbody></table></div>
       </div>
       <div class="modal-listagem-footer-barra"></div>
     </div>
@@ -1754,10 +1748,6 @@ let modalInfoTimer=null,modalInfoSegundos=30;
 let sessaoRestaurada=false;
 let searchCleanupTimer=null;
 let modalSearchCleanupTimer=null;
-let modalOrdenacaoCampo = '';
-let modalOrdenacaoDirecao = 'asc';
-const MODAL_CAMPOS_ORDENAVEIS = ['colA_id','colB','colC_situacao','colD_dataInicial','colF_dataFinal','colG_status','colM_tipoTermo','colN_tipoMonitorado','colH_finalizado'];
-const MODAL_COLLATOR_ORDENACAO = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
 let registrosOcultosVisual=new Set();
 /* ===== RADAR DE PENDENCIAS ===== */
 let radarFiltro=null;
@@ -2309,7 +2299,6 @@ function mostrarAlertaTransferir(m,t){const a=document.getElementById('transferi
 
 function verificarAberturaModalPorBusca(){const b=document.getElementById('searchInput').value.trim();if(b!==''){resetInactivityTimer();abrirModalListagemComFiltro(b);}}
 function recarregarERenderizarListagem(tentativas){
-  atualizarIndicadoresOrdenacaoModal();
   google.script.run.withSuccessHandler(raw=>{
     let r=null;
     try{ r=(typeof raw==='string')?JSON.parse(raw):raw; }catch(e){ r=null; }
@@ -2345,88 +2334,8 @@ function recarregarERenderizarListagem(tentativas){
 function abrirModalListagemComFiltro(b){document.getElementById('modalSearchInput').value=b;document.getElementById('modalListagem').style.display='flex';document.getElementById('modalUnidadeLegenda').innerText='📍 '+unidadeLogada;document.getElementById('modalFiltroTipoTermoSelect').value='';document.getElementById('modalFiltroStatusSelect').value='';document.getElementById('modalFiltroTipoMonitoradoSelect').value='';recarregarERenderizarListagem(2);}
 function abrirModalListagem(){document.getElementById('modalListagem').style.display='flex';document.getElementById('modalUnidadeLegenda').innerText='📍 '+unidadeLogada;document.getElementById('modalFiltroTipoTermoSelect').value='';document.getElementById('modalFiltroStatusSelect').value='';document.getElementById('modalFiltroTipoMonitoradoSelect').value='';recarregarERenderizarListagem(2);}
 function fecharModalListagem(){if(modalSearchCleanupTimer){clearTimeout(modalSearchCleanupTimer);modalSearchCleanupTimer=null;}if(modalCloseTimer){clearTimeout(modalCloseTimer);modalCloseTimer=null;}document.getElementById('modalListagem').style.display='none';document.getElementById('modalSearchInput').value='';document.getElementById('modalFiltroTipoTermoSelect').value='';document.getElementById('modalFiltroStatusSelect').value='';document.getElementById('modalFiltroTipoMonitoradoSelect').value='';}
-
-function obterTimestampOrdenacaoModal(valor) {
-  const texto = String(valor === null || valor === undefined ? '' : valor).trim();
-  if (!texto) return null;
-  let partes = texto.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (partes) {
-    const ano = Number(partes[1]), mes = Number(partes[2]), dia = Number(partes[3]);
-    const data = new Date(ano, mes - 1, dia);
-    return data.getFullYear() === ano && data.getMonth() === mes - 1 && data.getDate() === dia ? data.getTime() : null;
-  }
-  partes = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (partes) {
-    const dia = Number(partes[1]), mes = Number(partes[2]), ano = Number(partes[3]);
-    const data = new Date(ano, mes - 1, dia);
-    return data.getFullYear() === ano && data.getMonth() === mes - 1 && data.getDate() === dia ? data.getTime() : null;
-  }
-  const timestamp = Date.parse(texto);
-  return Number.isFinite(timestamp) ? timestamp : null;
-}
-function aplicarOrdenacaoTabelaModal(registros) {
-  const dados = Array.isArray(registros) ? registros : [];
-  if (!MODAL_CAMPOS_ORDENAVEIS.includes(modalOrdenacaoCampo)) return dados.slice();
-  const campo = modalOrdenacaoCampo;
-  const direcao = modalOrdenacaoDirecao === 'desc' ? 'desc' : 'asc';
-  const campoData = campo === 'colD_dataInicial' || campo === 'colF_dataFinal';
-  return dados.map((registro, indiceOriginal) => ({ registro, indiceOriginal })).sort((a, b) => {
-    const valorA = a.registro && a.registro[campo] !== null && a.registro[campo] !== undefined ? String(a.registro[campo]).trim() : '';
-    const valorB = b.registro && b.registro[campo] !== null && b.registro[campo] !== undefined ? String(b.registro[campo]).trim() : '';
-    const vazioA = !valorA, vazioB = !valorB;
-    if (vazioA !== vazioB) return vazioA ? 1 : -1;
-    if (vazioA && vazioB) return a.indiceOriginal - b.indiceOriginal;
-    let comparacao = 0;
-    if (campoData) {
-      const dataA = obterTimestampOrdenacaoModal(valorA);
-      const dataB = obterTimestampOrdenacaoModal(valorB);
-      if (dataA === null && dataB !== null) return 1;
-      if (dataB === null && dataA !== null) return -1;
-      if (dataA === null && dataB === null) return a.indiceOriginal - b.indiceOriginal;
-      comparacao = dataA - dataB;
-    } else {
-      comparacao = MODAL_COLLATOR_ORDENACAO.compare(valorA, valorB);
-    }
-    if (comparacao !== 0 && direcao === 'desc') comparacao *= -1;
-    return comparacao || a.indiceOriginal - b.indiceOriginal;
-  }).map(item => item.registro);
-}
-function atualizarIndicadoresOrdenacaoModal() {
-  document.querySelectorAll('#modalDataTable thead .modal-sort-button').forEach(botao => {
-    const campo = botao.getAttribute('data-sort-field');
-    const rotulo = botao.getAttribute('data-sort-label') || 'coluna';
-    const ativo = campo === modalOrdenacaoCampo;
-    const seta = botao.querySelector('.modal-sort-indicator');
-    const th = botao.closest('th');
-    const direcao = modalOrdenacaoDirecao === 'desc' ? 'decrescente' : 'crescente';
-    if (seta) seta.textContent = ativo ? (modalOrdenacaoDirecao === 'desc' ? '↓' : '↑') : '↕';
-    botao.classList.toggle('is-active', ativo);
-    if (th) {
-      if (ativo) th.setAttribute('aria-sort', modalOrdenacaoDirecao === 'desc' ? 'descending' : 'ascending');
-      else th.removeAttribute('aria-sort');
-    }
-    botao.setAttribute('aria-label', ativo
-      ? 'Ordenado por ' + rotulo + ' em ordem ' + direcao + '. Clique para alternar.'
-      : 'Ordenar por ' + rotulo + ' em ordem crescente');
-    botao.title = ativo
-      ? 'Ordenado por ' + rotulo + ' em ordem ' + direcao + '. Clique para alternar.'
-      : 'Ordenar por ' + rotulo + ' em ordem crescente';
-  });
-}
-function ordenarPorColunaTabelaModal(campo) {
-  if (!MODAL_CAMPOS_ORDENAVEIS.includes(campo)) return;
-  if (modalOrdenacaoCampo === campo) {
-    modalOrdenacaoDirecao = modalOrdenacaoDirecao === 'asc' ? 'desc' : 'asc';
-  } else {
-    modalOrdenacaoCampo = campo;
-    modalOrdenacaoDirecao = 'asc';
-  }
-  atualizarIndicadoresOrdenacaoModal();
-  filtrarTabelaModal();
-}
-
-function filtrarTabelaModal(){const b=document.getElementById('modalSearchInput').value.toLowerCase();const tt=document.getElementById('modalFiltroTipoTermoSelect').value;const st=document.getElementById('modalFiltroStatusSelect').value;const tm=document.getElementById('modalFiltroTipoMonitoradoSelect').value;let d=[...todosRegistros];if(b)d=d.filter(r=>(r.colA_id&&r.colA_id.toString().toLowerCase().includes(b))||(r.colB&&r.colB.toLowerCase().includes(b)));if(tt)d=d.filter(r=>(r.colM_tipoTermo||'')===tt);if(st)d=d.filter(r=>(r.colG_status||'SEM STATUS')===st);if(tm)d=d.filter(r=>(r.colN_tipoMonitorado||'')===tm);renderizarTabelaModal(aplicarOrdenacaoTabelaModal(d));}
-function limparFiltroModal(){document.getElementById('modalSearchInput').value='';document.getElementById('modalFiltroTipoTermoSelect').value='';document.getElementById('modalFiltroStatusSelect').value='';document.getElementById('modalFiltroTipoMonitoradoSelect').value='';filtrarTabelaModal();mostrarAlerta('Filtro limpo!','info');}
+function filtrarTabelaModal(){const b=document.getElementById('modalSearchInput').value.toLowerCase();const tt=document.getElementById('modalFiltroTipoTermoSelect').value;const st=document.getElementById('modalFiltroStatusSelect').value;const tm=document.getElementById('modalFiltroTipoMonitoradoSelect').value;let d=[...todosRegistros];if(b)d=d.filter(r=>(r.colA_id&&r.colA_id.toString().toLowerCase().includes(b))||(r.colB&&r.colB.toLowerCase().includes(b)));if(tt)d=d.filter(r=>(r.colM_tipoTermo||'')===tt);if(st)d=d.filter(r=>(r.colG_status||'SEM STATUS')===st);if(tm)d=d.filter(r=>(r.colN_tipoMonitorado||'')===tm);renderizarTabelaModal(d);}
+function limparFiltroModal(){document.getElementById('modalSearchInput').value='';document.getElementById('modalFiltroTipoTermoSelect').value='';document.getElementById('modalFiltroStatusSelect').value='';document.getElementById('modalFiltroTipoMonitoradoSelect').value='';renderizarTabelaModal(todosRegistros);mostrarAlerta('Filtro limpo!','info');}
 
 function renderizarTabelaModal(regs){const tb=document.getElementById('modalTableBody');tb.innerHTML='';if(!regs||regs.length===0){tb.innerHTML='<tr class="empty-row"><td colspan="10">📋 Nenhum registro encontrado</td></tr>';return;}regs.forEach(r=>{const row=tb.insertRow();let sc='',st=r.colG_status||'SEM STATUS';if(st==='CONCLUÍDO')sc='status-concluido';else if(st==='REQUER ATENÇÃO')sc='status-atencao';else if(st==='AGUARDANDO')sc='status-aguardando';const oe=(r.colK_observacoes||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');const ne=(r.colB||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');const se=(r.colC_situacao||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');const sve=(r.colJ_servidor||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');const dpe=(r.colL_registroPrimeiroTermo||'').replace(/'/g,"\\'");const tpt=(r.colM_tipoTermo||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');const tpm=(r.colN_tipoMonitorado||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');const ofce=(r.colP_oficioEmitido||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');row.innerHTML=`<td style="font-weight:600;color:#1f6fd0;">${r.colA_id||'-'}</td><td style="text-align:left;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.colB||'-'}</td><td>${r.colC_situacao||'-'}</td><td>${formatarDataBrasil(r.colD_dataInicial)}</td><td>${formatarDataBrasil(r.colF_dataFinal)}</td><td><span class="status-badge ${sc}">${st}</span></td><td>${r.colM_tipoTermo||'-'}</td><td>${r.colN_tipoMonitorado||'-'}</td><td${(r.colH_finalizado==='PENDENTE'&&r.colP_oficioEmitido)?' style="color:#dc3545;font-weight:700;"':''}>${r.colH_finalizado||'-'}</td><td class="action-buttons"><button class="icon-btn delete" onclick="confirmarExcluir(${r.rowNumber})">🗑️</button><button class="ver-obs-btn" onclick="verObservacao('${oe}','${r.colA_id}','${ne}','${se}','${sve}','${dpe}','${tpt}','${tpm}',${r.rowNumber},'${ofce}')">VISUALIZAR</button></td>`;});}
 
