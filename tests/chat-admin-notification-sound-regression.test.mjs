@@ -83,10 +83,18 @@ test("o som só toca com a aba visível, quando habilitado e sem sobrepor a repr
 
 test("login da Central mostra confirmação verde e revela o chat com transição suave", () => {
   assert.ok(auth.includes('pathname === "/chat/" || window.location.pathname === "/chat"'));
-  assert.ok(auth.includes('function showLoginSuccessNotice()'));
+  assert.ok(auth.includes('function showChatLoginSuccessNotice()'));
   assert.ok(auth.includes('if (showSuccessNotice && isSmoothAuthRoute)'));
-  assert.ok(auth.includes('showLoginSuccessNotice().then(() => revealAdminDashboard())'));
+  assert.ok(auth.includes('showChatLoginSuccessNotice().then(() => revealAdminDashboard())'));
   assert.ok(auth.includes('html.admin-auth-pending .page, html.admin-auth-revealing .page'));
   assert.ok(auth.includes('function setError(message)'));
 });
 console.log("PASS: áudio, controle visual, alturas dos botões e feedback/transição do login");
+
+
+test("a função de confirmação não colide com o parâmetro booleano do callback de autenticação", () => {
+  assert.ok(auth.includes("function showChatLoginSuccessNotice()"));
+  assert.ok(auth.includes("function authenticated(user, chatSessionReady, showLoginSuccessNotice)"));
+  assert.ok(auth.includes("showChatLoginSuccessNotice().then(() => revealAdminDashboard())"));
+  assert.equal((auth.match(/function showLoginSuccessNotice/g) || []).length, 0);
+});

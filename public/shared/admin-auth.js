@@ -76,7 +76,7 @@
     document.head.appendChild(dashboardEntryStyle);
   }
 
-  function showLoginSuccessNotice() {
+  function showChatLoginSuccessNotice() {
     if (!isSmoothAuthRoute) return Promise.resolve();
     const card = document.getElementById("adminAuthCard");
     if (!card) return Promise.resolve();
@@ -424,7 +424,7 @@
     const finish = (finalUser, showSuccessNotice = showLoginSuccessNotice, revealImmediately = false) => {
       window.APP_AUTH_USER = finalUser;
       if (showSuccessNotice && isSmoothAuthRoute) {
-        showLoginSuccessNotice().then(() => revealAdminDashboard());
+        showChatLoginSuccessNotice().then(() => revealAdminDashboard());
       } else {
         revealAdminDashboard(revealImmediately);
       }

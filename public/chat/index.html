@@ -95,14 +95,6 @@
 @media(max-width:650px){.overview-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.overview-card{padding:8px 10px}.overview-card span{font-size:8px}.overview-card strong{font-size:17px}.chat-admin-actions{width:100%;justify-content:flex-start;margin-top:6px}.conv-head{flex-wrap:wrap}.admin-tools-overlay{padding:8px}.admin-tools-card{max-height:94vh}.admin-tools-section{padding:12px}.admin-unit-details{grid-template-columns:1fr}.tools #quickReplySelect{max-width:100%;flex:1}}
 @media(prefers-reduced-motion:reduce){.silent-alert{transition:none}}
 
-
-/* Controle de som e ações superiores: ícone alinhado aos botões da sessão */
-#toggleChatSound{display:inline-flex;align-items:center;justify-content:center;flex:0 0 40px;width:40px;min-width:40px;height:40px;min-height:40px;padding:0}
-#toggleChatSound .chat-sound-bell{display:block;width:20px;height:20px;overflow:visible}
-#toggleChatSound .chat-sound-slash{opacity:0;stroke-dasharray:28;stroke-dashoffset:28;transform:scale(.75);transform-origin:center;transition:opacity .22s ease,stroke-dashoffset .28s ease,transform .28s cubic-bezier(.2,.8,.2,1)}
-#toggleChatSound[aria-pressed="false"] .chat-sound-slash{opacity:1;stroke-dashoffset:0;transform:scale(1)}
-#toggleChatSound:focus-visible{outline:3px solid rgba(255,255,255,.48);outline-offset:3px}
-#openCompletedConversations,.header .auth-page-actions>.auth-page-logout{height:40px;min-height:40px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
 </style><script>window.APP_CHAT_ADMIN_ONLY=true;window.APP_CONFIG={front:"chat_admin"};</script><script src="/shared/gs-bridge.js"></script><style id="modal-close-standard">#imageLightbox .modal-close{position:absolute;top:16px;right:16px;z-index:5;border-radius:10px;transform:none;transform-origin:center;transition:transform .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease}#imageLightbox .modal-close svg{width:19px;height:19px;display:block;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;fill:none}#imageLightbox .modal-close:hover{transform:scale(1.1);background:rgba(255,255,255,.30);border-color:rgba(255,255,255,.78);box-shadow:0 4px 12px rgba(255,255,255,.16)}@media(max-width:600px){#imageLightbox .modal-close{top:12px;right:12px;width:36px;height:36px}}@media(prefers-reduced-motion:reduce){#imageLightbox .modal-close{transition:none}#imageLightbox .modal-close:hover{transform:none;transform-origin:center}}#imageLightbox .modal-close{position:absolute;top:16px;right:16px;z-index:5;transform-origin:center;transition:transform .2s ease,background-color .12s ease,border-color .12s ease,color .12s ease}
 #imageLightbox .modal-close:hover{transform:scale(1.1);box-shadow:0 4px 10px rgba(255,255,255,.12)}
 @media(prefers-reduced-motion:reduce){#imageLightbox .modal-close{transition:none}#imageLightbox .modal-close:hover{transform:none!important}}
@@ -208,7 +200,7 @@
 .tools .quick-reply-manage-toggle:disabled{opacity:.48;cursor:not-allowed;transform:none;box-shadow:none}
 </style>
 </head><body>
-<div class="page"><header class="header"><div><h1>Central do Chat Geral</h1><p>SEAP Maranhão · Atendimento centralizado por Yuri Cruz</p></div><div class="auth-page-actions"><button id="toggleChatSound" class="auth-nav-button" type="button" aria-label="Som ativado. Clique para desativar os alertas sonoros." aria-pressed="true" title="Som ativado. Clique para desativar os alertas sonoros."><svg class="chat-sound-bell" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/><path class="chat-sound-slash" d="M4 4 20 20"/></svg></button><button id="openCompletedConversations" class="auth-nav-button auth-nav-conversations" type="button" aria-haspopup="dialog" aria-controls="completedConversationsModal" style="display:none">▣ CONVERSAS</button></div></header>
+<div class="page"><header class="header"><div><h1>Central do Chat Geral</h1><p>SEAP Maranhão · Atendimento centralizado por Yuri Cruz</p></div><div class="auth-page-actions"><button id="toggleChatSound" class="auth-nav-button" type="button" aria-pressed="true" title="Silenciar avisos de novas mensagens">🔊 SOM ATIVO</button><button id="openCompletedConversations" class="auth-nav-button auth-nav-conversations" type="button" aria-haspopup="dialog" aria-controls="completedConversationsModal" style="display:none">▣ CONVERSAS</button></div></header>
 <section id="overviewCards" class="overview-cards" aria-label="Resumo do atendimento">
  <div class="overview-card"><span>CONVERSAS</span><strong id="overviewTotal">0</strong></div>
  <div class="overview-card"><span>PENDENTES</span><strong id="overviewPending">0</strong></div>
@@ -333,11 +325,9 @@ function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)
   }
   function updateChatSoundButton(){
    const button=$("toggleChatSound");if(!button)return;
-   const enabled=chatNotificationSoundEnabled;
-   button.style.display="inline-flex";
-   button.setAttribute("aria-pressed",enabled?"true":"false");
-   const label=enabled?"Som ativado. Clique para desativar os alertas sonoros.":"Som desativado. Clique para ativar os alertas sonoros.";
-   button.setAttribute("aria-label",label);button.title=label;
+   button.textContent=chatNotificationSoundEnabled?"🔊 SOM ATIVO":"🔇 SOM DESATIVADO";
+   button.setAttribute("aria-pressed",chatNotificationSoundEnabled?"true":"false");
+   button.title=chatNotificationSoundEnabled?"Silenciar avisos de novas mensagens":"Ativar som de novas mensagens";
   }
   function primeIncomingMessageSound(){
    if(!chatNotificationSoundEnabled||incomingMessageSoundUnlocked)return;
