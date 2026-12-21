@@ -216,6 +216,19 @@
     .table-container { background: var(--card); border-radius: 16px; overflow: hidden; border: 1px solid var(--border); box-shadow: var(--shadow); width: 100%; display: flex; flex-direction: column; }
     .table-header { background: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
     .table-header h3 { font-size: 15px; color: var(--navy-1); text-transform: uppercase; font-weight: 800; padding-left: 10px; border-left: 4px solid var(--blue); }
+    .table-sort-controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; min-width: 0; flex-wrap: wrap; }
+    .table-sort-controls label { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: 0.45px; white-space: nowrap; }
+    .table-sort-select { height: 34px; min-width: 185px; max-width: min(240px, 42vw); padding: 7px 30px 7px 10px; border: 1px solid var(--border); border-radius: 9px; background: #fbfdff; color: var(--text); font: 600 12px 'Inter', sans-serif; cursor: pointer; transition: all 0.2s ease; }
+    .table-sort-select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+    .table-sort-direction { height: 34px; min-width: 112px; padding: 7px 11px; border: 1px solid #c7dafc; border-radius: 9px; background: var(--blue-soft); color: var(--navy-1); font: 800 10px 'Inter', sans-serif; letter-spacing: 0.2px; cursor: pointer; white-space: nowrap; transition: all 0.2s ease; }
+    .table-sort-direction:hover { background: #d7e5ff; transform: translateY(-1px); }
+    .table-sort-select:focus-visible, .table-sort-direction:focus-visible { outline: 3px solid rgba(37,99,235,0.2); outline-offset: 2px; }
+    @media (max-width: 700px) {
+      .table-header { align-items: flex-start; }
+      .table-sort-controls { width: 100%; margin-left: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; justify-content: stretch; gap: 7px 8px; }
+      .table-sort-controls label { grid-column: 1 / -1; }
+      .table-sort-select { width: 100%; min-width: 0; max-width: none; }
+    }
     .btn-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .total-filtrado-card { display: inline-flex; align-items: center; gap: 6px; background: none; color: var(--muted); padding: 4px 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; white-space: nowrap; }
     .total-filtrado-card .total-filtrado-valor { font-size: 12px; font-weight: 800; color: var(--navy-1); margin: 0 4px; }
@@ -816,6 +829,20 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       <div class="print-header"><h2>SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</h2><h3>DEMONSTRATIVO GERAL DE TERMOS</h3></div>
       <div class="table-header">
         <h3>📋 REGISTRO DE TERMOS EMITIDOS <span id="badgeDuplicados" class="badge-duplicado" style="display:none;">DUPLICADOS</span></h3>
+        <div class="table-sort-controls" aria-label="Ordenação dos registros">
+          <label for="ordenarRegistrosPor">ORDENAR POR</label>
+          <select id="ordenarRegistrosPor" class="table-sort-select" onchange="alterarOrdenacaoRegistros()">
+            <option value="colA_id">Matrícula</option>
+            <option value="colB">Nome do interno</option>
+            <option value="colC_situacao">Termo/Motivo</option>
+            <option value="colF_dataFinal">Data retorno</option>
+            <option value="colG_status">Situação</option>
+            <option value="colI_local">Unidade suporte</option>
+            <option value="colM_tipoTermo">Tipo de termo</option>
+            <option value="colN_tipoMonitorado">Tipo de monitorado</option>
+          </select>
+          <button type="button" id="btnDirecaoOrdenacaoRegistros" class="table-sort-direction" onclick="alternarDirecaoOrdenacaoRegistros()" aria-label="Alterar para ordem decrescente" aria-pressed="false" title="Alterar para ordem decrescente">↑ CRESCENTE</button>
+        </div>
       </div>
       <div class="archive-tabs-bar">
         <button type="button" id="btnAbaGeral" class="archive-tab-button active" onclick="alternarAbaRegistros('GERAL')">GERAL <span id="totalAbaGeral" class="archive-tab-count">0</span></button>
@@ -1112,6 +1139,11 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
     let filtroGrupoUnidadeAtivo = null;
     let radarAutoAberto = false;
     let filtroMotivoAtivo = null;
+    const ORDENACAO_REGISTROS_CAMPOS = ['colA_id', 'colB', 'colC_situacao', 'colF_dataFinal', 'colG_status', 'colI_local', 'colM_tipoTermo', 'colN_tipoMonitorado'];
+    const COLLATOR_ORDENACAO_TEXTO = new Intl.Collator('pt-BR', { sensitivity: 'base' });
+    const COLLATOR_ORDENACAO_MATRICULA = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+    let ordenacaoRegistrosCampo = 'colA_id';
+    let ordenacaoRegistrosDirecao = 'asc';
     const UNIDADES_CME_LISTA = ['CME - IMPERATRIZ', 'UPR DE AÇAILÂNDIA', 'UPR DE BALSAS', 'UPR DE CAROLINA', 'UPR DE COLINAS', 'UPR DE GRAJAÚ', 'UPR DE PRESIDENTE DUTRA', 'UPR DE PORTO FRANCO', 'UPR DE BARRA DO CORDA'];
     function isUnidadeCME(nome) { return UNIDADES_CME_LISTA.map(normalizarTexto).includes(normalizarTexto(nome || '')); }
     let calendarioMesAtual = new Date().getMonth();
@@ -1414,6 +1446,99 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       return dup;
     }
 
+    function obterTimestampOrdenacaoRegistros(valor) {
+      if (valor === null || valor === undefined || valor === '') return null;
+      if (valor instanceof Date) return Number.isNaN(valor.getTime()) ? null : valor.getTime();
+      if (typeof valor === 'number') {
+        if (!Number.isFinite(valor)) return null;
+        if (valor > 1000000000000) return valor;
+        if (valor > 1000000000) return valor * 1000;
+        if (valor >= 20000 && valor < 100000) return Date.UTC(1899, 11, 30) + Math.round(valor * 86400000);
+        return null;
+      }
+      const texto = String(valor).trim();
+      if (!texto) return null;
+      const montarTimestamp = (ano, mes, dia, hora, minuto, segundo) => {
+        const timestamp = Date.UTC(ano, mes - 1, dia, hora || 0, minuto || 0, segundo || 0);
+        const data = new Date(timestamp);
+        return data.getUTCFullYear() === ano && data.getUTCMonth() === mes - 1 && data.getUTCDate() === dia &&
+          data.getUTCHours() === (hora || 0) && data.getUTCMinutes() === (minuto || 0) && data.getUTCSeconds() === (segundo || 0)
+          ? timestamp : null;
+      };
+      if (/^\d{4}-\d{2}-\d{2}T/.test(texto)) {
+        const isoTimestamp = Date.parse(texto);
+        if (Number.isFinite(isoTimestamp)) return isoTimestamp;
+      }
+      let partes = texto.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+      if (partes) return montarTimestamp(Number(partes[1]), Number(partes[2]), Number(partes[3]), Number(partes[4] || 0), Number(partes[5] || 0), Number(partes[6] || 0));
+      partes = texto.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+      if (partes) return montarTimestamp(Number(partes[3]), Number(partes[2]), Number(partes[1]), Number(partes[4] || 0), Number(partes[5] || 0), Number(partes[6] || 0));
+      const timestamp = Date.parse(texto);
+      return Number.isFinite(timestamp) ? timestamp : null;
+    }
+    function ordenarDadosTabela(dados) {
+      if (!Array.isArray(dados)) return [];
+      const campo = ORDENACAO_REGISTROS_CAMPOS.includes(ordenacaoRegistrosCampo) ? ordenacaoRegistrosCampo : 'colA_id';
+      const direcao = ordenacaoRegistrosDirecao === 'desc' ? 'desc' : 'asc';
+      const hierarquiaSituacao = new Map();
+      if (campo === 'colG_status') {
+        const filtroSituacao = document.getElementById('filtroSituacao');
+        if (filtroSituacao && filtroSituacao.options) {
+          Array.from(filtroSituacao.options).forEach(opcao => {
+            const valor = (opcao.value || opcao.textContent || '').toString().trim();
+            const chave = normalizarTexto(valor);
+            if (valor && chave !== 'TODAS SITUACOES' && !hierarquiaSituacao.has(chave)) hierarquiaSituacao.set(chave, hierarquiaSituacao.size);
+          });
+        }
+      }
+      return dados.map((registro, indiceOriginal) => ({ registro, indiceOriginal })).sort((a, b) => {
+        const valorA = a.registro && a.registro[campo] !== null && a.registro[campo] !== undefined ? String(a.registro[campo]).trim() : '';
+        const valorB = b.registro && b.registro[campo] !== null && b.registro[campo] !== undefined ? String(b.registro[campo]).trim() : '';
+        const vazioA = !valorA, vazioB = !valorB;
+        if (vazioA !== vazioB) return vazioA ? 1 : -1;
+        let comparacao = 0;
+        if (campo === 'colF_dataFinal') {
+          const dataA = obterTimestampOrdenacaoRegistros(a.registro && a.registro[campo]);
+          const dataB = obterTimestampOrdenacaoRegistros(b.registro && b.registro[campo]);
+          if (dataA === null && dataB !== null) return 1;
+          if (dataB === null && dataA !== null) return -1;
+          if (dataA === null && dataB === null) return a.indiceOriginal - b.indiceOriginal;
+          comparacao = dataA - dataB;
+        } else if (campo === 'colG_status') {
+          const posicaoA = hierarquiaSituacao.get(normalizarTexto(valorA));
+          const posicaoB = hierarquiaSituacao.get(normalizarTexto(valorB));
+          if (posicaoA === undefined && posicaoB !== undefined) return 1;
+          if (posicaoB === undefined && posicaoA !== undefined) return -1;
+          if (posicaoA === undefined && posicaoB === undefined) return a.indiceOriginal - b.indiceOriginal;
+          comparacao = posicaoA - posicaoB;
+        } else {
+          const comparador = campo === 'colA_id' ? COLLATOR_ORDENACAO_MATRICULA : COLLATOR_ORDENACAO_TEXTO;
+          comparacao = comparador.compare(valorA, valorB);
+        }
+        if (comparacao !== 0 && direcao === 'desc') comparacao *= -1;
+        return comparacao || a.indiceOriginal - b.indiceOriginal;
+      }).map(item => item.registro);
+    }
+    function atualizarControleDirecaoOrdenacaoRegistros() {
+      const botao = document.getElementById('btnDirecaoOrdenacaoRegistros');
+      if (!botao) return;
+      const decrescente = ordenacaoRegistrosDirecao === 'desc';
+      botao.textContent = decrescente ? '↓ DECRESCENTE' : '↑ CRESCENTE';
+      botao.setAttribute('aria-label', decrescente ? 'Alterar para ordem crescente' : 'Alterar para ordem decrescente');
+      botao.setAttribute('aria-pressed', decrescente ? 'true' : 'false');
+      botao.title = decrescente ? 'Alterar para ordem crescente' : 'Alterar para ordem decrescente';
+    }
+    function alterarOrdenacaoRegistros() {
+      const seletor = document.getElementById('ordenarRegistrosPor');
+      if (seletor && ORDENACAO_REGISTROS_CAMPOS.includes(seletor.value)) ordenacaoRegistrosCampo = seletor.value;
+      aplicarTodosFiltros();
+    }
+    function alternarDirecaoOrdenacaoRegistros() {
+      ordenacaoRegistrosDirecao = ordenacaoRegistrosDirecao === 'asc' ? 'desc' : 'asc';
+      atualizarControleDirecaoOrdenacaoRegistros();
+      aplicarTodosFiltros();
+    }
+
     function aplicarTodosFiltros() {
       const uf = document.getElementById('filtroUnidade').value;
       const sf = document.getElementById('filtroSituacao').value;
@@ -1431,8 +1556,9 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       if (mf !== 'TODOS MONITORADOS') dados = dados.filter(i => i.colN_tipoMonitorado && i.colN_tipoMonitorado.toString().toUpperCase() === mf.toUpperCase());
       if (filtroMotivoAtivo) dados = dados.filter(i => normalizarTexto(i.colC_situacao || '') === filtroMotivoAtivo);
       if (busca) dados = dados.filter(i => (i.colA_id || '').toString().toUpperCase().includes(busca) || normalizarTexto(i.colB || '').includes(busca));
-      atualizarResumoTiposTermo(dados);
-      atualizarTabela(dados);
+      const dadosOrdenados = ordenarDadosTabela(dados);
+      atualizarResumoTiposTermo(dadosOrdenados);
+      atualizarTabela(dadosOrdenados);
     }
 
 
