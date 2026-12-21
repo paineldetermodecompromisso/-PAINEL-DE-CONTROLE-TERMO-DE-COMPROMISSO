@@ -1628,6 +1628,15 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           elemento.remove();
         });
       });
+      // No PDF, os títulos das colunas são texto simples; ordenação é um controle exclusivo da tela.
+      tabela.querySelectorAll('thead .table-sort-button').forEach(function (botao) {
+        const indicador = botao.querySelector('.table-sort-indicator');
+        if (indicador) indicador.remove();
+        botao.replaceWith(document.createTextNode(botao.textContent.trim()));
+      });
+      tabela.querySelectorAll('thead th[aria-sort]').forEach(function (celula) {
+        celula.removeAttribute('aria-sort');
+      });
       tabela.querySelectorAll('thead tr').forEach(function (linha) {
         if (linha.lastElementChild) linha.lastElementChild.remove();
       });

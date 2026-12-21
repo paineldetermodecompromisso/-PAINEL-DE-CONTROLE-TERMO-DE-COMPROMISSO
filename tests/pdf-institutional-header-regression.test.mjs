@@ -87,6 +87,12 @@ test('demonstrativo administrativo imprime uma tabela limpa, e não a tela com s
   assert.match(fn, /orientation: 'landscape'/);
   assert.match(fn, /resumoItensHeader/);
   assert.match(fn, /resumoGrupoUnidadeHeader/);
+  assert.match(fn, /querySelectorAll\('thead \.table-sort-button'\)/);
+  assert.match(fn, /querySelector\('\.table-sort-indicator'\)/);
+  assert.match(fn, /botao\.replaceWith\(document\.createTextNode\(botao\.textContent\.trim\(\)\)\)/);
+  assert.match(fn, /querySelectorAll\('thead th\[aria-sort\]'\)/);
+  assert.match(fn, /removeAttribute\('aria-sort'\)/);
+  assert.match(adminHtml, /class="table-sort-button/);
   assert.match(fn, /button, input, select, textarea/);
 });
 
