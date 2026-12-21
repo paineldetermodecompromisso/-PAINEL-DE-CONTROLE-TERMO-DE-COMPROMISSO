@@ -263,16 +263,16 @@
     .modal-dropdowns .dropdown-group { display: flex; align-items: center; gap: 8px; }
     .modal-dropdowns .dropdown-label { font-weight: 600; color: #555; font-size: 11px; text-transform: uppercase; white-space: nowrap; }
     .modal-dropdowns select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 13px; font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; cursor: pointer; background: white; min-width: 150px; }
-    .modal-listagem-legenda { padding: 0; margin-bottom: 0; text-align: right; font-size: 12px; font-weight: 500; color: #1b2f4a; display: flex; justify-content: flex-end; align-items: stretch; gap: 8px; flex-wrap: wrap; background: transparent; border: none; }
+    .modal-listagem-legenda { padding: 0; margin-bottom: 0; text-align: right; font-size: 12px; font-weight: 500; color: #1b2f4a; display: flex; justify-content: flex-end; align-items: stretch; gap: 8px; flex-wrap: nowrap; flex: 0 0 auto; width: max-content; max-width: 100%; background: transparent; border: none; }
     .modal-listagem-legenda span { display: inline-flex; align-items: center; gap: 4px; }
-    .modal-listagem-legenda .modal-indicator-card { flex: 0 1 168px; min-width: 145px; min-height: 46px; padding: 6px 8px; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 6px; text-align: left; }
+    .modal-listagem-legenda .modal-indicator-card { flex: 0 0 168px; width: 168px; min-width: 0; min-height: 46px; padding: 6px 8px; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 6px; text-align: left; }
     .modal-listagem-legenda .legenda-reu-solto { --indicator-color: #087e9a; --indicator-bg: #f0fafc; --indicator-border: #cce8ee; color: var(--indicator-color); }
     .modal-listagem-legenda .legenda-manutencao { --indicator-color: #1f6fd0; --indicator-bg: #f3f7ff; --indicator-border: #d4e3f5; color: var(--indicator-color); }
     .modal-listagem-legenda .legenda-oficio { color: #ff9800; display: none; }
     .modal-listagem-legenda .valor { font-weight: bold; }
     @media (max-width: 700px) {
       .modal-listagem-legenda { justify-content: flex-start; width: 100%; }
-      .modal-listagem-legenda .modal-indicator-card { flex: 1 1 145px; max-width: 220px; }
+      .modal-listagem-legenda .modal-indicator-card { flex: 1 1 0; width: auto; min-width: 0; max-width: none; }
     }
     .modal-search-bar { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
     .modal-search-input { flex: 1; padding: 12px 15px; border: 1px solid #ddd; border-radius: 10px; font-size: 14px; font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
