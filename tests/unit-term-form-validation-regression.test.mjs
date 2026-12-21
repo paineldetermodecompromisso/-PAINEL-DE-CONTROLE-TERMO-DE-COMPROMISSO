@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const pages = [
   ['public/index.html', readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')],
-  ['public/unidades/index.html', readFileSync(new URL('../public/unidades/index.html', import.meta.url), 'utf8')]
+  ['/unidades/ (rewrite para public/index.html)', readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')]
 ];
 
 function getCpfValidator(html) {

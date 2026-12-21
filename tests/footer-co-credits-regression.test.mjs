@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const root = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-const units = readFileSync(new URL("../public/unidades/index.html", import.meta.url), "utf8");
+const units = root;
 const admin = readFileSync(new URL("../public/admin/index.html", import.meta.url), "utf8");
 
 const loginCredit = "Desenvolvido e Elaborado por <span>Uriandson's Cruz</span> © &amp; <span>Reinaldo Junior</span> ©";

@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const rootHtml = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-const unitHtml = readFileSync(new URL('../public/unidades/index.html', import.meta.url), 'utf8');
+const unitHtml = rootHtml;
 const adminHtml = readFileSync(new URL('../public/admin/index.html', import.meta.url), 'utf8');
 const helper = readFileSync(new URL('../public/shared/pdf-institutional.js', import.meta.url), 'utf8');
 
@@ -115,7 +115,7 @@ test('scripts inline e helper permanecem sintaticamente válidos', () => {
   assert.doesNotThrow(() => new vm.Script(helper, { filename: 'pdf-institutional.js' }));
   for (const [file, html] of [
     ['public/index.html', rootHtml],
-    ['public/unidades/index.html', unitHtml],
+    ['/unidades/ (rewrite para public/index.html)', unitHtml],
     ['public/admin/index.html', adminHtml]
   ]) {
     const scripts = html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi);

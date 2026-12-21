@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const root = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-const units = readFileSync(new URL("../public/unidades/index.html", import.meta.url), "utf8");
+const units = root;
 const widget = readFileSync(new URL("../public/shared/chat-widget.js", import.meta.url), "utf8");
 
 test("tela de restauração exibe o brasão institucional acima da mensagem", () => {
@@ -30,7 +30,7 @@ test("indicadores aparecem em cartões responsivos na tela principal de login da
 });
 
 test("indicadores preservam os cartões responsivos na rota alternativa de unidades", () => {
-  assertUnitIndicatorCards(units, "public/unidades/index.html");
+  assertUnitIndicatorCards(units, "/unidades/ (rewrite para public/index.html)");
 });
 console.log("PASS: brasão na restauração e cartões de indicadores nas telas de unidades");
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const rootHtml = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-const unitsHtml = readFileSync(new URL('../public/unidades/index.html', import.meta.url), 'utf8');
+const unitsHtml = rootHtml;
 const authScript = readFileSync(new URL('../public/shared/admin-auth.js', import.meta.url), 'utf8');
 
 for (const [screen, html] of [['painel raiz', rootHtml], ['/unidades/', unitsHtml]]) {

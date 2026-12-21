@@ -87,7 +87,7 @@ test("o chat da unidade agrupa mensagens por dia e atualiza Hoje/Ontem pela jane
 
 test("o desbloqueio é carregado antes do login nas duas rotas das unidades", () => {
   const root = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  const units = readFileSync(new URL("../public/unidades/index.html", import.meta.url), "utf8");
+  const units = root;
   assert.ok(root.includes('<script src="/shared/chat-audio-unlock.js"></script>'));
   assert.ok(units.includes('<script src="/shared/chat-audio-unlock.js"></script>'));
   assert.ok(root.indexOf('<script src="/shared/chat-audio-unlock.js"></script>') < root.indexOf('function inicializarSistema()'));
@@ -97,7 +97,7 @@ test("o desbloqueio é carregado antes do login nas duas rotas das unidades", ()
 
 test("o desbloqueio de áudio está instalado antes de o login carregar o widget em ambas as rotas", () => {
   const root = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  const units = readFileSync(new URL("../public/unidades/index.html", import.meta.url), "utf8");
+  const units = root;
   assert.ok(root.includes('<script src="/shared/chat-audio-unlock.js"></script>'));
   assert.ok(units.includes('<script src="/shared/chat-audio-unlock.js"></script>'));
   assert.ok(root.indexOf('<script src="/shared/chat-audio-unlock.js"></script>') < root.indexOf('function inicializarSistema()'));

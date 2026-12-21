@@ -1971,12 +1971,12 @@ function iniciarTimerLimpezaBusca(){if(searchCleanupTimer)clearTimeout(searchCle
 function iniciarTimerLimpezaModalBusca(){if(modalSearchCleanupTimer)clearTimeout(modalSearchCleanupTimer);if(modalCloseTimer)clearTimeout(modalCloseTimer);modalSearchCleanupTimer=setTimeout(()=>{const modalSearchInput=document.getElementById('modalSearchInput');if(modalSearchInput&&modalSearchInput.value.trim()!==''){modalSearchInput.value='';filtrarTabelaModal();modalCloseTimer=setTimeout(()=>{fecharModalListagem();},5000);}},60000);}
 
 function atualizarRotaLogin(){
-  const destino="/login.html"+window.location.search+window.location.hash;
-  if(window.location.pathname!=="/login.html")window.history.replaceState(window.history.state,"",destino);
+  const destino="/login/"+window.location.search+window.location.hash;
+  if(window.location.pathname!=="/login/")window.history.replaceState(window.history.state,"",destino);
 }
 function atualizarRotaUnidades(){
-  const destino="/unidades.html"+window.location.search+window.location.hash;
-  if(window.location.pathname!=="/unidades.html")window.history.replaceState(window.history.state,"",destino);
+  const destino="/unidades/"+window.location.search+window.location.hash;
+  if(window.location.pathname!=="/unidades/")window.history.replaceState(window.history.state,"",destino);
 }
 
 function inicializarSistema(){

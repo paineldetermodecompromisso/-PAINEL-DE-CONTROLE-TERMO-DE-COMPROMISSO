@@ -22,17 +22,32 @@
   "redirects": [
     {
       "source": "/",
-      "destination": "/login.html",
+      "destination": "/login/",
+      "permanent": false
+    },
+    {
+      "source": "/login.html",
+      "destination": "/login/",
+      "permanent": false
+    },
+    {
+      "source": "/unidades.html",
+      "destination": "/unidades/",
+      "permanent": false
+    },
+    {
+      "source": "/unidades/index.html",
+      "destination": "/unidades/",
       "permanent": false
     }
   ],
   "rewrites": [
     {
-      "source": "/login.html",
+      "source": "/login/",
       "destination": "/index.html"
     },
     {
-      "source": "/unidades.html",
+      "source": "/unidades/",
       "destination": "/index.html"
     }
   ]

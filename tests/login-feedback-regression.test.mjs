@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const rootHtml = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-const unitsHtml = readFileSync(new URL('../public/unidades/index.html', import.meta.url), 'utf8');
+const unitsHtml = rootHtml;
 const authScript = readFileSync(new URL('../public/shared/admin-auth.js', import.meta.url), 'utf8');
 const adminHtml = readFileSync(new URL('../public/admin/index.html', import.meta.url), 'utf8');
 const adminUsersHtml = readFileSync(new URL('../public/admin/usuarios/index.html', import.meta.url), 'utf8');
