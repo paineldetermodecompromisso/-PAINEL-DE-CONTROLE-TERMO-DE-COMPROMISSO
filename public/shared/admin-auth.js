@@ -42,6 +42,17 @@
   style.textContent += "#adminAuthCard{width:min(470px,94vw);max-height:calc(100dvh - 32px);overflow:auto;padding:clamp(24px,5vw,38px);border:1px solid rgba(255,255,255,.65);box-shadow:0 28px 80px rgba(3,22,43,.38)}#adminAuthOverlay{padding:16px;overflow-y:auto}#adminAuthCard .admin-auth-brand{width:auto;height:auto;max-width:96px;max-height:96px;aspect-ratio:auto;object-fit:contain;object-position:center;margin:0 auto 16px;border-radius:22px;display:block;object-fit:contain;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;pointer-events:none;filter:drop-shadow(0 4px 8px rgba(3,22,43,.16))}#adminAuthCard .admin-auth-remember{display:flex;gap:10px;margin:7px 0 12px;text-align:left}#adminAuthCard .admin-auth-profile-note{margin:8px 0 12px!important;text-align:left;color:#667085!important;font-size:11px!important;line-height:1.4!important}#adminAuthCard .admin-auth-remember label{display:flex;align-items:center;gap:9px;margin:0;text-transform:none;font-size:12px;letter-spacing:0;cursor:pointer}#adminAuthCard .admin-auth-remember input{width:16px;height:16px;accent-color:#1f6fd0;margin:0;padding:0}#adminAuthCard #adminAuthSubmit{transition:transform .2s,box-shadow .2s}#adminAuthCard #adminAuthSubmit:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(11,58,110,.24)}@media(max-width:520px){#adminAuthOverlay{align-items:flex-start;padding:12px}#adminAuthCard{width:100%;margin:auto 0;border-radius:16px;padding:24px 20px}#adminAuthCard h1{font-size:19px}#adminAuthCard p{font-size:12px;margin-bottom:18px}}";
   style.textContent += "html.admin-auth-pending body>*:not(#adminAuthOverlay):not(#forcePasswordOverlay){visibility:hidden!important}";
   style.textContent += "#adminAuthCard .admin-auth-fixed-profile{width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;margin:14px 0 0;padding:11px 12px;border:1px solid #d0d5dd;border-radius:9px;background:#f8fafc;color:#183657;text-align:center;font-size:13px;font-weight:800;letter-spacing:.25px}";
+  style.textContent += [
+    ".admin-idle-timer{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 12px;border:1px solid #c7d8eb;border-radius:10px;background:linear-gradient(135deg,#edf5ff,#dceafb);color:#164875;font:800 10px/1 Inter,'Segoe UI',sans-serif;white-space:nowrap;box-sizing:border-box}",
+    ".admin-idle-timer__icon{font-size:16px;line-height:1}",
+    ".admin-idle-timer__label{font-size:9px;letter-spacing:.45px;text-transform:uppercase}",
+    ".admin-idle-timer__value{min-width:42px;font-size:13px;font-variant-numeric:tabular-nums;text-align:center}",
+    ".top-bar-info-bloco .admin-idle-timer{min-height:40px;border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.14);color:#fff}",
+    ".admin-idle-timer.is-warning{border-color:#f2c078;background:#fff4df;color:#9a4c08}",
+    ".top-bar-info-bloco .admin-idle-timer.is-warning{border-color:rgba(255,204,128,.75);background:rgba(180,83,9,.28);color:#fff4df}",
+    ".admin-idle-timer.is-expired{border-color:#fca5a5;background:#fff0f0;color:#b42318}",
+    "@media(max-width:700px){.admin-idle-timer{min-height:36px;padding:0 9px;gap:5px}.admin-idle-timer__label{font-size:8px}}"
+  ].join("");
   document.head.appendChild(style);
 
   const isSmoothAuthRoute = window.location.pathname === "/admin/" || window.location.pathname === "/admin" || window.location.pathname === "/chat/" || window.location.pathname === "/chat";
@@ -382,6 +393,54 @@
     });
   }
 
+  function ensureAdminIdleTimer() {
+    if (idleTimerElement) return idleTimerElement;
+    const timer = document.createElement("div");
+    timer.id = "adminIdleTimer";
+    timer.className = "admin-idle-timer";
+    timer.setAttribute("role", "timer");
+    timer.setAttribute("aria-live", "off");
+    timer.innerHTML = '<span class="admin-idle-timer__icon" aria-hidden="true">◷</span><span class="admin-idle-timer__label">Inatividade</span><strong class="admin-idle-timer__value">--:--</strong>';
+    idleTimerValue = timer.querySelector(".admin-idle-timer__value");
+    idleTimerElement = timer;
+    return timer;
+  }
+
+  function mountAdminIdleTimer() {
+    if (!idleTimeoutMs) {
+      removeAdminIdleTimer();
+      return;
+    }
+    const timer = ensureAdminIdleTimer();
+    const toolbar = document.querySelector(".top-bar-info-bloco");
+    if (toolbar) {
+      toolbar.insertBefore(timer, usersLink.parentNode === toolbar ? usersLink : null);
+      return;
+    }
+    const pageHeader = document.querySelector(".header");
+    const actions = pageHeader && (pageHeader.querySelector(".header-actions") || pageHeader.querySelector(".auth-page-actions"));
+    if (actions) actions.insertBefore(timer, logout.parentNode === actions ? logout : null);
+  }
+
+  function updateAdminIdleTimer() {
+    if (!idleTimerElement || !idleTimerValue || !idleTimeoutMs) return;
+    const remainingMs = Math.max(0, idleTimeoutMs - (Date.now() - idleActivityAt));
+    const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+    const minutes = Math.floor(remainingSeconds / 60);
+    const seconds = remainingSeconds % 60;
+    idleTimerValue.textContent = String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+    idleTimerElement.classList.toggle("is-warning", remainingSeconds > 0 && remainingSeconds <= 60);
+    idleTimerElement.classList.toggle("is-expired", remainingSeconds === 0);
+    idleTimerElement.setAttribute("aria-label", "Tempo restante para encerramento por inatividade: " + minutes + " minutos e " + seconds + " segundos");
+    idleTimerElement.title = "A sessão será encerrada após " + Math.round(idleTimeoutMs / 60000) + " minutos sem atividade.";
+  }
+
+  function removeAdminIdleTimer() {
+    if (idleTimerElement && idleTimerElement.parentNode) idleTimerElement.parentNode.removeChild(idleTimerElement);
+    idleTimerElement = null;
+    idleTimerValue = null;
+  }
+
   function placeHeaderActions(user) {
     const canManage = !!(user && ["super_admin", "admin"].includes(user.role));
     setAdminControlsVisible(canManage);
@@ -390,6 +449,7 @@
     if (toolbar) {
       if (!toolbar.contains(usersLink)) toolbar.appendChild(usersLink);
       if (!toolbar.contains(logout)) toolbar.appendChild(logout);
+      mountAdminIdleTimer();
       usersLink.classList.remove("auth-page-logout");
       usersLink.style.display = canManage ? "inline-flex" : "none";
       logout.classList.remove("auth-page-logout");
@@ -408,6 +468,7 @@
       }
       actions.classList.add("auth-page-actions");
       if (!actions.contains(logout)) actions.appendChild(logout);
+      mountAdminIdleTimer();
       logout.classList.add("auth-page-logout");
       logout.style.display = "inline-flex";
       usersLink.style.display = "none";
@@ -417,6 +478,7 @@
 
     document.body.appendChild(usersLink);
     document.body.appendChild(logout);
+    mountAdminIdleTimer();
     usersLink.style.display = canManage ? "inline-flex" : "none";
     logout.style.display = "inline-flex";
   }
@@ -433,6 +495,9 @@
   const IDLE_EXPIRED_KEY = "tc_admin_idle_expired_v1";
   const IDLE_CHANNEL_NAME = "tc_admin_session_sync_v1";
   let idleTimeoutHandle = null;
+  let idleDisplayInterval = null;
+  let idleTimerElement = null;
+  let idleTimerValue = null;
   let idleTimeoutMs = 0;
   let idleActivityAt = 0;
   let idleServerPingAt = 0;
@@ -491,6 +556,7 @@
     const timestamp = Number(message.timestamp);
     if (message.type !== "activity" || !Number.isFinite(timestamp) || timestamp <= idleActivityAt) return;
     idleActivityAt = timestamp;
+    updateAdminIdleTimer();
     scheduleIdleCheck();
     sendIdleActivityPing();
   }
@@ -529,6 +595,7 @@
       idleMouseAt = now;
     }
     idleActivityAt = now;
+    updateAdminIdleTimer();
     scheduleIdleCheck();
     if (now - idleBroadcastAt >= 1000) {
       idleBroadcastAt = now;
@@ -571,7 +638,10 @@
 
   function stopIdleSessionMonitor() {
     if (idleTimeoutHandle) clearTimeout(idleTimeoutHandle);
+    if (idleDisplayInterval) clearInterval(idleDisplayInterval);
     idleTimeoutHandle = null;
+    idleDisplayInterval = null;
+    removeAdminIdleTimer();
     if (idleListenersBound) {
       ["pointerdown","keydown","touchstart","wheel","scroll","input","change","mousemove"].forEach(type => {
         document.removeEventListener(type, registerHumanActivity, true);
@@ -601,6 +671,9 @@
     idlePingInFlight = false;
     idleBroadcastAt = 0;
     idleMouseAt = 0;
+    mountAdminIdleTimer();
+    updateAdminIdleTimer();
+    idleDisplayInterval = window.setInterval(updateAdminIdleTimer, 1000);
     if (typeof BroadcastChannel === "function") {
       try {
         idleChannel = new BroadcastChannel(IDLE_CHANNEL_NAME);

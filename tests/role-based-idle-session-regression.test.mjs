@@ -38,6 +38,17 @@ test("frontend observa interação real, valida ao retornar e sincroniza abas", 
   assert.match(auth, /window\.location\.reload\(\)/);
 });
 
+test("o contador visual aparece no cabeçalho administrativo e acompanha a inatividade por segundo", () => {
+  assert.match(auth, /id = "adminIdleTimer"/);
+  assert.match(auth, /admin-idle-timer__label">Inatividade/);
+  assert.match(auth, /function updateAdminIdleTimer\(\)/);
+  assert.match(auth, /window\.setInterval\(updateAdminIdleTimer, 1000\)/);
+  assert.match(auth, /String\(minutes\)\.padStart\(2, "0"\)/);
+  assert.match(auth, /mountAdminIdleTimer\(\)/);
+  assert.match(auth, /function removeAdminIdleTimer\(\)/);
+  assert.match(auth, /if \(!idleTimeoutMs\) \{\s*removeAdminIdleTimer\(\);/);
+});
+
 test("expiração interrompe os timers de atualização do painel administrativo", () => {
   assert.match(admin, /tc:session-expired/);
   assert.match(admin, /clearInterval\(timerAtualizacaoAutomatica\)/);
