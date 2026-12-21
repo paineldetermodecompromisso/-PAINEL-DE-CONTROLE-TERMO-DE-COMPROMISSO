@@ -129,3 +129,12 @@ test("a Central agrupa mensagens por dia e atualiza Hoje/Ontem pela janela móve
   assert.ok(html.includes('separator.className="chat-day-separator"'));
   assert.ok(html.includes('chatMessageDateKey(new Date())+"|"+items.map'));
 });
+
+ 
+test("a seleção de texto é bloqueada na interface da Central, mas liberada no histórico e nos campos editáveis", () => {
+  assert.ok(html.includes("body,body *{-webkit-user-select:none;user-select:none}"));
+  assert.ok(html.includes("#messages,#messages *{-webkit-user-select:text;user-select:text}"));
+  assert.ok(html.includes('input,textarea,select,[contenteditable="true"],[contenteditable=""]{-webkit-user-select:text;user-select:text}'));
+  assert.ok(html.includes('id="messages"'));
+  assert.ok(html.includes('id="draft"'));
+});

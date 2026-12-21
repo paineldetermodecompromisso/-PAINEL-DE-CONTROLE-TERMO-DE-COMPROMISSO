@@ -103,6 +103,11 @@
 #toggleChatSound[aria-pressed="false"] .chat-sound-slash{opacity:1;stroke-dashoffset:0;transform:scale(1)}
 #toggleChatSound:focus-visible{outline:3px solid rgba(255,255,255,.48);outline-offset:3px}
 #openCompletedConversations,.header .auth-page-actions>.auth-page-logout{height:40px;min-height:40px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
+
+/* A Central bloqueia seleção acidental fora do histórico da conversa. */
+body,body *{-webkit-user-select:none;user-select:none}
+#messages,#messages *{-webkit-user-select:text;user-select:text}
+input,textarea,select,[contenteditable="true"],[contenteditable=""]{-webkit-user-select:text;user-select:text}
 </style><script>window.APP_CHAT_ADMIN_ONLY=true;window.APP_CONFIG={front:"chat_admin"};</script><script src="/shared/gs-bridge.js"></script><style id="modal-close-standard">#imageLightbox .modal-close{position:absolute;top:16px;right:16px;z-index:5;border-radius:10px;transform:none;transform-origin:center;transition:transform .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease}#imageLightbox .modal-close svg{width:19px;height:19px;display:block;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;fill:none}#imageLightbox .modal-close:hover{transform:scale(1.1);background:rgba(255,255,255,.30);border-color:rgba(255,255,255,.78);box-shadow:0 4px 12px rgba(255,255,255,.16)}@media(max-width:600px){#imageLightbox .modal-close{top:12px;right:12px;width:36px;height:36px}}@media(prefers-reduced-motion:reduce){#imageLightbox .modal-close{transition:none}#imageLightbox .modal-close:hover{transform:none;transform-origin:center}}#imageLightbox .modal-close{position:absolute;top:16px;right:16px;z-index:5;transform-origin:center;transition:transform .2s ease,background-color .12s ease,border-color .12s ease,color .12s ease}
 #imageLightbox .modal-close:hover{transform:scale(1.1);box-shadow:0 4px 10px rgba(255,255,255,.12)}
 @media(prefers-reduced-motion:reduce){#imageLightbox .modal-close{transition:none}#imageLightbox .modal-close:hover{transform:none!important}}
