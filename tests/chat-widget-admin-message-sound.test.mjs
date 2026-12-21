@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const widget = readFileSync(new URL("../public/shared/chat-widget.js", import.meta.url), "utf8");
+const audioUnlock = readFileSync(new URL("../public/shared/chat-audio-unlock.js", import.meta.url), "utf8");
 
 function getIncomingAdminMessageHelper() {
   const start = widget.indexOf("function collectNewAdminIncomingChatMessages");
@@ -11,9 +12,10 @@ function getIncomingAdminMessageHelper() {
   return new Function(widget.slice(start, end) + "\nreturn collectNewAdminIncomingChatMessages;")();
 }
 
-test("o widget dos destinatários usa o mesmo áudio publicado na Central do Chat", () => {
-  assert.ok(widget.includes('new Audio("/chat/assets/spy-alert-ui-sounds.mp3")'));
-  assert.ok(widget.includes('incomingAdminMessageSound.preload="auto"'));
+test("o widget das unidades reutiliza o áudio desbloqueado antes do login", () => {
+  assert.ok(widget.includes('window.__CHAT_AUDIO_UNLOCKER__||null'));
+  assert.ok(widget.includes('incomingAdminSoundGate?incomingAdminSoundGate.audio:new Audio("/chat/assets/spy-alert-ui-sounds.mp3")'));
+  assert.ok(widget.includes('incomingAdminSoundGate.requestPlay()'));
 });
 
 test("somente mensagens novas enviadas pelo administrador geram alerta", () => {
@@ -42,9 +44,11 @@ test("o monitoramento funciona com o chat fechado e preserva mensagens não lida
 });
 
 test("o som é obrigatório no widget e não possui controle para silenciar", () => {
+  assert.ok(audioUnlock.includes('document.addEventListener("click",unlock,{capture:true})'));
   assert.ok(widget.includes("function playIncomingAdminMessageSound()"));
   assert.ok(widget.includes("function handleIncomingAdminSoundUserGesture()"));
-  assert.ok(widget.includes('document.addEventListener("pointerdown",handleIncomingAdminSoundUserGesture,{capture:true})'));
+  assert.ok(widget.includes('if(!incomingAdminSoundGate){'));
+  assert.ok(widget.includes('incomingAdminSoundGate.unlock()'));
   assert.ok(!widget.includes('id="toggleChatSound"'));
   assert.ok(!widget.includes("chatNotificationSoundEnabled"));
   assert.ok(!widget.includes("localStorage.*Sound"));
@@ -78,4 +82,24 @@ test("o chat da unidade agrupa mensagens por dia e atualiza Hoje/Ontem pela jane
   assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 14, 8), tuesday), "14/12");
   assert.ok(widget.includes('separator.className="tc-chat-day-separator"'));
   assert.ok(widget.includes('chatMessageDateKey(new Date())+"|"+messages.map'));
+});
+
+
+test("o desbloqueio é carregado antes do login nas duas rotas das unidades", () => {
+  const root = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const units = readFileSync(new URL("../public/unidades/index.html", import.meta.url), "utf8");
+  assert.ok(root.includes('<script src="/shared/chat-audio-unlock.js"></script>'));
+  assert.ok(units.includes('<script src="/shared/chat-audio-unlock.js"></script>'));
+  assert.ok(root.indexOf('<script src="/shared/chat-audio-unlock.js"></script>') < root.indexOf('function inicializarSistema()'));
+  assert.ok(units.indexOf('<script src="/shared/chat-audio-unlock.js"></script>') < units.indexOf('function inicializarSistema()'));
+});
+
+
+test("o desbloqueio de áudio está instalado antes de o login carregar o widget em ambas as rotas", () => {
+  const root = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const units = readFileSync(new URL("../public/unidades/index.html", import.meta.url), "utf8");
+  assert.ok(root.includes('<script src="/shared/chat-audio-unlock.js"></script>'));
+  assert.ok(units.includes('<script src="/shared/chat-audio-unlock.js"></script>'));
+  assert.ok(root.indexOf('<script src="/shared/chat-audio-unlock.js"></script>') < root.indexOf('function inicializarSistema()'));
+  assert.ok(units.indexOf('<script src="/shared/chat-audio-unlock.js"></script>') < units.indexOf('function inicializarSistema()'));
 });

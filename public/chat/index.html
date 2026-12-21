@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="data:,">
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><script src="/shared/chat-audio-unlock.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="data:,">
 
 
 <title>Central do Chat Geral — SEAP</title>
@@ -290,9 +290,10 @@ input,textarea,select,[contenteditable="true"],[contenteditable=""]{-webkit-user
   const chatSoundPreferenceKey="chatAdminNotificationSoundEnabled";
   let chatNotificationSoundEnabled=true;
   try{chatNotificationSoundEnabled=localStorage.getItem(chatSoundPreferenceKey)!=="false";}catch(_){}
-  const incomingMessageSound=new Audio("/chat/assets/spy-alert-ui-sounds.mp3");
+  const incomingMessageSoundGate=window.__CHAT_AUDIO_UNLOCKER__||null;
+  const incomingMessageSound=incomingMessageSoundGate?incomingMessageSoundGate.audio:new Audio("/chat/assets/spy-alert-ui-sounds.mp3");
   incomingMessageSound.preload="auto";incomingMessageSound.volume=.85;
-  let incomingMessageSoundUnlocked=false;
+  let incomingMessageSoundUnlocked=!!(incomingMessageSoundGate&&incomingMessageSoundGate.isUnlocked()),incomingMessageSoundPending=false;
   const alertedIncomingMessageIds=new Set();
  let webmDurationFixerPromise=null,audioPreparationToken=0,recordingStartedAt=0,recordingEndedAt=0;
  let draftDatabasePromise=null,draftSaveTimer=null,draftRestoreToken=0,suppressDraftUpdates=false,imagePreparationBusy=false,audioPreparing=false;const draftConversationIds=new Set();
@@ -345,25 +346,27 @@ function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)
    button.setAttribute("aria-label",label);button.title=label;
   }
   function primeIncomingMessageSound(){
-   if(!chatNotificationSoundEnabled||incomingMessageSoundUnlocked)return;
+   if(!chatNotificationSoundEnabled)return;
+   if(incomingMessageSoundGate){incomingMessageSoundGate.unlock();return;}
+   if(incomingMessageSoundUnlocked)return;
    const previousVolume=incomingMessageSound.volume;
    incomingMessageSound.volume=0;
    let playback;
    try{playback=incomingMessageSound.play();}catch(_){incomingMessageSound.volume=previousVolume;return;}
-   if(playback&&typeof playback.then==="function"){
-    playback.then(()=>{incomingMessageSound.pause();incomingMessageSound.currentTime=0;incomingMessageSound.volume=previousVolume;incomingMessageSoundUnlocked=true;})
-     .catch(()=>{incomingMessageSound.volume=previousVolume;});
-   }else{
-    incomingMessageSound.pause();incomingMessageSound.currentTime=0;incomingMessageSound.volume=previousVolume;incomingMessageSoundUnlocked=true;
-   }
+   const finish=()=>{incomingMessageSound.pause();incomingMessageSound.currentTime=0;incomingMessageSound.volume=previousVolume;incomingMessageSoundUnlocked=true;if(incomingMessageSoundPending){incomingMessageSoundPending=false;playIncomingMessageSound();}};
+   if(playback&&typeof playback.then==="function")playback.then(finish).catch(()=>{incomingMessageSound.volume=previousVolume;});
+   else finish();
   }
   function playIncomingMessageSound(){
-   if(!chatNotificationSoundEnabled||!incomingMessageSound.paused)return;
+   if(!chatNotificationSoundEnabled)return;
+   if(incomingMessageSoundGate){incomingMessageSoundGate.requestPlay();return;}
+   if(!incomingMessageSoundUnlocked){incomingMessageSoundPending=true;return;}
+   if(!incomingMessageSound.paused)return;
    try{
     incomingMessageSound.currentTime=0;
     const playback=incomingMessageSound.play();
-    if(playback&&typeof playback.catch==="function")playback.catch(()=>{});
-   }catch(_){}
+    if(playback&&typeof playback.catch==="function")playback.catch(error=>{incomingMessageSoundPending=true;if(error&&error.name==="NotAllowedError")incomingMessageSoundUnlocked=false;});
+   }catch(error){incomingMessageSoundPending=true;if(error&&error.name==="NotAllowedError")incomingMessageSoundUnlocked=false;}
   }
   function notifyIncomingMessages(incoming){
    const fresh=collectNewIncomingChatMessages(incoming,loadedMessages,alertedIncomingMessageIds);
@@ -375,6 +378,7 @@ function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)
    chatNotificationSoundEnabled=!chatNotificationSoundEnabled;
    try{localStorage.setItem(chatSoundPreferenceKey,String(chatNotificationSoundEnabled));}catch(_){}
    updateChatSoundButton();
+   if(!chatNotificationSoundEnabled&&incomingMessageSoundGate)incomingMessageSoundGate.clearPending();
    if(chatNotificationSoundEnabled)primeIncomingMessageSound();
   }
 function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinite(stamp))return "";const minutes=Math.max(0,Math.floor((Date.now()-stamp)/60000));if(minutes<1)return "agora";if(minutes<60)return minutes+" min";const hours=Math.floor(minutes/60);if(hours<24)return hours+" h";return Math.floor(hours/24)+" d";}
@@ -822,8 +826,10 @@ let adminMessagesFollowCleanup=null;
  $("cancelDeleteCompleted").onclick=closeCompletedConfirm;$("confirmDeleteCompleted").onclick=deleteSelectedCompletedConversations;
  document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(["reopenConfirmModal","deleteQuickReplyModal","confirmDeleteCompletedModal"].some(id=>$(id).style.display==="flex")){e.preventDefault();return;}if($("completedConversationsModal").style.display==="flex"){e.preventDefault();closeCompletedConversations();return;}if(selected){e.preventDefault();clearSelection();}});
  $("toggleChatSound").onclick=toggleChatNotificationSound;updateChatSoundButton();
- document.addEventListener("pointerdown",primeIncomingMessageSound,{once:true,capture:true});
- document.addEventListener("keydown",primeIncomingMessageSound,{once:true,capture:true});
+ if(!incomingMessageSoundGate){
+  document.addEventListener("click",primeIncomingMessageSound,{capture:true});
+  document.addEventListener("keydown",primeIncomingMessageSound,{capture:true});
+ }
  document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>{const active=x===b;x.classList.toggle("active",active);x.setAttribute("aria-pressed",active?"true":"false");});if(selected&&["pendente","respondido"].includes(filter)&&selected.status!==filter)clearSelection();else drawList();});$("search").oninput=()=>{drawList();if(searchTimer)clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadConversations(),350);};$("periodFilter").onchange=drawList;
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"){if(selected)saveCurrentDraft();return;}if(!adminAuthReady)return;loadConversations();if(selected)refreshMessages(!!messageCursor);});window.addEventListener("pagehide",()=>{if(selected)saveCurrentDraft();});
  window.APP_AUTH.guard(user=>{

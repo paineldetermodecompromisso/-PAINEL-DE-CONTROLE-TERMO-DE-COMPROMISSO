@@ -78,7 +78,7 @@ document.head.appendChild(style);
     }
     return data;
   };
-  let conversation=null,conversationChecked=false,conversationCreatedForPendingSend=false,poll=null,unreadPoll=null,unreadInFlight=false,incomingAdminMessagePoll=null,incomingAdminMessageInFlight=false,incomingAdminMessageBaselineReady=false,incomingAdminMessageCursor=null,incomingAdminMessageIds=new Set(),incomingAdminSoundUnlocked=false,incomingAdminSoundPending=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="",messagesInFlight=false;const audioControls=new Map();let lastDrawSignature="";const incomingAdminMessageSound=new Audio("/chat/assets/spy-alert-ui-sounds.mp3");incomingAdminMessageSound.preload="auto";incomingAdminMessageSound.volume=.85;
+  let conversation=null,conversationChecked=false,conversationCreatedForPendingSend=false,poll=null,unreadPoll=null,unreadInFlight=false,incomingAdminMessagePoll=null,incomingAdminMessageInFlight=false,incomingAdminMessageBaselineReady=false,incomingAdminMessageCursor=null,incomingAdminMessageIds=new Set(),incomingAdminSoundUnlocked=false,incomingAdminSoundPending=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="",messagesInFlight=false;const audioControls=new Map();let lastDrawSignature="";const incomingAdminSoundGate=window.__CHAT_AUDIO_UNLOCKER__||null;const incomingAdminMessageSound=incomingAdminSoundGate?incomingAdminSoundGate.audio:new Audio("/chat/assets/spy-alert-ui-sounds.mp3");incomingAdminMessageSound.preload="auto";incomingAdminMessageSound.volume=.85;
   const stickers=["🙂","😀","😃","😄","😁","😆","😂","🤣","😊","😉","😍","🥰","😘","😎","🤔","😐","😴","😭","😡","😮","🥳","🤗","🙏","👏","👍","👎","🤝","💪","❤️","🧡","💛","💚","💙","💜","🖤","💯","🔥","✨","🎉","🎊","✅","☑️","❗","⚠️","📌","📄","📷","💬","👋","🙌","🤞","👌","🫡","💐","🌹","☀️","🌟","🚀","🛡️","🏛️","📢","🔔"];
   for(let i=0;i<48;i++){const bar=document.createElement("span");$("tcChatLiveWave").appendChild(bar);}
   stickers.forEach(s=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.setAttribute("aria-label","Inserir "+s);b.addEventListener("click",()=>insertSticker(s));$("tcChatStickerTray").appendChild(b);});
@@ -180,41 +180,35 @@ document.head.appendChild(style);
     }
   }
   function playIncomingAdminMessageSound(){
+    if(incomingAdminSoundGate){incomingAdminSoundGate.requestPlay();return;}
     if(!incomingAdminSoundUnlocked){incomingAdminSoundPending=true;return;}
     if(!incomingAdminMessageSound.paused)return;
     try{
       incomingAdminMessageSound.currentTime=0;
       const playback=incomingAdminMessageSound.play();
-      if(playback&&typeof playback.catch==="function")playback.catch(()=>{incomingAdminSoundPending=true;});
-    }catch(_){incomingAdminSoundPending=true;}
+      if(playback&&typeof playback.catch==="function")playback.catch(error=>{incomingAdminSoundPending=true;if(error&&error.name==="NotAllowedError")incomingAdminSoundUnlocked=false;});
+    }catch(error){incomingAdminSoundPending=true;if(error&&error.name==="NotAllowedError")incomingAdminSoundUnlocked=false;}
   }
   function unlockIncomingAdminMessageSound(){
+    if(incomingAdminSoundGate){incomingAdminSoundGate.unlock();return;}
     if(incomingAdminSoundUnlocked)return;
     const previousVolume=incomingAdminMessageSound.volume;
     incomingAdminMessageSound.volume=0;
     const finish=()=>{
-      incomingAdminMessageSound.pause();
-      incomingAdminMessageSound.currentTime=0;
-      incomingAdminMessageSound.volume=previousVolume;
+      incomingAdminMessageSound.pause();incomingAdminMessageSound.currentTime=0;incomingAdminMessageSound.volume=previousVolume;
       incomingAdminSoundUnlocked=true;
-      if(incomingAdminSoundPending){
-        incomingAdminSoundPending=false;
-        playIncomingAdminMessageSound();
-      }
+      if(incomingAdminSoundPending){incomingAdminSoundPending=false;playIncomingAdminMessageSound();}
     };
     let playback;
     try{playback=incomingAdminMessageSound.play();}
     catch(_){incomingAdminMessageSound.volume=previousVolume;return;}
-    if(playback&&typeof playback.then==="function"){
-      playback.then(finish).catch(()=>{incomingAdminMessageSound.volume=previousVolume;});
-    }else finish();
+    if(playback&&typeof playback.then==="function")playback.then(finish).catch(()=>{incomingAdminMessageSound.volume=previousVolume;});
+    else finish();
   }
   function handleIncomingAdminSoundUserGesture(){
+    if(incomingAdminSoundGate){incomingAdminSoundGate.unlock();return;}
     if(!incomingAdminSoundUnlocked){unlockIncomingAdminMessageSound();return;}
-    if(incomingAdminSoundPending){
-      incomingAdminSoundPending=false;
-      playIncomingAdminMessageSound();
-    }
+    if(incomingAdminSoundPending){incomingAdminSoundPending=false;playIncomingAdminMessageSound();}
   }
   async function checkIncomingAdminMessages(){
     if(!isAppSessionActive()||incomingAdminMessageInFlight)return;
@@ -365,11 +359,14 @@ document.head.appendChild(style);
   $("tcChatAudioDiscard").addEventListener("click",clearAudio);
   $("tcChatClose").addEventListener("click",close);
   launch.addEventListener("click",open);
-  document.addEventListener("pointerdown",handleIncomingAdminSoundUserGesture,{capture:true});
-  document.addEventListener("keydown",handleIncomingAdminSoundUserGesture,{capture:true});
+  if(!incomingAdminSoundGate){
+    document.addEventListener("click",handleIncomingAdminSoundUserGesture,{capture:true});
+    document.addEventListener("keydown",handleIncomingAdminSoundUserGesture,{capture:true});
+  }
   document.addEventListener("visibilitychange",()=>{
     if(document.visibilityState!=="visible")return;
-    if(incomingAdminSoundPending&&incomingAdminSoundUnlocked){incomingAdminSoundPending=false;playIncomingAdminMessageSound();}
+    if(incomingAdminSoundGate)incomingAdminSoundGate.flushPending();
+    else if(incomingAdminSoundPending&&incomingAdminSoundUnlocked){incomingAdminSoundPending=false;playIncomingAdminMessageSound();}
     if(overlay.style.display==="flex")refresh(true,true).catch(e=>notice(e.message));
     else updateUnread();
     checkIncomingAdminMessages();

@@ -4,6 +4,7 @@ import test from "node:test";
 
 const html = readFileSync(new URL("../public/chat/index.html", import.meta.url), "utf8");
 const auth = readFileSync(new URL("../public/shared/admin-auth.js", import.meta.url), "utf8");
+const audioUnlock = readFileSync(new URL("../public/shared/chat-audio-unlock.js", import.meta.url), "utf8");
 
 function getIncomingMessageHelpers() {
   const start = html.indexOf("function collectNewIncomingChatMessages");
@@ -13,8 +14,9 @@ function getIncomingMessageHelpers() {
 }
 
 test("a faixa original é carregada pelo caminho estático da pasta de áudio do chat", () => {
-  assert.ok(html.includes('new Audio("/chat/assets/spy-alert-ui-sounds.mp3")'));
-  assert.ok(html.includes('incomingMessageSound.preload="auto"'));
+  assert.ok(html.includes('<script src="/shared/chat-audio-unlock.js"></script>'));
+  assert.ok(audioUnlock.includes('new Audio("/chat/assets/spy-alert-ui-sounds.mp3")'));
+  assert.ok(audioUnlock.includes('audio.preload="auto"'));
 });
 
 test("o controle de som fica imediatamente antes de CONVERSAS e usa campainha animada", () => {
@@ -74,12 +76,15 @@ test("o aviso por contagem só toca quando aumenta para conversa não aberta e a
   assert.equal(shouldPlayIncomingSoundForUnreadIncrease(unit,null,undefined,2),false);
 });
 
-test("o som de mensagens recebidas não depende de a aba estar visível e respeita o estado de reprodução", () => {
-  assert.ok(html.includes('if(!chatNotificationSoundEnabled||!incomingMessageSound.paused)return;'));
-  assert.ok(!html.includes('if(!chatNotificationSoundEnabled||document.visibilityState!=="visible"||!incomingMessageSound.paused)return;'));
-  assert.ok(html.includes('if(playback&&typeof playback.catch==="function")playback.catch(()=>{});'));
-  assert.ok(html.includes('document.addEventListener("pointerdown",primeIncomingMessageSound,{once:true,capture:true})'));
-  assert.ok(html.includes('document.addEventListener("keydown",primeIncomingMessageSound,{once:true,capture:true})'));
+test("a Central usa desbloqueio antecipado e mantém alertas pendentes até uma interação válida", () => {
+  assert.ok(html.includes('incomingMessageSoundGate.requestPlay()'));
+  assert.ok(html.includes('incomingMessageSoundGate.clearPending()'));
+  assert.ok(html.includes('incomingMessageSoundPending=true'));
+  assert.ok(!html.includes('once:true,capture:true'));
+  assert.ok(audioUnlock.includes('document.addEventListener("click",unlock,{capture:true})'));
+  assert.ok(audioUnlock.includes('document.addEventListener("keydown",unlock,{capture:true})'));
+  assert.ok(audioUnlock.includes('function requestPlay()'));
+  assert.ok(audioUnlock.includes('function flushPending()'));
 });
 
 test("login da Central mostra confirmação verde e revela o chat com transição suave", () => {
@@ -106,7 +111,8 @@ test("a Central continua atualizando listas e conversas e tocando sons em aba oc
   assert.ok(html.includes("if(!selected||messagePollBusy)return;"));
   assert.ok(html.includes("setInterval(()=>loadConversations(),8000)"));
   assert.ok(html.includes("setInterval(()=>{if(selected)refreshMessages(true);},1500)"));
-  assert.ok(html.includes('if(!chatNotificationSoundEnabled||!incomingMessageSound.paused)return;'));
+  assert.ok(html.includes('if(!chatNotificationSoundEnabled)return;'));
+  assert.ok(html.includes('incomingMessageSoundGate.requestPlay()'));
   assert.ok(!html.includes('if(!selected||document.visibilityState!=="visible"||messagePollBusy)return;'));
   assert.ok(!html.includes('if(!adminAuthReady||document.visibilityState!=="visible"||listPollBusy)return false;'));
 });
@@ -137,4 +143,11 @@ test("a seleção de texto é bloqueada na interface da Central, mas liberada no
   assert.ok(html.includes('input,textarea,select,[contenteditable="true"],[contenteditable=""]{-webkit-user-select:text;user-select:text}'));
   assert.ok(html.includes('id="messages"'));
   assert.ok(html.includes('id="draft"'));
+});
+
+
+test("a Central carrega o desbloqueio compartilhado antes do fluxo de autenticação", () => {
+  assert.ok(html.includes('<script src="/shared/chat-audio-unlock.js"></script>'));
+  assert.ok(html.includes('if(!incomingMessageSoundGate){'));
+  assert.ok(html.includes('document.addEventListener("click",primeIncomingMessageSound,{capture:true})'));
 });
