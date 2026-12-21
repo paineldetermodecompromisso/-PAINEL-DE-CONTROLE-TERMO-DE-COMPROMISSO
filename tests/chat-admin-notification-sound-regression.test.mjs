@@ -74,8 +74,9 @@ test("o aviso por contagem só toca quando aumenta para conversa não aberta e a
   assert.equal(shouldPlayIncomingSoundForUnreadIncrease(unit,null,undefined,2),false);
 });
 
-test("o som só toca com a aba visível, quando habilitado e sem sobrepor a reprodução atual", () => {
-  assert.ok(html.includes('if(!chatNotificationSoundEnabled||document.visibilityState!=="visible"||!incomingMessageSound.paused)return;'));
+test("o som de mensagens recebidas não depende de a aba estar visível e respeita o estado de reprodução", () => {
+  assert.ok(html.includes('if(!chatNotificationSoundEnabled||!incomingMessageSound.paused)return;'));
+  assert.ok(!html.includes('if(!chatNotificationSoundEnabled||document.visibilityState!=="visible"||!incomingMessageSound.paused)return;'));
   assert.ok(html.includes('if(playback&&typeof playback.catch==="function")playback.catch(()=>{});'));
   assert.ok(html.includes('document.addEventListener("pointerdown",primeIncomingMessageSound,{once:true,capture:true})'));
   assert.ok(html.includes('document.addEventListener("keydown",primeIncomingMessageSound,{once:true,capture:true})'));
@@ -108,4 +109,23 @@ test("a Central continua atualizando listas e conversas e tocando sons em aba oc
   assert.ok(html.includes('if(!chatNotificationSoundEnabled||!incomingMessageSound.paused)return;'));
   assert.ok(!html.includes('if(!selected||document.visibilityState!=="visible"||messagePollBusy)return;'));
   assert.ok(!html.includes('if(!adminAuthReady||document.visibilityState!=="visible"||listPollBusy)return false;'));
+});
+
+ 
+test("a Central agrupa mensagens por dia e atualiza Hoje/Ontem pela janela móvel de sete dias", () => {
+  const start = html.indexOf("function chatMessageDateKey");
+  const end = html.indexOf("\n function drawMessages", start);
+  assert.ok(start >= 0 && end > start, "helpers de data da Central devem existir");
+  const helpers = new Function(html.slice(start, end) + "\nreturn {chatMessageDateKey,chatMessageDayLabel};")();
+  const monday = new Date(2026, 11, 21, 12);
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 21, 8), monday), "Hoje");
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 20, 23), monday), "Ontem");
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 19, 8), monday), "Sábado");
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 14, 8), monday), "14/12");
+  const tuesday = new Date(2026, 11, 22, 12);
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 21, 8), tuesday), "Ontem");
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 20, 8), tuesday), "Domingo");
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 14, 8), tuesday), "14/12");
+  assert.ok(html.includes('separator.className="chat-day-separator"'));
+  assert.ok(html.includes('chatMessageDateKey(new Date())+"|"+items.map'));
 });

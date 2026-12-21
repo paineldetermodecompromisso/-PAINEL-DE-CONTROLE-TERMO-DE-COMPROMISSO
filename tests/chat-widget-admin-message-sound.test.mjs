@@ -60,3 +60,22 @@ test("a unidade continua consultando mensagens e pode tocar o áudio em aba ocul
   assert.ok(!widget.includes('if(document.visibilityState!=="visible"||!isAppSessionActive()||incomingAdminMessageInFlight)return;'));
   assert.ok(!widget.includes('if(incomingAdminSoundPending&&document.visibilityState==="visible")'));
 });
+
+ 
+test("o chat da unidade agrupa mensagens por dia e atualiza Hoje/Ontem pela janela móvel de sete dias", () => {
+  const start = widget.indexOf("function chatMessageDateKey");
+  const end = widget.indexOf("\n  function draw(", start);
+  assert.ok(start >= 0 && end > start, "helpers de data do widget devem existir");
+  const helpers = new Function(widget.slice(start, end) + "\nreturn {chatMessageDateKey,chatMessageDayLabel};")();
+  const monday = new Date(2026, 11, 21, 12);
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 21, 8), monday), "Hoje");
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 20, 23), monday), "Ontem");
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 19, 8), monday), "Sábado");
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 14, 8), monday), "14/12");
+  const tuesday = new Date(2026, 11, 22, 12);
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 21, 8), tuesday), "Ontem");
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 20, 8), tuesday), "Domingo");
+  assert.equal(helpers.chatMessageDayLabel(new Date(2026, 11, 14, 8), tuesday), "14/12");
+  assert.ok(widget.includes('separator.className="tc-chat-day-separator"'));
+  assert.ok(widget.includes('chatMessageDateKey(new Date())+"|"+messages.map'));
+});
