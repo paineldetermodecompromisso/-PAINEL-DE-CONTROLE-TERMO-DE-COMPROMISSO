@@ -63,17 +63,29 @@ test("o carregamento inicial do histórico não dispara som para mensagens antig
   assert.ok(html.includes('async function refreshMessages(incremental=true)'));
 });
 
-test("o aviso por contagem só toca quando aumenta para conversa não aberta e a última mensagem é recebida", () => {
+test("o aviso por contagem toca para conversas fora de foco, inclusive se a conversa estava selecionada", () => {
   const {shouldPlayIncomingSoundForUnreadIncrease} = getIncomingMessageHelpers();
   const unit = {id:"conv-1",last_message_sender_role:"unit"};
   const operator = {id:"conv-2",last_message_sender_role:"operator"};
   const admin = {id:"conv-3",last_message_sender_role:"super_admin"};
   assert.equal(shouldPlayIncomingSoundForUnreadIncrease(unit,null,1,2),true);
   assert.equal(shouldPlayIncomingSoundForUnreadIncrease(operator,null,0,1),true);
-  assert.equal(shouldPlayIncomingSoundForUnreadIncrease(unit,"conv-1",1,2),false);
+  assert.equal(shouldPlayIncomingSoundForUnreadIncrease(unit,"conv-1",1,2,true),false);
+  assert.equal(shouldPlayIncomingSoundForUnreadIncrease(unit,"conv-1",1,2,false),true);
   assert.equal(shouldPlayIncomingSoundForUnreadIncrease(admin,null,1,2),false);
   assert.equal(shouldPlayIncomingSoundForUnreadIncrease(unit,null,2,2),false);
   assert.equal(shouldPlayIncomingSoundForUnreadIncrease(unit,null,undefined,2),false);
+});
+
+test("a Central zera a base de não lidas depois de carregar a conversa como lida", () => {
+  const start = html.indexOf("async function refreshMessages");
+  const end = html.indexOf("\n async function clearSelection", start);
+  assert.ok(start >= 0 && end > start, "a função de atualização de mensagens deve existir");
+  assert.ok(html.slice(start,end).includes("previousUnreadCounts.set(id,0)"));
+});
+
+test("o alerta considera visibilidade da página e foco da janela antes de suprimir uma conversa selecionada", () => {
+  assert.ok(html.includes('document.visibilityState==="visible"&&(typeof document.hasFocus!=="function"||document.hasFocus())'));
 });
 
 test("a Central usa desbloqueio antecipado e mantém alertas pendentes até uma interação válida", () => {
