@@ -4,6 +4,7 @@ import test from "node:test";
 
 const root = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const units = readFileSync(new URL("../public/unidades/index.html", import.meta.url), "utf8");
+const widget = readFileSync(new URL("../public/shared/chat-widget.js", import.meta.url), "utf8");
 
 test("tela de restauração exibe o brasão institucional acima da mensagem", () => {
   assert.match(root, /html\.session-restoring::before\s*\{[^}]*https:\/\/logo-seap\.vercel\.app\/logo\.png/s);
@@ -32,3 +33,29 @@ test("indicadores preservam os cartões responsivos na rota alternativa de unida
   assertUnitIndicatorCards(units, "public/unidades/index.html");
 });
 console.log("PASS: brasão na restauração e cartões de indicadores nas telas de unidades");
+
+test("indicadores da tela principal usam cartões compactos e mantêm a grade responsiva", () => {
+  assert.ok(root.includes(".header-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; width: 100%; }"));
+  assert.ok(root.includes("grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-width: 0; min-height: 40px; padding: 6px 8px;"));
+  assert.ok(root.includes(".header-total-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;"));
+  assert.ok(root.includes(".header-total-label { min-width: 0; font-size: 10px;"));
+  assert.ok(root.includes("min-width: 24px; min-height: 24px; padding: 2px 6px;"));
+  assert.ok(root.includes("min-height: 38px; padding: 5px 6px;"));
+});
+
+test("os quatro indicadores continuam ligados aos contadores dinâmicos existentes", () => {
+  assert.ok(root.includes("getElementById('faltaContatoTotal').innerText=s.faltaContato||0"));
+  assert.ok(root.includes("getElementById('ausenciaSinalTotal').innerText=s.ausenciaSinal||0"));
+  assert.ok(root.includes("getElementById('faltaEquipamentoTotal').innerText=s.faltaEquipamento||0"));
+  assert.ok(root.includes("getElementById('mariaPenhaTotal').innerText = totalMariaPenha"));
+});
+
+test("o mesmo ponto verde do botão do chat pulsa sem alterar posição nem fluxo do botão", () => {
+  assert.ok(widget.includes('launch.innerHTML=\'<span class="tc-chat-live-dot"'));
+  assert.ok(widget.includes(".tc-chat-live-dot{display:inline-block;width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#18a66f;box-shadow:0 0 0 4px rgba(24,166,111,.13);animation:tcChatGreenPulse 1.8s ease-in-out infinite}"));
+  assert.ok(widget.includes("transform:scale(1.14)"));
+  assert.ok(widget.includes("prefers-reduced-motion:reduce){.tc-chat-live-dot{animation:none!important}"));
+  assert.ok(widget.includes("#tcChatLaunch.has-unread .tc-chat-live-dot{background:#d7192d"));
+  assert.ok(widget.includes('launch.style.position="absolute";launch.style.right="18px";launch.style.bottom="12px";'));
+  assert.ok(widget.includes('launch.addEventListener("click",open);'));
+});
