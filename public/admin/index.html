@@ -1278,7 +1278,6 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           restaurarSelecaoFiltros(filtrosAtuais);
           aplicarTodosFiltros();
           atualizarEstatisticas(response.estatisticas);
-          atualizarResumoTiposTermo();
           atualizarRadar();
           if (document.getElementById('modalLimparRegistro').classList.contains('active')) renderizarResultadosLimpar();
           atualizarPainelUnidades();
@@ -1432,6 +1431,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       if (mf !== 'TODOS MONITORADOS') dados = dados.filter(i => i.colN_tipoMonitorado && i.colN_tipoMonitorado.toString().toUpperCase() === mf.toUpperCase());
       if (filtroMotivoAtivo) dados = dados.filter(i => normalizarTexto(i.colC_situacao || '') === filtroMotivoAtivo);
       if (busca) dados = dados.filter(i => (i.colA_id || '').toString().toUpperCase().includes(busca) || normalizarTexto(i.colB || '').includes(busca));
+      atualizarResumoTiposTermo(dados);
       atualizarTabela(dados);
     }
 
@@ -2312,10 +2312,10 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       document.getElementById('totalMariaPenha').textContent = est.mariaDaPenha || 0;
     }
 
-    function atualizarResumoTiposTermo() {
+    function atualizarResumoTiposTermo(dadosFiltrados) {
       const cont = {};
       let req = 0;
-      obterRegistrosGerais().forEach(i => {
+      (Array.isArray(dadosFiltrados) ? dadosFiltrados : []).forEach(i => {
         const t = (i.colM_tipoTermo || '').toString().trim();
         if (t) cont[t] = (cont[t] || 0) + 1;
         const sn = normalizarTexto(i.colG_status || '');
