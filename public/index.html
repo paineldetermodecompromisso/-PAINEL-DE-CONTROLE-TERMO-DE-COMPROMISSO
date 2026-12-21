@@ -83,7 +83,8 @@
     .login-container, .login-container * { font-family: 'Montserrat', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     .container > .header, .header { box-shadow: 0 10px 30px rgba(11,58,110,0.18); }
     .stat-card { box-shadow: 0 6px 18px rgba(11,58,110,0.12); }
-    html.session-restoring::before { content: "Restaurando sessão..."; position: fixed; inset: 0; z-index: 20000; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, #d3e4f6 0%, #e9f1fa 50%, #d9e9f7 100%); color: #1b2f4a; font: 700 14px Inter, sans-serif; letter-spacing: .3px; }
+    html.session-restoring::before { content: ""; position: fixed; inset: 0; z-index: 20000; background: url("https://logo-seap.vercel.app/logo.png") center calc(50% - 42px) / 96px auto no-repeat, linear-gradient(160deg, #d3e4f6 0%, #e9f1fa 50%, #d9e9f7 100%); }
+    html.session-restoring::after { content: "Restaurando sessão..."; position: fixed; inset: calc(50% + 22px) 0 auto; z-index: 20001; color: #1b2f4a; text-align: center; font: 700 14px Inter, sans-serif; letter-spacing: .3px; }
     html.session-restoring #loginContainer { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
     .main-content { display: none; width: 100%; flex-direction: column; align-items: center; }
     .container { max-width: 1400px; width: 100%; margin: 0 auto; flex: 1; }
