@@ -1,6 +1,14 @@
 const SESSION_COOKIE = "__Host-termo_session";
 const CHAT_ADMIN_SESSION_COOKIE = "__Host-termo_chat_admin_session";
 const SESSION_HOURS = 8;
+const ROLE_IDLE_TIMEOUT_MS = Object.freeze({
+  sme: 10 * 60 * 1000,
+  cme: 10 * 60 * 1000,
+  supervisor: 10 * 60 * 1000,
+  supervisor_cme: 10 * 60 * 1000,
+  director: 5 * 60 * 1000,
+  admin: 10 * 60 * 1000
+});
 // Cloudflare Workers Web Crypto currently rejects PBKDF2 iteration counts above 100,000.
 const PBKDF2_ITERATIONS = 100000;
 const ROLE_ADMIN = new Set(["super_admin", "admin"]);
@@ -84,7 +92,14 @@ async function getSession(request, env, explicitCookieName = "") {
     `).bind(tokenHash, nowIso()).first();
     if (!row) continue;
     const lastSeenAt = Date.parse(row.last_seen_at || "");
-    if (!Number.isFinite(lastSeenAt) || Date.now() - lastSeenAt >= 15 * 60 * 1000) {
+    const idleTimeoutMs = ROLE_IDLE_TIMEOUT_MS[row.role] || 0;
+    if (idleTimeoutMs > 0 && (!Number.isFinite(lastSeenAt) || Date.now() - lastSeenAt >= idleTimeoutMs)) {
+      await env.DB.prepare("DELETE FROM web_sessions WHERE id=?").bind(row.session_id).run();
+      continue;
+    }
+    // Perfis sem a nova política mantêm o comportamento anterior.
+    // Para os perfis com limite, somente recordActivity renova last_seen_at.
+    if (!idleTimeoutMs && (!Number.isFinite(lastSeenAt) || Date.now() - lastSeenAt >= 15 * 60 * 1000)) {
       await env.DB.prepare("UPDATE web_sessions SET last_seen_at=? WHERE id=?").bind(nowIso(), row.session_id).run();
     }
     return row;
@@ -1099,6 +1114,15 @@ async function compat(request, env, user, body) {
   const manager = ROLE_SUPERVISION.has(user.role);
   const admin = ROLE_ADMIN.has(user.role);
   const unit = user.unit_code;
+  if (method === "recordActivity") {
+    const idleTimeoutMs = ROLE_IDLE_TIMEOUT_MS[user.role] || 0;
+    if (!idleTimeoutMs) return success({ success:true, idleTimeoutMs:0, lastActivityAt:nowIso() });
+    const lastActivityAt = nowIso();
+    const updated = await env.DB.prepare("UPDATE web_sessions SET last_seen_at=? WHERE id=? AND expires_at>?")
+      .bind(lastActivityAt,user.session_id,nowIso()).run();
+    if (Number(updated?.meta?.changes || 0) !== 1) return fail("Sessão expirada. Faça login novamente.",401);
+    return success({ success:true, idleTimeoutMs, lastActivityAt });
+  }
   if (user.role === "sme" && SME_READ_ONLY_METHODS.has(method)) {
     return fail("O perfil SME possui acesso somente para consulta.",403);
   }
@@ -1748,7 +1772,13 @@ async function compat(request, env, user, body) {
     return success({success:true,message:"Senha alterada com sucesso."});
   }
   if (method === "authMe") {
-    return success({ success:true, user:{ id:user.id, username:user.username, displayName:await profileDisplayName(env,user), role:user.role, unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code), mustChangePassword:!!user.must_change_password } });
+    return success({ success:true, user:{
+      id:user.id, username:user.username, displayName:await profileDisplayName(env,user), role:user.role,
+      unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code),
+      mustChangePassword:!!user.must_change_password,
+      idleTimeoutMs:ROLE_IDLE_TIMEOUT_MS[user.role] || 0,
+      lastActivityAt:user.last_seen_at || null
+    } });
   }
   if (method === "logoutSession") return await logout(request,env,front);
   if (method === "loginAdmin") return json({ success:false, error:"Use a tela de autenticação administrativa para iniciar sessão." }, 400);
@@ -2008,8 +2038,12 @@ export default {
         }
         const cookieName=body.front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
         const user=await getSession(request,env,cookieName);
-        if (!user) return json({success:false,error:"Sessão expirada. Faça login novamente."},401);
-        if (user.must_change_password && !["changePassword","authMe","logoutSession"].includes(method)) {
+        if (!user) return json(
+          {success:false,error:"Sessão expirada. Faça login novamente."},
+          401,
+          {"set-cookie":sessionCookie("",0,body.front === "chat_admin" ? "chat_admin" : "")}
+        );
+        if (user.must_change_password && !["changePassword","authMe","logoutSession","recordActivity"].includes(method)) {
           return json({success:false,error:"Atualize sua senha provisória para continuar."},428);
         }
         return await compat(request,env,user,{...body,method});

@@ -360,6 +360,7 @@
   }
 
   function showOverlay() {
+    stopIdleSessionMonitor();
     if (isSmoothAuthRoute) {
       document.documentElement.classList.add("admin-auth-pending");
       overlay.classList.remove("admin-auth-closing");
@@ -420,9 +421,211 @@
     logout.style.display = "inline-flex";
   }
 
+  const IDLE_TIMEOUT_BY_ROLE = Object.freeze({
+    sme: 10 * 60 * 1000,
+    cme: 10 * 60 * 1000,
+    supervisor: 10 * 60 * 1000,
+    supervisor_cme: 10 * 60 * 1000,
+    director: 5 * 60 * 1000,
+    admin: 10 * 60 * 1000
+  });
+  const IDLE_ACTIVITY_KEY = "tc_admin_idle_activity_v1";
+  const IDLE_EXPIRED_KEY = "tc_admin_idle_expired_v1";
+  const IDLE_CHANNEL_NAME = "tc_admin_session_sync_v1";
+  let idleTimeoutHandle = null;
+  let idleTimeoutMs = 0;
+  let idleActivityAt = 0;
+  let idleServerPingAt = 0;
+  let idleBroadcastAt = 0;
+  let idleMouseAt = 0;
+  let idlePingInFlight = false;
+  let idleUserId = "";
+  let idleChannel = null;
+  let idleListenersBound = false;
+  let idleTerminationStarted = false;
+
+  function idleRequest(method) {
+    return fetch("/api/compat/" + method, {
+      method:"POST",
+      credentials:"same-origin",
+      cache:"no-store",
+      headers:{"content-type":"application/json","x-app-front":"admin"},
+      body:JSON.stringify({front:"admin",args:[]})
+    });
+  }
+
+  function scheduleIdleCheck() {
+    if (idleTimeoutHandle) clearTimeout(idleTimeoutHandle);
+    if (!idleTimeoutMs || idleTerminationStarted) return;
+    const remaining = idleTimeoutMs - (Date.now() - idleActivityAt);
+    idleTimeoutHandle = window.setTimeout(checkIdleSession, Math.max(250, remaining));
+  }
+
+  function publishIdleMessage(message) {
+    if (idleChannel) {
+      try { idleChannel.postMessage(message); } catch (_) {}
+    }
+    try {
+      const key = message.type === "expired" ? IDLE_EXPIRED_KEY : IDLE_ACTIVITY_KEY;
+      localStorage.setItem(key, JSON.stringify(message));
+    } catch (_) {}
+  }
+
+  function endIdleSession(broadcast = true) {
+    if (idleTerminationStarted) return;
+    idleTerminationStarted = true;
+    const message = {type:"expired",userId:idleUserId,timestamp:Date.now()};
+    if (broadcast) publishIdleMessage(message);
+    stopIdleSessionMonitor();
+    window.dispatchEvent(new CustomEvent("tc:session-expired",{detail:{reason:"inactivity"}}));
+    window.setTimeout(() => window.location.reload(), 180);
+  }
+
+  function receiveIdleMessage(message) {
+    if (!message || !idleTimeoutMs || idleTerminationStarted) return;
+    if (message.userId && idleUserId && String(message.userId) !== String(idleUserId)) return;
+    if (message.type === "expired") {
+      endIdleSession(false);
+      return;
+    }
+    const timestamp = Number(message.timestamp);
+    if (message.type !== "activity" || !Number.isFinite(timestamp) || timestamp <= idleActivityAt) return;
+    idleActivityAt = timestamp;
+    scheduleIdleCheck();
+    sendIdleActivityPing();
+  }
+
+  function handleIdleStorage(event) {
+    if (!event || !event.newValue) return;
+    if (event.key !== IDLE_ACTIVITY_KEY && event.key !== IDLE_EXPIRED_KEY) return;
+    try { receiveIdleMessage(JSON.parse(event.newValue)); } catch (_) {}
+  }
+
+  function sendIdleActivityPing() {
+    if (!idleTimeoutMs || idleTerminationStarted || idlePingInFlight || Date.now() - idleServerPingAt < 60000) return;
+    idlePingInFlight = true;
+    idleRequest("recordActivity")
+      .then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+          endIdleSession();
+          return;
+        }
+        if (!response.ok || !result || !result.success) return;
+        idleServerPingAt = Date.now();
+        const serverActivityAt = Date.parse(result.lastActivityAt || "");
+        if (Number.isFinite(serverActivityAt)) idleActivityAt = Math.max(idleActivityAt, serverActivityAt);
+        scheduleIdleCheck();
+      })
+      .catch(() => {})
+      .finally(() => { idlePingInFlight = false; });
+  }
+
+  function registerHumanActivity(event) {
+    if (!idleTimeoutMs || idleTerminationStarted) return;
+    const now = Date.now();
+    if (event && event.type === "mousemove") {
+      if (now - idleMouseAt < 800) return;
+      idleMouseAt = now;
+    }
+    idleActivityAt = now;
+    scheduleIdleCheck();
+    if (now - idleBroadcastAt >= 1000) {
+      idleBroadcastAt = now;
+      publishIdleMessage({type:"activity",userId:idleUserId,timestamp:now});
+    }
+    sendIdleActivityPing();
+  }
+
+  async function checkIdleSession() {
+    if (!idleTimeoutMs || idleTerminationStarted) return;
+    const remaining = idleTimeoutMs - (Date.now() - idleActivityAt);
+    if (remaining > 0) {
+      scheduleIdleCheck();
+      return;
+    }
+    try {
+      const response = await idleRequest("authMe");
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401 || !response.ok || !result || !result.success || !result.user) {
+        endIdleSession();
+        return;
+      }
+      const serverActivityAt = Date.parse(result.user.lastActivityAt || "");
+      if (Number.isFinite(serverActivityAt)) idleActivityAt = Math.max(idleActivityAt, serverActivityAt);
+      if (Date.now() - idleActivityAt >= idleTimeoutMs) {
+        endIdleSession();
+        return;
+      }
+      scheduleIdleCheck();
+    } catch (_) {
+      // Sem resposta do servidor, tenta validar novamente sem renovar a sessão.
+      idleTimeoutHandle = window.setTimeout(checkIdleSession, 5000);
+    }
+  }
+
+  function verifyIdleSessionOnReturn() {
+    if (!idleTimeoutMs || idleTerminationStarted || document.visibilityState === "hidden") return;
+    checkIdleSession();
+  }
+
+  function stopIdleSessionMonitor() {
+    if (idleTimeoutHandle) clearTimeout(idleTimeoutHandle);
+    idleTimeoutHandle = null;
+    if (idleListenersBound) {
+      ["pointerdown","keydown","touchstart","wheel","scroll","input","change","mousemove"].forEach(type => {
+        document.removeEventListener(type, registerHumanActivity, true);
+      });
+      document.removeEventListener("visibilitychange", verifyIdleSessionOnReturn);
+      window.removeEventListener("pageshow", verifyIdleSessionOnReturn);
+      window.removeEventListener("online", verifyIdleSessionOnReturn);
+      window.removeEventListener("storage", handleIdleStorage);
+      idleListenersBound = false;
+    }
+    if (idleChannel) {
+      try { idleChannel.close(); } catch (_) {}
+      idleChannel = null;
+    }
+  }
+
+  function startIdleSessionMonitor(user) {
+    stopIdleSessionMonitor();
+    idleTerminationStarted = false;
+    idleTimeoutMs = window.APP_CHAT_ADMIN_ONLY ? 0 :
+      Number(user && user.idleTimeoutMs) || IDLE_TIMEOUT_BY_ROLE[user && user.role] || 0;
+    if (!idleTimeoutMs) return;
+    idleUserId = String(user && user.id || "");
+    const serverActivityAt = Date.parse(user && user.lastActivityAt || "");
+    idleActivityAt = Number.isFinite(serverActivityAt) ? serverActivityAt : Date.now();
+    idleServerPingAt = 0;
+    idlePingInFlight = false;
+    idleBroadcastAt = 0;
+    idleMouseAt = 0;
+    if (typeof BroadcastChannel === "function") {
+      try {
+        idleChannel = new BroadcastChannel(IDLE_CHANNEL_NAME);
+        idleChannel.onmessage = event => receiveIdleMessage(event && event.data);
+      } catch (_) { idleChannel = null; }
+    }
+    ["pointerdown","keydown","touchstart","wheel","scroll","input","change","mousemove"].forEach(type => {
+      document.addEventListener(type, registerHumanActivity, {capture:true,passive:true});
+    });
+    document.addEventListener("visibilitychange", verifyIdleSessionOnReturn);
+    window.addEventListener("pageshow", verifyIdleSessionOnReturn);
+    window.addEventListener("online", verifyIdleSessionOnReturn);
+    window.addEventListener("storage", handleIdleStorage);
+    idleListenersBound = true;
+    scheduleIdleCheck();
+    try {
+      const currentActivity = JSON.parse(localStorage.getItem(IDLE_ACTIVITY_KEY) || "null");
+      receiveIdleMessage(currentActivity);
+    } catch (_) {}
+  }
+
   function authenticated(user, chatSessionReady, showLoginSuccessNotice) {
     const finish = (finalUser, showSuccessNotice = showLoginSuccessNotice, revealImmediately = false) => {
       window.APP_AUTH_USER = finalUser;
+      startIdleSessionMonitor(finalUser);
       if (showSuccessNotice && isSmoothAuthRoute) {
         showChatLoginSuccessNotice().then(() => revealAdminDashboard());
       } else {
@@ -562,6 +765,11 @@
   });
 
   logout.addEventListener("click", () => {
+    if (idleTimeoutMs && !idleTerminationStarted) {
+      publishIdleMessage({type:"expired",userId:idleUserId,timestamp:Date.now()});
+    }
+    stopIdleSessionMonitor();
+    idleTerminationStarted = true;
     logout.disabled = true;
     logout.textContent = "SAINDO...";
     const clearChatSession = window.APP_CHAT_ADMIN_ONLY

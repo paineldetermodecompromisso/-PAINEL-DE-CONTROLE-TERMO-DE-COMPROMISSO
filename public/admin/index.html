@@ -1134,6 +1134,17 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
     let timeoutHoverCalendario = null;
     let timeoutListarTodos = null;
 
+    window.addEventListener('tc:session-expired', function() {
+      if (timerAtualizacaoAutomatica) clearInterval(timerAtualizacaoAutomatica);
+      if (modalTimerInterval) clearInterval(modalTimerInterval);
+      if (timeoutListarTodos) clearTimeout(timeoutListarTodos);
+      if (toastTimeout) clearTimeout(toastTimeout);
+      timerAtualizacaoAutomatica = null;
+      modalTimerInterval = null;
+      timeoutListarTodos = null;
+      toastTimeout = null;
+    });
+
     function limparBuscaInicialRegistroTermos() {
       const campo = document.getElementById('campoBusca');
       if (campo) {
