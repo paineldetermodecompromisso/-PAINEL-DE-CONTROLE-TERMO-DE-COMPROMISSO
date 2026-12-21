@@ -78,7 +78,7 @@ document.head.appendChild(style);
     }
     return data;
   };
-  let conversation=null,conversationChecked=false,conversationCreatedForPendingSend=false,poll=null,unreadPoll=null,unreadInFlight=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="",messagesInFlight=false;const audioControls=new Map();let lastDrawSignature="";
+  let conversation=null,conversationChecked=false,conversationCreatedForPendingSend=false,poll=null,unreadPoll=null,unreadInFlight=false,incomingAdminMessagePoll=null,incomingAdminMessageInFlight=false,incomingAdminMessageBaselineReady=false,incomingAdminMessageCursor=null,incomingAdminMessageIds=new Set(),incomingAdminSoundUnlocked=false,incomingAdminSoundPending=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="",messagesInFlight=false;const audioControls=new Map();let lastDrawSignature="";const incomingAdminMessageSound=new Audio("/chat/assets/spy-alert-ui-sounds.mp3");incomingAdminMessageSound.preload="auto";incomingAdminMessageSound.volume=.85;
   const stickers=["🙂","😀","😃","😄","😁","😆","😂","🤣","😊","😉","😍","🥰","😘","😎","🤔","😐","😴","😭","😡","😮","🥳","🤗","🙏","👏","👍","👎","🤝","💪","❤️","🧡","💛","💚","💙","💜","🖤","💯","🔥","✨","🎉","🎊","✅","☑️","❗","⚠️","📌","📄","📷","💬","👋","🙌","🤞","👌","🫡","💐","🌹","☀️","🌟","🚀","🛡️","🏛️","📢","🔔"];
   for(let i=0;i<48;i++){const bar=document.createElement("span");$("tcChatLiveWave").appendChild(bar);}
   stickers.forEach(s=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.setAttribute("aria-label","Inserir "+s);b.addEventListener("click",()=>insertSticker(s));$("tcChatStickerTray").appendChild(b);});
@@ -147,6 +147,82 @@ document.head.appendChild(style);
   }
   function isAppSessionActive(){const main=document.getElementById("mainContent");return !!main&&getComputedStyle(main).display!=="none"&&localStorage.getItem("sistemaLogado")==="true";}
   function setUnreadBadge(value){const count=Math.max(0,Number(value)||0);const badge=launch.querySelector(".tc-chat-unread-badge");badge.textContent=count>99?"99+":String(count);launch.classList.toggle("has-unread",count>0);launch.setAttribute("aria-label",count>0?"Abrir chat — "+count+" mensagem(ns) não lida(s)":"Abrir chat com o administrador");}
+  function collectNewAdminIncomingChatMessages(incoming,notifiedIds){
+    const knownIds=new Set(Array.from(notifiedIds||[],id=>String(id)));
+    return (incoming||[]).filter(message=>message&&message.id!=null&&message.sender_role==="super_admin"&&!knownIds.has(String(message.id)));
+  }
+  function rememberIncomingAdminMessageIds(messages){
+    for(const message of messages||[]){
+      if(message&&message.id!=null)incomingAdminMessageIds.add(String(message.id));
+    }
+    while(incomingAdminMessageIds.size>500){
+      const oldest=incomingAdminMessageIds.values().next().value;
+      incomingAdminMessageIds.delete(oldest);
+    }
+  }
+  function playIncomingAdminMessageSound(){
+    if(document.visibilityState!=="visible"||!incomingAdminSoundUnlocked){incomingAdminSoundPending=true;return;}
+    if(!incomingAdminMessageSound.paused)return;
+    try{
+      incomingAdminMessageSound.currentTime=0;
+      const playback=incomingAdminMessageSound.play();
+      if(playback&&typeof playback.catch==="function")playback.catch(()=>{incomingAdminSoundPending=true;});
+    }catch(_){incomingAdminSoundPending=true;}
+  }
+  function unlockIncomingAdminMessageSound(){
+    if(incomingAdminSoundUnlocked)return;
+    const previousVolume=incomingAdminMessageSound.volume;
+    incomingAdminMessageSound.volume=0;
+    const finish=()=>{
+      incomingAdminMessageSound.pause();
+      incomingAdminMessageSound.currentTime=0;
+      incomingAdminMessageSound.volume=previousVolume;
+      incomingAdminSoundUnlocked=true;
+      if(incomingAdminSoundPending&&document.visibilityState==="visible"){
+        incomingAdminSoundPending=false;
+        playIncomingAdminMessageSound();
+      }
+    };
+    let playback;
+    try{playback=incomingAdminMessageSound.play();}
+    catch(_){incomingAdminMessageSound.volume=previousVolume;return;}
+    if(playback&&typeof playback.then==="function"){
+      playback.then(finish).catch(()=>{incomingAdminMessageSound.volume=previousVolume;});
+    }else finish();
+  }
+  function handleIncomingAdminSoundUserGesture(){
+    if(!incomingAdminSoundUnlocked){unlockIncomingAdminMessageSound();return;}
+    if(incomingAdminSoundPending&&document.visibilityState==="visible"){
+      incomingAdminSoundPending=false;
+      playIncomingAdminMessageSound();
+    }
+  }
+  async function checkIncomingAdminMessages(){
+    if(document.visibilityState!=="visible"||!isAppSessionActive()||incomingAdminMessageInFlight)return;
+    incomingAdminMessageInFlight=true;
+    try{
+      const existing=await ensureConversation(false);
+      if(!existing){conversationChecked=false;return;}
+      const params=new URLSearchParams({conversationId:conversation.id,read:"0"});
+      if(incomingAdminMessageCursor){
+        params.set("afterAt",incomingAdminMessageCursor.createdAt);
+        params.set("afterId",incomingAdminMessageCursor.id||"");
+      }
+      const data=await api("/api/chat/messages?"+params.toString());
+      const incoming=Array.isArray(data.messages)?data.messages:[];
+      if(incomingAdminMessageBaselineReady){
+        const fresh=collectNewAdminIncomingChatMessages(incoming,incomingAdminMessageIds);
+        if(fresh.length)playIncomingAdminMessageSound();
+      }else incomingAdminMessageBaselineReady=true;
+      rememberIncomingAdminMessageIds(incoming);
+      if(data.messageCursor)incomingAdminMessageCursor=data.messageCursor;
+      else if(incoming.length){
+        const last=incoming[incoming.length-1];
+        if(last&&last.created_at&&last.id!=null)incomingAdminMessageCursor={createdAt:last.created_at,id:last.id};
+      }
+    }catch(_){}
+    finally{incomingAdminMessageInFlight=false;}
+  }
   async function updateUnread(){if(document.visibilityState!=="visible"||!isAppSessionActive()||unreadInFlight)return;unreadInFlight=true;try{const d=await api("/api/chat/unread");setUnreadBadge(d.unreadCount);}catch(_){}finally{unreadInFlight=false;}}
   function mergeMessageBatch(incoming,statusUpdates){
     const byId=new Map(loadedMessages.map(message=>[message.id,message]));
@@ -270,6 +346,16 @@ document.head.appendChild(style);
   $("tcChatAudioDiscard").addEventListener("click",clearAudio);
   $("tcChatClose").addEventListener("click",close);
   launch.addEventListener("click",open);
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")return;if(overlay.style.display==="flex")refresh(true,true).catch(e=>notice(e.message));else updateUnread();});
-  updateUnread();unreadPoll=setInterval(()=>{if(document.visibilityState!=="visible")return;if(!isAppSessionActive()){if(overlay.style.display==="flex")close();else if(poll){clearInterval(poll);poll=null;}return;}if(overlay.style.display!=="flex")updateUnread();},10000);
+  document.addEventListener("pointerdown",handleIncomingAdminSoundUserGesture,{capture:true});
+  document.addEventListener("keydown",handleIncomingAdminSoundUserGesture,{capture:true});
+  document.addEventListener("visibilitychange",()=>{
+    if(document.visibilityState!=="visible")return;
+    if(incomingAdminSoundPending&&incomingAdminSoundUnlocked){incomingAdminSoundPending=false;playIncomingAdminMessageSound();}
+    if(overlay.style.display==="flex")refresh(true,true).catch(e=>notice(e.message));
+    else updateUnread();
+    checkIncomingAdminMessages();
+  });
+  updateUnread();checkIncomingAdminMessages();
+  incomingAdminMessagePoll=setInterval(checkIncomingAdminMessages,5000);
+  unreadPoll=setInterval(()=>{if(document.visibilityState!=="visible")return;if(!isAppSessionActive()){if(overlay.style.display==="flex")close();else if(poll){clearInterval(poll);poll=null;}return;}if(overlay.style.display!=="flex")updateUnread();},10000);
 })();

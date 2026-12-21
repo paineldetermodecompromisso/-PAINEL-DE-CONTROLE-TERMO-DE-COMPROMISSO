@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const widget = readFileSync(new URL("../public/shared/chat-widget.js", import.meta.url), "utf8");
+
+function getIncomingAdminMessageHelper() {
+  const start = widget.indexOf("function collectNewAdminIncomingChatMessages");
+  const end = widget.indexOf("\n  function rememberIncomingAdminMessageIds", start);
+  assert.ok(start >= 0 && end > start, "helper de detecção de mensagens administrativas deve existir");
+  return new Function(widget.slice(start, end) + "\nreturn collectNewAdminIncomingChatMessages;")();
+}
+
+test("o widget dos destinatários usa o mesmo áudio publicado na Central do Chat", () => {
+  assert.ok(widget.includes('new Audio("/chat/assets/spy-alert-ui-sounds.mp3")'));
+  assert.ok(widget.includes('incomingAdminMessageSound.preload="auto"'));
+});
+
+test("somente mensagens novas enviadas pelo administrador geram alerta", () => {
+  const collect = getIncomingAdminMessageHelper();
+  const known = new Set(["old-admin", "already-notified"]);
+  const incoming = [
+    {id:"new-admin",sender_role:"super_admin"},
+    {id:"unit-reply",sender_role:"unit"},
+    {id:"operator-reply",sender_role:"operator"},
+    {id:"old-admin",sender_role:"super_admin"},
+    {id:"already-notified",sender_role:"super_admin"}
+  ];
+  assert.deepEqual(collect(incoming,known).map(message=>message.id),["new-admin"]);
+});
+
+test("o histórico inicial é usado como referência e não dispara som retroativo", () => {
+  assert.ok(widget.includes("if(incomingAdminMessageBaselineReady){"));
+  assert.ok(widget.includes("}else incomingAdminMessageBaselineReady=true;"));
+  assert.ok(widget.includes("rememberIncomingAdminMessageIds(incoming);"));
+});
+
+test("o monitoramento funciona com o chat fechado e preserva mensagens não lidas", () => {
+  assert.ok(widget.includes('new URLSearchParams({conversationId:conversation.id,read:"0"})'));
+  assert.ok(widget.includes('params.set("afterAt",incomingAdminMessageCursor.createdAt)'));
+  assert.ok(widget.includes("incomingAdminMessagePoll=setInterval(checkIncomingAdminMessages,5000)"));
+});
+
+test("o som é obrigatório no widget e não possui controle para silenciar", () => {
+  assert.ok(widget.includes("function playIncomingAdminMessageSound()"));
+  assert.ok(widget.includes("function handleIncomingAdminSoundUserGesture()"));
+  assert.ok(widget.includes('document.addEventListener("pointerdown",handleIncomingAdminSoundUserGesture,{capture:true})'));
+  assert.ok(!widget.includes('id="toggleChatSound"'));
+  assert.ok(!widget.includes("chatNotificationSoundEnabled"));
+  assert.ok(!widget.includes("localStorage.*Sound"));
+});
+
+console.log("PASS: áudio obrigatório das mensagens do administrador nos chats destinatários");
