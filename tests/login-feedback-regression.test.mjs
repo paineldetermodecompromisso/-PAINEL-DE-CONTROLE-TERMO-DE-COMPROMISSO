@@ -86,7 +86,7 @@ test('/admin/: saudação superior usa perfil autenticado e horário de São Lu�
   assert.equal(period(21).emoji, '🌙');
 });
 
-test('perfil administrativo escolhido é salvo automaticamente e restaurado somente se continuar ativo', () => {
+test('perfil administrativo escolhido é salvo e não é apagado quando a lista temporariamente não o contém', () => {
   assert.ok(!authScript.includes('adminRememberAccount'));
   assert.ok(authScript.includes('O último perfil selecionado será lembrado neste dispositivo.'));
   assert.ok(authScript.includes('restoreRememberedAccount(options);'));
@@ -127,14 +127,22 @@ test('perfil administrativo escolhido é salvo automaticamente e restaurado some
   });
   assert.equal(context.adminAccountSelect.value, 'profile-director-01');
 
-  values.set(profileKey, 'inactive-profile');
+  values.set(profileKey, 'profile-director-01');
   context.adminAccountSelect.value = '';
   vm.runInNewContext(restoreMatch[0] + '; restoreRememberedAccount(options);', {
     ...context,
     options: [{ key: 'other-profile' }]
   });
-  assert.equal(values.has(profileKey), false);
+  assert.equal(values.get(profileKey), 'profile-director-01');
   assert.equal(context.adminAccountSelect.value, '');
+
+  // Quando o perfil reaparece na lista, a preferência anteriormente salva é restaurada.
+  vm.runInNewContext(restoreMatch[0] + '; restoreRememberedAccount(options);', {
+    ...context,
+    options: [{ key: 'other-profile' }, { key: 'profile-director-01' }]
+  });
+  assert.equal(values.get(profileKey), 'profile-director-01');
+  assert.equal(context.adminAccountSelect.value, 'profile-director-01');
 
   values.set(profileKey, 'profile-chat');
   context.window.APP_CHAT_ADMIN_ONLY = true;

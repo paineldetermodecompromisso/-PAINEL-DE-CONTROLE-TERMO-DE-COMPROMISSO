@@ -257,10 +257,10 @@
     try {
       const savedAccount=localStorage.getItem(ADMIN_ACCOUNT_KEY)||"";
       if(!savedAccount)return;
+      // Uma lista temporariamente incompleta não deve apagar a preferência do dispositivo.
+      // A seleção é restaurada automaticamente quando o perfil voltar a estar disponível.
       if(options.some(item=>String(item.key)===String(savedAccount))) {
         adminAccountSelect.value=savedAccount;
-      } else {
-        localStorage.removeItem(ADMIN_ACCOUNT_KEY);
       }
     } catch (_) {}
   }
