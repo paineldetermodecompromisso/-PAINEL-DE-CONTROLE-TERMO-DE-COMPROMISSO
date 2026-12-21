@@ -138,9 +138,15 @@
     @media (max-width: 768px) { .header-totals { width: 100%; } }
     @media (max-width: 420px) { .header-total-card { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 5px; min-height: 38px; padding: 5px 6px; } .header-total-icon { width: 22px; height: 22px; font-size: 12px; } .header-total-label { font-size: 10px; } .header-total-card .valor { min-width: 22px; min-height: 22px; padding: 2px 5px; font-size: 12px; } }
     .unidade-info, .inactivity-timer, .timer, .btn { height: 42px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
-    .unidade-info { background: #1f6fd015; padding: 0 15px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #1f6fd0; }
-    .timer, .inactivity-timer { background: #17a2b8; color: white; padding: 0 15px; border-radius: 8px; font-size: 12px; gap: 8px; }
-    .timer span, .inactivity-timer span { font-weight: bold; color: white; }
+    .unidade-info { display: inline-flex; align-items: center; justify-content: flex-start; gap: 9px; flex: 0 1 auto; min-width: 0; max-width: 100%; min-height: 40px; height: auto; padding: 6px 13px 6px 10px; border: 1px solid #d5e4f1; border-left: 3px solid #347bb5; border-radius: 11px; background: linear-gradient(135deg, #ffffff 0%, #f0f6fd 100%); color: #214f78; font-size: 12px; font-weight: 800; letter-spacing: .25px; line-height: 1.25; text-transform: uppercase; white-space: normal; overflow-wrap: anywhere; box-shadow: 0 3px 10px rgba(25, 76, 116, .08), inset 0 1px 0 rgba(255,255,255,.95); }
+    .unidade-info::before { content: "▥"; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 24px; width: 24px; height: 24px; border-radius: 7px; background: #e3effa; color: #286ca5; font-size: 15px; line-height: 1; }
+    .timer { background: #17a2b8; color: white; padding: 0 15px; border-radius: 8px; font-size: 12px; gap: 8px; }
+    .timer span { font-weight: bold; color: white; }
+    .inactivity-timer { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 0 0 auto; min-height: 40px; height: auto; padding: 5px 9px 5px 10px; border: 1px solid #d7e8ee; border-radius: 11px; background: linear-gradient(135deg, #f8fcfd 0%, #eaf5f8 100%); color: #4d6c7b; font-size: 10px; font-weight: 800; letter-spacing: .5px; white-space: nowrap; box-shadow: 0 3px 10px rgba(17, 84, 112, .07), inset 0 1px 0 rgba(255,255,255,.95); }
+    .inactivity-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 24px; width: 24px; height: 24px; border-radius: 7px; background: #dff0f4; color: #177b96; font-size: 17px; line-height: 1; }
+    .inactivity-label { color: #547484; font-size: 10px; font-weight: 850; letter-spacing: .65px; text-transform: uppercase; }
+    .inactivity-value { display: inline-flex; align-items: center; justify-content: center; min-width: 58px; height: 27px; padding: 0 8px; border: 1px solid #cfe0e9; border-radius: 8px; background: #ffffff; color: #17466b; font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: .35px; box-shadow: inset 0 1px 2px rgba(20, 58, 87, .05); }
+    @media (max-width: 420px) { .unidade-info { gap: 7px; padding: 5px 9px 5px 8px; font-size: 11px; } .unidade-info::before { flex-basis: 22px; width: 22px; height: 22px; font-size: 14px; } .inactivity-timer { gap: 5px; min-height: 38px; padding: 4px 7px; } .inactivity-icon { flex-basis: 21px; width: 21px; height: 21px; font-size: 15px; } .inactivity-label { font-size: 9px; letter-spacing: .35px; } .inactivity-value { min-width: 53px; height: 25px; padding: 0 6px; font-size: 12px; } }
     .btn-group { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-left: auto; }
     /* Mantém o botão Sair no canto superior direito do cabeçalho */
     .header { position: relative; }
@@ -1205,7 +1211,7 @@ body [contenteditable=""] {
         <div class="header-content">
           <div class="header-titles"><h1>PAINEL DE CONTROLE - TERMO DE COMPROMISSO</h1><p class="header-subtitle">SUPERVISÃO DE MONITORAMENTO ELETRÔNICO</p><p class="header-subtitle-central">CENTRAL DE MONITORAÇÃO ELETRÔNICA</p><p class="header-subtitle2">SECRETARIA DE ESTADO DE ADMINISTRAÇÃO PENITENCIÁRIA</p></div>
           <div class="header-controls">
-            <div class="header-info"><div class="unidade-info" id="unidadeLogadaDisplay"></div><div class="inactivity-timer" id="inactivityTimer">⏱️ Inatividade: <span id="inactivitySeconds">05:00</span></div></div>
+            <div class="header-info"><div class="unidade-info" id="unidadeLogadaDisplay"></div><div class="inactivity-timer" id="inactivityTimer" aria-label="Tempo restante para encerramento automático por inatividade"><span class="inactivity-icon" aria-hidden="true">◷</span><span class="inactivity-label">Inatividade</span><span id="inactivitySeconds" class="inactivity-value">05:00</span></div></div>
             <div class="btn-group"><button class="btn btn-logout" id="btnSair" onclick="fazerLogout()" aria-label="Encerrar sessão" title="Encerrar sessão">🚪 Sair</button></div>
           </div>
           <div class="header-totals" role="group" aria-label="Indicadores da unidade">
