@@ -3,12 +3,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const html = readFileSync(new URL("../public/chat/index.html", import.meta.url), "utf8");
+const auth = readFileSync(new URL("../public/shared/admin-auth.js", import.meta.url), "utf8");
 
 function getIncomingMessageHelpers() {
   const start = html.indexOf("function collectNewIncomingChatMessages");
-  const end = html.indexOf("\\n  function updateChatSoundButton", start);
+  const end = html.indexOf("\n  function updateChatSoundButton", start);
   assert.ok(start >= 0 && end > start, "helpers de detecção de mensagens recebidas devem existir");
-  return new Function(html.slice(start, end) + "\\nreturn {collectNewIncomingChatMessages,shouldPlayIncomingSoundForUnreadIncrease};")();
+  return new Function(html.slice(start, end) + "\nreturn {collectNewIncomingChatMessages,shouldPlayIncomingSoundForUnreadIncrease};")();
 }
 
 test("a faixa original é carregada pelo caminho estático da pasta de áudio do chat", () => {
@@ -16,12 +17,26 @@ test("a faixa original é carregada pelo caminho estático da pasta de áudio do
   assert.ok(html.includes('incomingMessageSound.preload="auto"'));
 });
 
-test("o controle do cabeçalho permite ativar e silenciar o alerta e guarda a preferência", () => {
-  assert.ok(html.includes('id="toggleChatSound"'));
-  assert.ok(html.includes('localStorage.getItem(chatSoundPreferenceKey)!=="false"'));
+test("o controle de som fica imediatamente antes de CONVERSAS e usa campainha animada", () => {
+  const sound = html.indexOf('id="toggleChatSound"');
+  const conversations = html.indexOf('id="openCompletedConversations"');
+  assert.ok(sound >= 0 && conversations > sound);
+  assert.ok(html.includes('class="chat-sound-bell"'));
+  assert.ok(html.includes('class="chat-sound-slash"'));
+  assert.ok(html.includes('#toggleChatSound[aria-pressed="false"] .chat-sound-slash'));
+  assert.ok(html.includes('button.style.display="inline-flex"'));
+  assert.ok(html.includes('button.setAttribute("aria-label",label)'));
   assert.ok(html.includes('localStorage.setItem(chatSoundPreferenceKey,String(chatNotificationSoundEnabled))'));
-  assert.ok(html.includes('button.textContent=chatNotificationSoundEnabled?"🔊 SOM ATIVO":"🔇 SOM DESATIVADO"'));
-  assert.ok(html.includes('button.setAttribute("aria-pressed",chatNotificationSoundEnabled?"true":"false")'));
+});
+
+test("campainha, CONVERSAS e SAIR mantêm a mesma altura no cabeçalho", () => {
+  assert.ok(html.includes('flex:0 0 40px;width:40px;min-width:40px;height:40px;min-height:40px'));
+  assert.ok(html.includes('#openCompletedConversations,.header .auth-page-actions>.auth-page-logout{height:40px;min-height:40px'));
+});
+
+test("o estado sonoro respeita a preferência persistida", () => {
+  assert.ok(html.includes('localStorage.getItem(chatSoundPreferenceKey)!=="false"'));
+  assert.ok(html.includes('button.setAttribute("aria-pressed",enabled?"true":"false")'));
 });
 
 test("somente mensagens novas de unidade ou operador geram alerta na conversa aberta", () => {
@@ -66,4 +81,12 @@ test("o som só toca com a aba visível, quando habilitado e sem sobrepor a repr
   assert.ok(html.includes('document.addEventListener("keydown",primeIncomingMessageSound,{once:true,capture:true})'));
 });
 
-console.log("PASS: som de mensagens recebidas na Central do Chat, com deduplicação e controle de silenciar");
+test("login da Central mostra confirmação verde e revela o chat com transição suave", () => {
+  assert.ok(auth.includes('pathname === "/chat/" || window.location.pathname === "/chat"'));
+  assert.ok(auth.includes('function showLoginSuccessNotice()'));
+  assert.ok(auth.includes('if (showSuccessNotice && isSmoothAuthRoute)'));
+  assert.ok(auth.includes('showLoginSuccessNotice().then(() => revealAdminDashboard())'));
+  assert.ok(auth.includes('html.admin-auth-pending .page, html.admin-auth-revealing .page'));
+  assert.ok(auth.includes('function setError(message)'));
+});
+console.log("PASS: áudio, controle visual, alturas dos botões e feedback/transição do login");

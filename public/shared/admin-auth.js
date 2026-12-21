@@ -44,8 +44,8 @@
   style.textContent += "#adminAuthCard .admin-auth-fixed-profile{width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;margin:14px 0 0;padding:11px 12px;border:1px solid #d0d5dd;border-radius:9px;background:#f8fafc;color:#183657;text-align:center;font-size:13px;font-weight:800;letter-spacing:.25px}";
   document.head.appendChild(style);
 
-  const isAdminDashboardRoute = window.location.pathname === "/admin/" || window.location.pathname === "/admin";
-  if (isAdminDashboardRoute) {
+  const isSmoothAuthRoute = window.location.pathname === "/admin/" || window.location.pathname === "/admin" || window.location.pathname === "/chat/" || window.location.pathname === "/chat";
+  if (isSmoothAuthRoute) {
     const dashboardEntryStyle = document.createElement("style");
     dashboardEntryStyle.textContent = [
       ".page { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0);",
@@ -76,8 +76,8 @@
     document.head.appendChild(dashboardEntryStyle);
   }
 
-  function showAdminLoginSuccessNotice() {
-    if (!isAdminDashboardRoute) return Promise.resolve();
+  function showLoginSuccessNotice() {
+    if (!isSmoothAuthRoute) return Promise.resolve();
     const card = document.getElementById("adminAuthCard");
     if (!card) return Promise.resolve();
 
@@ -120,7 +120,7 @@
   }
 
   function revealAdminDashboard(immediate = false) {
-    if (!isAdminDashboardRoute) {
+    if (!isSmoothAuthRoute) {
       document.documentElement.classList.remove("admin-auth-pending");
       overlay.style.display = "none";
       return;
@@ -360,7 +360,7 @@
   }
 
   function showOverlay() {
-    if (isAdminDashboardRoute) {
+    if (isSmoothAuthRoute) {
       document.documentElement.classList.add("admin-auth-pending");
       overlay.classList.remove("admin-auth-closing");
       const previousNotice = document.getElementById("adminAuthSuccessNotice");
@@ -423,8 +423,8 @@
   function authenticated(user, chatSessionReady, showLoginSuccessNotice) {
     const finish = (finalUser, showSuccessNotice = showLoginSuccessNotice, revealImmediately = false) => {
       window.APP_AUTH_USER = finalUser;
-      if (showSuccessNotice && isAdminDashboardRoute) {
-        showAdminLoginSuccessNotice().then(() => revealAdminDashboard());
+      if (showSuccessNotice && isSmoothAuthRoute) {
+        showLoginSuccessNotice().then(() => revealAdminDashboard());
       } else {
         revealAdminDashboard(revealImmediately);
       }
