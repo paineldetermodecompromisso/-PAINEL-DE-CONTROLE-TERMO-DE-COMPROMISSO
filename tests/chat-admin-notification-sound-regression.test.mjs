@@ -98,3 +98,14 @@ test("a função de confirmação não colide com o parâmetro booleano do callb
   assert.ok(auth.includes("showChatLoginSuccessNotice().then(() => revealAdminDashboard())"));
   assert.equal((auth.match(/function showLoginSuccessNotice/g) || []).length, 0);
 });
+
+
+test("a Central continua atualizando listas e conversas e tocando sons em aba oculta", () => {
+  assert.ok(html.includes("if(!adminAuthReady||listPollBusy)return false;"));
+  assert.ok(html.includes("if(!selected||messagePollBusy)return;"));
+  assert.ok(html.includes("setInterval(()=>loadConversations(),8000)"));
+  assert.ok(html.includes("setInterval(()=>{if(selected)refreshMessages(true);},1500)"));
+  assert.ok(html.includes('if(!chatNotificationSoundEnabled||!incomingMessageSound.paused)return;'));
+  assert.ok(!html.includes('if(!selected||document.visibilityState!=="visible"||messagePollBusy)return;'));
+  assert.ok(!html.includes('if(!adminAuthReady||document.visibilityState!=="visible"||listPollBusy)return false;'));
+});

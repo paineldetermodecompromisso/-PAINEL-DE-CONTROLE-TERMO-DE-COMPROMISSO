@@ -51,3 +51,12 @@ test("o som é obrigatório no widget e não possui controle para silenciar", ()
 });
 
 console.log("PASS: áudio obrigatório das mensagens do administrador nos chats destinatários");
+
+
+test("a unidade continua consultando mensagens e pode tocar o áudio em aba oculta", () => {
+  assert.ok(widget.includes("if(!isAppSessionActive()||incomingAdminMessageInFlight)return;"));
+  assert.ok(widget.includes("incomingAdminMessagePoll=setInterval(checkIncomingAdminMessages,5000)"));
+  assert.ok(widget.includes('if(!incomingAdminSoundUnlocked){incomingAdminSoundPending=true;return;}'));
+  assert.ok(!widget.includes('if(document.visibilityState!=="visible"||!isAppSessionActive()||incomingAdminMessageInFlight)return;'));
+  assert.ok(!widget.includes('if(incomingAdminSoundPending&&document.visibilityState==="visible")'));
+});

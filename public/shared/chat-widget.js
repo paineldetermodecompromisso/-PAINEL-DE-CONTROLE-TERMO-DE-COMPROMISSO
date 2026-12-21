@@ -161,7 +161,7 @@ document.head.appendChild(style);
     }
   }
   function playIncomingAdminMessageSound(){
-    if(document.visibilityState!=="visible"||!incomingAdminSoundUnlocked){incomingAdminSoundPending=true;return;}
+    if(!incomingAdminSoundUnlocked){incomingAdminSoundPending=true;return;}
     if(!incomingAdminMessageSound.paused)return;
     try{
       incomingAdminMessageSound.currentTime=0;
@@ -178,7 +178,7 @@ document.head.appendChild(style);
       incomingAdminMessageSound.currentTime=0;
       incomingAdminMessageSound.volume=previousVolume;
       incomingAdminSoundUnlocked=true;
-      if(incomingAdminSoundPending&&document.visibilityState==="visible"){
+      if(incomingAdminSoundPending){
         incomingAdminSoundPending=false;
         playIncomingAdminMessageSound();
       }
@@ -192,13 +192,13 @@ document.head.appendChild(style);
   }
   function handleIncomingAdminSoundUserGesture(){
     if(!incomingAdminSoundUnlocked){unlockIncomingAdminMessageSound();return;}
-    if(incomingAdminSoundPending&&document.visibilityState==="visible"){
+    if(incomingAdminSoundPending){
       incomingAdminSoundPending=false;
       playIncomingAdminMessageSound();
     }
   }
   async function checkIncomingAdminMessages(){
-    if(document.visibilityState!=="visible"||!isAppSessionActive()||incomingAdminMessageInFlight)return;
+    if(!isAppSessionActive()||incomingAdminMessageInFlight)return;
     incomingAdminMessageInFlight=true;
     try{
       const existing=await ensureConversation(false);

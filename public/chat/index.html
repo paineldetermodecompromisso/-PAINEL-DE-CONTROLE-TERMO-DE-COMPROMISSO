@@ -353,7 +353,7 @@ function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)
    }
   }
   function playIncomingMessageSound(){
-   if(!chatNotificationSoundEnabled||document.visibilityState!=="visible"||!incomingMessageSound.paused)return;
+   if(!chatNotificationSoundEnabled||!incomingMessageSound.paused)return;
    try{
     incomingMessageSound.currentTime=0;
     const playback=incomingMessageSound.play();
@@ -518,13 +518,13 @@ function timeWaiting(value){const stamp=Date.parse(value||"");if(!Number.isFinit
    }
  }
  async function loadConversations(){
-  if(!adminAuthReady||document.visibilityState!=="visible"||listPollBusy)return false;
+  if(!adminAuthReady||listPollBusy)return false;
   listPollBusy=true;
   try{
    const term=$("search").value.trim(),query=term?"?q="+encodeURIComponent(term):"";
    const d=await api("/api/chat/admin/conversations"+query);
    const next=(d.conversations||[]).filter(c=>c.user_role!=="super_admin"&&c.unit_code);
-   if(initialListLoaded){for(const c of next){const value=Number(c.unread_count||0),previous=previousUnreadCounts.get(c.id);if(previous!==undefined&&value>previous&&document.visibilityState==="visible"){showSilentAlert(c,value-previous);if(shouldPlayIncomingSoundForUnreadIncrease(c,selected&&selected.id,previous,value))playIncomingMessageSound();}previousUnreadCounts.set(c.id,value);}}
+   if(initialListLoaded){for(const c of next){const value=Number(c.unread_count||0),previous=previousUnreadCounts.get(c.id);if(previous!==undefined&&value>previous){if(document.visibilityState==="visible")showSilentAlert(c,value-previous);if(shouldPlayIncomingSoundForUnreadIncrease(c,selected&&selected.id,previous,value))playIncomingMessageSound();}previousUnreadCounts.set(c.id,value);}}
    else{for(const c of next)previousUnreadCounts.set(c.id,Number(c.unread_count||0));initialListLoaded=true;}
    conversations=next;renderOverview(d.overview);
    if(selected){const newer=conversations.find(c=>c.id===selected.id);if(newer&&(filter==="todas"||filter==="prioridade"||newer.status===filter)){selected=newer;$("prioritySelect").value=newer.priority||"normal";$("currentStatus").textContent=newer.status||"pendente";$("reopenConversation").style.display=newer.status==="respondido"?"inline-flex":"none";$("reopenConversation").disabled=newer.status!=="respondido";}else clearSelection();}
@@ -655,8 +655,8 @@ async function confirmDeleteQuickReply(){
   if(loadedMessages.length>200)loadedMessages.splice(0,loadedMessages.length-200);
  }
  function startPolling(){
-  if(!poll)poll=setInterval(()=>{if(document.visibilityState==="visible")loadConversations();},8000);
-  if(!messagePoll)messagePoll=setInterval(()=>{if(document.visibilityState==="visible"&&selected)refreshMessages(true);},1500);
+  if(!poll)poll=setInterval(()=>loadConversations(),8000);
+  if(!messagePoll)messagePoll=setInterval(()=>{if(selected)refreshMessages(true);},1500);
  }
  function isEmojiOnlyText(value){const text=String(value||"").trim();return !!text&&/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\uFE0F|\u200D|\u20E3|\s|[0-9#*])+$/u.test(text)&&/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u.test(text);}
 let adminMessagesFollowCleanup=null;
@@ -690,7 +690,7 @@ let adminMessagesFollowCleanup=null;
  }
  function drawMessages(items){const signature=items.map(m=>m.id+":"+(m.delivered_at||"")+":"+(m.read_at||"")).join("|");if(signature===lastDrawSignature)return;lastDrawSignature=signature;const area=$("messages"),atBottom=area.scrollHeight-area.scrollTop-area.clientHeight<90;area.innerHTML="";seen.clear();items.forEach(m=>{seen.add(m.id);const row=document.createElement("div");row.className="msg"+(m.sender_role==="super_admin"?" mine":"");const nm=document.createElement("div");nm.className="msg-name";nm.textContent=m.sender_name||"Conta";row.appendChild(nm);const bubble=document.createElement("div");bubble.className="bubble";if(m.message_type==="sticker"){const st=document.createElement("div");st.className="sticker";st.textContent=stickers[Number(m.sticker_id)]||"🙂";bubble.appendChild(st);}const hasImageAttachments=(m.attachments||[]).some(a=>String(a.mime_type||"").startsWith("image/"));const emojiOnly=!hasImageAttachments&&isEmojiOnlyText(m.body);const appendBody=caption=>{if(!m.body)return;const p=document.createElement("p");p.textContent=m.body;p.className=emojiOnly?"emoji-only":caption?"media-caption":"";if(emojiOnly)bubble.classList.add("emoji-only");bubble.appendChild(p);};if(m.body&&!hasImageAttachments)appendBody(false);(m.attachments||[]).forEach(a=>{const url="/api/chat/media/"+a.id+"?front=chat_admin";if(a.mime_type.startsWith("image/")){const im=document.createElement("img");im.src=url;im.className="media";im.alt="Imagem anexada";im.onclick=()=>zoom(url);bubble.appendChild(im);}else if(a.mime_type.startsWith("audio/")){bubble.appendChild(makeAudioControl(url).element);}});if(m.body&&hasImageAttachments)appendBody(true);const meta=document.createElement("div");meta.className="meta";meta.textContent=new Date(m.created_at).toLocaleString("pt-BR");if(m.sender_role==="super_admin"){const t=document.createElement("span");t.className="tick"+(m.read_at?" read":m.delivered_at?" delivered":"");t.textContent=m.read_at||m.delivered_at?"✓✓":"✓";meta.appendChild(t);}bubble.appendChild(meta);row.appendChild(bubble);area.appendChild(row);});keepAdminMessagesAtLatest(area,Array.from(area.querySelectorAll("img,audio,video")),atBottom);}
  async function refreshMessages(incremental=true){
-  if(!selected||document.visibilityState!=="visible"||messagePollBusy)return;
+  if(!selected||messagePollBusy)return;
   messagePollBusy=true;const id=selected.id;
   try{
    const params=new URLSearchParams({conversationId:id,read:"1"});
