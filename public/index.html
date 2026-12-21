@@ -1970,7 +1970,17 @@ function executarSalvarOficio(concluir){
 function iniciarTimerLimpezaBusca(){if(searchCleanupTimer)clearTimeout(searchCleanupTimer);searchCleanupTimer=setTimeout(()=>{const searchInput=document.getElementById('searchInput');if(searchInput&&searchInput.value.trim()!==''){searchInput.value='';}},60000);}
 function iniciarTimerLimpezaModalBusca(){if(modalSearchCleanupTimer)clearTimeout(modalSearchCleanupTimer);if(modalCloseTimer)clearTimeout(modalCloseTimer);modalSearchCleanupTimer=setTimeout(()=>{const modalSearchInput=document.getElementById('modalSearchInput');if(modalSearchInput&&modalSearchInput.value.trim()!==''){modalSearchInput.value='';filtrarTabelaModal();modalCloseTimer=setTimeout(()=>{fecharModalListagem();},5000);}},60000);}
 
+function atualizarRotaLogin(){
+  const destino="/login.html"+window.location.search+window.location.hash;
+  if(window.location.pathname!=="/login.html")window.history.replaceState(window.history.state,"",destino);
+}
+function atualizarRotaUnidades(){
+  const destino="/unidades.html"+window.location.search+window.location.hash;
+  if(window.location.pathname!=="/unidades.html")window.history.replaceState(window.history.state,"",destino);
+}
+
 function inicializarSistema(){
+  atualizarRotaUnidades();
   document.documentElement.classList.remove("session-restoring");
   if(window.APP_AUTH_USER&&["unit","operator"].includes(window.APP_AUTH_USER.role)&&window.APP_AUTH_USER.unitCode&&!document.getElementById("tcChatLaunch")){const s=document.createElement("script");s.src="/shared/chat-widget.js";s.async=true;document.body.appendChild(s);}
   fecharTodosModais();
@@ -2042,6 +2052,7 @@ function fazerLogin(){
     loginAnimSucesso(function(){
       unidadeLogada=u;
       salvarSessao(u);
+      atualizarRotaUnidades();
       sessaoRestaurada=false;
       const iniciar = function(){ inicializarSistema(); };
       if(result && result.user && result.user.mustChangePassword){
@@ -2089,6 +2100,7 @@ function restaurarSessao(){
   google.script.run.withSuccessHandler(function(r){
     if(r && r.success && r.user && r.user.unitName === unidadeLogada){
       window.APP_AUTH_USER=r.user;
+      atualizarRotaUnidades();
       document.getElementById('loginContainer').style.display='none';
       document.documentElement.classList.remove("session-restoring");
       const iniciar = function(){ inicializarSistema(); };
@@ -2096,19 +2108,21 @@ function restaurarSessao(){
       else iniciar();
     } else {
       limparSessao(); unidadeLogada="";
+      atualizarRotaLogin();
       document.getElementById('mainContent').style.display='none';
       document.documentElement.classList.remove("session-restoring");
       document.getElementById('loginContainer').style.display='flex';
     }
   }).withFailureHandler(function(){
     limparSessao(); unidadeLogada="";
+    atualizarRotaLogin();
     document.getElementById('mainContent').style.display='none';
     document.documentElement.classList.remove("session-restoring");
     document.getElementById('loginContainer').style.display='flex';
   }).authMe();
   return true;
 }
-function fazerLogout(){document.documentElement.classList.remove("session-restoring");fetch("/api/chat/logout",{method:"POST",credentials:"same-origin",headers:{"x-chat-front":"units"}}).catch(()=>{});google.script.run.logoutSession();fecharTodosModais();pararMonitoramentoInatividade();if(timerInterval)clearInterval(timerInterval);limparSessao();unidadeLogada="";document.getElementById('mainContent').style.display='none';document.getElementById('loginContainer').style.display='flex';document.getElementById('loginError').style.display='none';document.getElementById('local').disabled=false;document.getElementById('local').value='';const si=document.getElementById('loginSenha');if(si)si.type='password';}
+function fazerLogout(){document.documentElement.classList.remove("session-restoring");fetch("/api/chat/logout",{method:"POST",credentials:"same-origin",headers:{"x-chat-front":"units"}}).catch(()=>{});google.script.run.logoutSession();fecharTodosModais();pararMonitoramentoInatividade();if(timerInterval)clearInterval(timerInterval);limparSessao();unidadeLogada="";atualizarRotaLogin();document.getElementById('mainContent').style.display='none';document.getElementById('loginContainer').style.display='flex';document.getElementById('loginError').style.display='none';document.getElementById('local').disabled=false;document.getElementById('local').value='';const si=document.getElementById('loginSenha');if(si)si.type='password';}
 
 function formatarDataBrasil(d){if(!d)return'-';if(d.match(/^\d{2}\/\d{2}\/\d{4}$/))return d;if(d.match(/^\d{4}-\d{2}-\d{2}$/)){const p=d.split('-');return`${p[2]}/${p[1]}/${p[0]}`;}return d;}
 function setButtonLoading(id,l){const b=document.getElementById(id);if(!b)return;if(l){if(!b.originalText)b.originalText=b.innerHTML;b.classList.add('loading');b.disabled=true;}else{b.classList.remove('loading');b.disabled=false;if(b.originalText)b.innerHTML=b.originalText;}}
@@ -3397,7 +3411,7 @@ function renderizarCalendario(){
   exibirCardDiaAtual();
 }
 
-if(restaurarSessao())console.log("Sessão restaurada: "+unidadeLogada);
+if(restaurarSessao())console.log("Sessão restaurada: "+unidadeLogada);else atualizarRotaLogin();
   </script>
 
 <script>
