@@ -205,13 +205,9 @@
   }
 
   function persistRememberedAccount() {
-    if (window.APP_CHAT_ADMIN_ONLY) {
-      try {
-        localStorage.removeItem(ADMIN_REMEMBER_ACCOUNT_KEY);
-        localStorage.removeItem(ADMIN_ACCOUNT_KEY);
-      } catch (_) {}
-      return;
-    }
+    // A Central do Chat compartilha a origem com o Controle Geral.
+    // O login do Chat não pode apagar a preferência de perfil administrativo.
+    if (window.APP_CHAT_ADMIN_ONLY) return;
     try {
       const selectedAccount=String(adminAccountSelect.value||"");
       if(selectedAccount) {
@@ -241,10 +237,9 @@
       localStorage.removeItem("painel_tc_admin_usuario_v1");
       localStorage.removeItem("painel_tc_admin_lembrar_usuario_v1");
       const savedPassword=localStorage.getItem(ADMIN_PASSWORD_KEY)||"";
-      if (window.APP_CHAT_ADMIN_ONLY) {
-        localStorage.removeItem(ADMIN_REMEMBER_ACCOUNT_KEY);
-        localStorage.removeItem(ADMIN_ACCOUNT_KEY);
-      } else {
+      // A preferência do Controle Geral é compartilhada pela origem.
+      // Só a própria tela administrativa limpa a antiga chave de compatibilidade.
+      if (!window.APP_CHAT_ADMIN_ONLY) {
         localStorage.removeItem(ADMIN_REMEMBER_ACCOUNT_KEY);
       }
       rememberPasswordCheckbox.checked=localStorage.getItem(ADMIN_REMEMBER_PASSWORD_KEY)==="1"||!!savedPassword;

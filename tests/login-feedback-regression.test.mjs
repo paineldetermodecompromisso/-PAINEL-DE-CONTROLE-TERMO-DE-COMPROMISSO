@@ -152,17 +152,18 @@ test('perfil administrativo escolhido é salvo e não é apagado quando a lista 
   assert.equal(values.get(profileKey), 'profile-director-01');
   assert.equal(context.adminAccountSelect.value, 'profile-director-01');
 
+  // A tela exclusiva do Chat usa o mesmo localStorage da origem.
+  // Ela não pode apagar a seleção salva pelo Controle Geral.
   values.set(profileKey, 'profile-chat');
   context.window.APP_CHAT_ADMIN_ONLY = true;
   vm.runInNewContext(persistMatch[0] + '; persistRememberedAccount();', context);
-  assert.equal(values.has(profileKey), false);
-  values.set(profileKey, 'profile-chat');
+  assert.equal(values.get(profileKey), 'profile-chat');
   context.rememberPasswordCheckbox = { checked: false };
   context.adminPasswordInput = { value: '' };
   context.ADMIN_PASSWORD_KEY = 'admin-password';
   context.ADMIN_REMEMBER_PASSWORD_KEY = 'remember-password';
   vm.runInNewContext(credentialsMatch[0] + '; restoreAdminCredentials();', context);
-  assert.equal(values.has(profileKey), false);
+  assert.equal(values.get(profileKey), 'profile-chat');
 });
 
 test('perfis de supervisão não exibem contagem de unidades no seletor', () => {
