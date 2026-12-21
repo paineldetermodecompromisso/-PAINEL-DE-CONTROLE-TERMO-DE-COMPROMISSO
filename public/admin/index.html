@@ -216,19 +216,6 @@
     .table-container { background: var(--card); border-radius: 16px; overflow: hidden; border: 1px solid var(--border); box-shadow: var(--shadow); width: 100%; display: flex; flex-direction: column; }
     .table-header { background: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
     .table-header h3 { font-size: 15px; color: var(--navy-1); text-transform: uppercase; font-weight: 800; padding-left: 10px; border-left: 4px solid var(--blue); }
-    .table-sort-controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; min-width: 0; flex-wrap: wrap; }
-    .table-sort-controls label { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: 0.45px; white-space: nowrap; }
-    .table-sort-select { height: 34px; min-width: 185px; max-width: min(240px, 42vw); padding: 7px 30px 7px 10px; border: 1px solid var(--border); border-radius: 9px; background: #fbfdff; color: var(--text); font: 600 12px 'Inter', sans-serif; cursor: pointer; transition: all 0.2s ease; }
-    .table-sort-select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
-    .table-sort-direction { height: 34px; min-width: 112px; padding: 7px 11px; border: 1px solid #c7dafc; border-radius: 9px; background: var(--blue-soft); color: var(--navy-1); font: 800 10px 'Inter', sans-serif; letter-spacing: 0.2px; cursor: pointer; white-space: nowrap; transition: all 0.2s ease; }
-    .table-sort-direction:hover { background: #d7e5ff; transform: translateY(-1px); }
-    .table-sort-select:focus-visible, .table-sort-direction:focus-visible { outline: 3px solid rgba(37,99,235,0.2); outline-offset: 2px; }
-    @media (max-width: 700px) {
-      .table-header { align-items: flex-start; }
-      .table-sort-controls { width: 100%; margin-left: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; justify-content: stretch; gap: 7px 8px; }
-      .table-sort-controls label { grid-column: 1 / -1; }
-      .table-sort-select { width: 100%; min-width: 0; max-width: none; }
-    }
     .btn-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .total-filtrado-card { display: inline-flex; align-items: center; gap: 6px; background: none; color: var(--muted); padding: 4px 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; white-space: nowrap; }
     .total-filtrado-card .total-filtrado-valor { font-size: 12px; font-weight: 800; color: var(--navy-1); margin: 0 4px; }
@@ -258,6 +245,11 @@
     thead { position: sticky; top: 0; z-index: 15; }
     thead th { background: linear-gradient(180deg, var(--navy-1) 0%, #123b5e 100%); color: #fff; position: sticky; top: 0; border-bottom: 2px solid #0b2239; }
     th { padding: 12px 6px; text-align: center; font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; white-space: nowrap; vertical-align: middle; }
+    .table-sort-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-width: 0; min-height: 24px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: inherit; cursor: pointer; transition: color 0.15s ease; }
+    .table-sort-button:hover { color: #bfdbfe; }
+    .table-sort-button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 4px; }
+    .table-sort-indicator { display: inline-block; min-width: 10px; font-size: 12px; line-height: 1; font-weight: 900; opacity: 0.55; }
+    .table-sort-button.is-active .table-sort-indicator { color: #93c5fd; opacity: 1; }
     td { padding: 9px 6px; border-bottom: 1px solid #eef2f7; font-size: 11px; text-align: center; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
     td:nth-child(2) { white-space: normal !important; word-wrap: break-word !important; text-align: left !important; line-height: 1.3; min-width: 180px; }
     td:nth-child(3), td:nth-child(4), td:nth-child(5), td:nth-child(6), td:nth-child(7) { white-space: nowrap; }
@@ -829,20 +821,6 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       <div class="print-header"><h2>SUPERVISÃO DE MONITORAÇÃO ELETRÔNICA</h2><h3>DEMONSTRATIVO GERAL DE TERMOS</h3></div>
       <div class="table-header">
         <h3>📋 REGISTRO DE TERMOS EMITIDOS <span id="badgeDuplicados" class="badge-duplicado" style="display:none;">DUPLICADOS</span></h3>
-        <div class="table-sort-controls" aria-label="Ordenação dos registros">
-          <label for="ordenarRegistrosPor">ORDENAR POR</label>
-          <select id="ordenarRegistrosPor" class="table-sort-select" onchange="alterarOrdenacaoRegistros()">
-            <option value="colA_id">Matrícula</option>
-            <option value="colB">Nome do interno</option>
-            <option value="colC_situacao">Termo/Motivo</option>
-            <option value="colF_dataFinal">Data retorno</option>
-            <option value="colG_status">Situação</option>
-            <option value="colI_local">Unidade suporte</option>
-            <option value="colM_tipoTermo">Tipo de termo</option>
-            <option value="colN_tipoMonitorado">Tipo de monitorado</option>
-          </select>
-          <button type="button" id="btnDirecaoOrdenacaoRegistros" class="table-sort-direction" onclick="alternarDirecaoOrdenacaoRegistros()" aria-label="Alterar para ordem decrescente" aria-pressed="false" title="Alterar para ordem decrescente">↑ CRESCENTE</button>
-        </div>
       </div>
       <div class="archive-tabs-bar">
         <button type="button" id="btnAbaGeral" class="archive-tab-button active" onclick="alternarAbaRegistros('GERAL')">GERAL <span id="totalAbaGeral" class="archive-tab-count">0</span></button>
@@ -861,14 +839,14 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
         <table id="tabelaDados">
           <thead>
             <tr>
-              <th style="width:7%;">MATRÍCULA</th>
-              <th style="width:16%;">NOME DO INTERNO</th>
-              <th style="width:11%;">TERMO / MOTIVO</th>
-              <th style="width:8%;">DATA RETORNO</th>
-              <th style="width:9%;">SITUAÇÃO</th>
-              <th style="width:13%;">UNIDADE SUPORTE</th>
-              <th style="width:10%;">TIPO DE TERMO</th>
-              <th style="width:14%;">TIPO DE MONITORADO</th>
+              <th style="width:7%;" aria-sort="ascending"><button type="button" class="table-sort-button is-active" data-sort-field="colA_id" data-sort-label="Matrícula" onclick="ordenarPorColunaRegistros('colA_id')" aria-label="Ordenado por Matrícula em ordem crescente" title="Ordenado por Matrícula em ordem crescente. Clique para alternar.">MATRÍCULA <span class="table-sort-indicator" aria-hidden="true">↑</span></button></th>
+              <th style="width:16%;"><button type="button" class="table-sort-button" data-sort-field="colB" data-sort-label="Nome do interno" onclick="ordenarPorColunaRegistros('colB')" aria-label="Ordenar por Nome do interno em ordem crescente" title="Ordenar por Nome do interno em ordem crescente">NOME DO INTERNO <span class="table-sort-indicator" aria-hidden="true">↕</span></button></th>
+              <th style="width:11%;"><button type="button" class="table-sort-button" data-sort-field="colC_situacao" data-sort-label="Termo ou motivo" onclick="ordenarPorColunaRegistros('colC_situacao')" aria-label="Ordenar por Termo ou motivo em ordem crescente" title="Ordenar por Termo ou motivo em ordem crescente">TERMO / MOTIVO <span class="table-sort-indicator" aria-hidden="true">↕</span></button></th>
+              <th style="width:8%;"><button type="button" class="table-sort-button" data-sort-field="colF_dataFinal" data-sort-label="Data retorno" onclick="ordenarPorColunaRegistros('colF_dataFinal')" aria-label="Ordenar por Data retorno em ordem crescente" title="Ordenar por Data retorno em ordem crescente">DATA RETORNO <span class="table-sort-indicator" aria-hidden="true">↕</span></button></th>
+              <th style="width:9%;"><button type="button" class="table-sort-button" data-sort-field="colG_status" data-sort-label="Situação" onclick="ordenarPorColunaRegistros('colG_status')" aria-label="Ordenar por Situação em ordem crescente" title="Ordenar por Situação em ordem crescente">SITUAÇÃO <span class="table-sort-indicator" aria-hidden="true">↕</span></button></th>
+              <th style="width:13%;"><button type="button" class="table-sort-button" data-sort-field="colI_local" data-sort-label="Unidade suporte" onclick="ordenarPorColunaRegistros('colI_local')" aria-label="Ordenar por Unidade suporte em ordem crescente" title="Ordenar por Unidade suporte em ordem crescente">UNIDADE SUPORTE <span class="table-sort-indicator" aria-hidden="true">↕</span></button></th>
+              <th style="width:10%;"><button type="button" class="table-sort-button" data-sort-field="colM_tipoTermo" data-sort-label="Tipo de termo" onclick="ordenarPorColunaRegistros('colM_tipoTermo')" aria-label="Ordenar por Tipo de termo em ordem crescente" title="Ordenar por Tipo de termo em ordem crescente">TIPO DE TERMO <span class="table-sort-indicator" aria-hidden="true">↕</span></button></th>
+              <th style="width:14%;"><button type="button" class="table-sort-button" data-sort-field="colN_tipoMonitorado" data-sort-label="Tipo de monitorado" onclick="ordenarPorColunaRegistros('colN_tipoMonitorado')" aria-label="Ordenar por Tipo de monitorado em ordem crescente" title="Ordenar por Tipo de monitorado em ordem crescente">TIPO DE MONITORADO <span class="table-sort-indicator" aria-hidden="true">↕</span></button></th>
               <th style="width:12%;">AÇÕES</th>
             </tr>
           </thead>
@@ -1519,24 +1497,38 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
         return comparacao || a.indiceOriginal - b.indiceOriginal;
       }).map(item => item.registro);
     }
-    function atualizarControleDirecaoOrdenacaoRegistros() {
-      const botao = document.getElementById('btnDirecaoOrdenacaoRegistros');
-      if (!botao) return;
-      const decrescente = ordenacaoRegistrosDirecao === 'desc';
-      botao.textContent = decrescente ? '↓ DECRESCENTE' : '↑ CRESCENTE';
-      botao.setAttribute('aria-label', decrescente ? 'Alterar para ordem crescente' : 'Alterar para ordem decrescente');
-      botao.setAttribute('aria-pressed', decrescente ? 'true' : 'false');
-      botao.title = decrescente ? 'Alterar para ordem crescente' : 'Alterar para ordem decrescente';
-    }
-    function alterarOrdenacaoRegistros() {
-      const seletor = document.getElementById('ordenarRegistrosPor');
-      if (seletor && ORDENACAO_REGISTROS_CAMPOS.includes(seletor.value)) ordenacaoRegistrosCampo = seletor.value;
+    function ordenarPorColunaRegistros(campo) {
+      if (!ORDENACAO_REGISTROS_CAMPOS.includes(campo)) return;
+      if (ordenacaoRegistrosCampo === campo) {
+        ordenacaoRegistrosDirecao = ordenacaoRegistrosDirecao === 'asc' ? 'desc' : 'asc';
+      } else {
+        ordenacaoRegistrosCampo = campo;
+        ordenacaoRegistrosDirecao = 'asc';
+      }
+      atualizarIndicadoresOrdenacaoColunas();
       aplicarTodosFiltros();
     }
-    function alternarDirecaoOrdenacaoRegistros() {
-      ordenacaoRegistrosDirecao = ordenacaoRegistrosDirecao === 'asc' ? 'desc' : 'asc';
-      atualizarControleDirecaoOrdenacaoRegistros();
-      aplicarTodosFiltros();
+    function atualizarIndicadoresOrdenacaoColunas() {
+      document.querySelectorAll('#tabelaDados thead .table-sort-button').forEach(botao => {
+        const campo = botao.getAttribute('data-sort-field');
+        const rotulo = botao.getAttribute('data-sort-label') || 'coluna';
+        const ativo = campo === ordenacaoRegistrosCampo;
+        const seta = botao.querySelector('.table-sort-indicator');
+        const th = botao.closest('th');
+        const direcao = ordenacaoRegistrosDirecao === 'desc' ? 'decrescente' : 'crescente';
+        if (seta) seta.textContent = ativo ? (ordenacaoRegistrosDirecao === 'desc' ? '↓' : '↑') : '↕';
+        botao.classList.toggle('is-active', ativo);
+        if (th) {
+          if (ativo) th.setAttribute('aria-sort', ordenacaoRegistrosDirecao === 'desc' ? 'descending' : 'ascending');
+          else th.removeAttribute('aria-sort');
+        }
+        botao.setAttribute('aria-label', ativo
+          ? 'Ordenado por ' + rotulo + ' em ordem ' + direcao + '. Clique para alternar.'
+          : 'Ordenar por ' + rotulo + ' em ordem crescente');
+        botao.title = ativo
+          ? 'Ordenado por ' + rotulo + ' em ordem ' + direcao + '. Clique para alternar.'
+          : 'Ordenar por ' + rotulo + ' em ordem crescente';
+      });
     }
 
     function aplicarTodosFiltros() {
