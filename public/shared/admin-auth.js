@@ -849,7 +849,7 @@
       ? fetch("/api/chat/logout", { method: "POST", credentials: "same-origin", headers: { "x-chat-front": "chat_admin" } }).catch(() => null)
       : Promise.resolve();
     google.script.run
-      .withSuccessHandler(() => clearChatSession.finally(() => window.location.replace(window.APP_CHAT_ADMIN_ONLY ? "/chat/" : "/")))
+      .withSuccessHandler(() => clearChatSession.finally(() => window.location.replace(window.APP_CHAT_ADMIN_ONLY ? "/chat/" : "/admin/")))
       .withFailureHandler(() => {
         logout.disabled = false;
         logout.textContent = "🚪 SAIR";

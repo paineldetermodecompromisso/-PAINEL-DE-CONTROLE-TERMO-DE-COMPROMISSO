@@ -5,6 +5,8 @@ import test from 'node:test';
 const rootHtml = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const unitsHtml = rootHtml;
 const authScript = readFileSync(new URL('../public/shared/admin-auth.js', import.meta.url), 'utf8');
+const adminHtml = readFileSync(new URL('../public/admin/index.html', import.meta.url), 'utf8');
+const adminUsersHtml = readFileSync(new URL('../public/admin/usuarios/index.html', import.meta.url), 'utf8');
 
 for (const [screen, html] of [['painel raiz', rootHtml], ['/unidades/', unitsHtml]]) {
   test(screen + ': cabeçalho lista supervisão, central e secretaria, com espaçamento', () => {
@@ -51,3 +53,12 @@ for (const [screen, html] of [['painel raiz', rootHtml], ['/unidades/', unitsHtm
     assert.ok(html.includes("document.getElementById('unidadeLogadaDisplay').innerHTML=unidadeLogada;"));
   });
 }
+
+
+test('logout do Controle Geral retorna ao login administrativo e preserva o destino da Central do Chat', () => {
+  assert.ok(adminHtml.includes('<script src="/shared/admin-auth.js"></script>'));
+  assert.ok(adminUsersHtml.includes('<script src="/shared/admin-auth.js"></script>'));
+  assert.ok(authScript.includes('window.location.replace(window.APP_CHAT_ADMIN_ONLY ? "/chat/" : "/admin/")'));
+  assert.ok(authScript.includes('.logoutSession();'));
+  assert.ok(authScript.includes('fetch("/api/chat/logout"'));
+});
