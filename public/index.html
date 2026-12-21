@@ -125,16 +125,17 @@
 
     .header-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; width: 100%; }
     .header-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .header-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; width: 100%; }
-    .header-total-card { --indicator-color: #315b78; --indicator-bg: #f5f9fc; --indicator-border: #dce7ef; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-width: 0; min-height: 40px; padding: 6px 8px; border: 1px solid var(--indicator-border); border-left: 3px solid var(--indicator-color); border-radius: 9px; background: var(--indicator-bg); color: var(--indicator-color); box-shadow: 0 2px 7px rgba(20, 58, 87, .055); }
+    .header-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; width: calc(100% - 184px); }
+    .header-total-card { --indicator-color: #315b78; --indicator-bg: #f5f9fc; --indicator-border: #dce7ef; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-width: 0; min-height: 48px; padding: 6px 8px; border: 1px solid var(--indicator-border); border-left: 3px solid var(--indicator-color); border-radius: 9px; background: var(--indicator-bg); color: var(--indicator-color); box-shadow: 0 2px 7px rgba(20, 58, 87, .055); }
     .header-total-card.falta-contato { --indicator-color: #b7650a; --indicator-bg: #fff9ef; --indicator-border: #f1dfc1; }
     .header-total-card.ausencia-sinal { --indicator-color: #b42332; --indicator-bg: #fff5f5; --indicator-border: #f0d0d3; }
     .header-total-card.falta-equipamento { --indicator-color: #087e9a; --indicator-bg: #f0fafc; --indicator-border: #cce8ee; }
     .header-total-card.maria-penha { --indicator-color: #a33e72; --indicator-bg: #fff5f9; --indicator-border: #efd5e1; }
     .header-total-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: rgba(255, 255, 255, .82); font-size: 13px; }
-    .header-total-label { min-width: 0; font-size: 10px; font-weight: 750; line-height: 1.2; }
+    .header-total-label { min-width: 0; font-size: 10px; font-weight: 750; line-height: 1.2; white-space: normal; }
     .header-total-card .valor { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 2px 6px; border: 1px solid var(--indicator-border); border-radius: 7px; background: rgba(255, 255, 255, .9); color: var(--indicator-color); font-size: 13px; font-weight: 850; font-variant-numeric: tabular-nums; }
-    @media (max-width: 960px) { .header-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 960px) { .header-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); width: calc(100% - 140px); } }
+    @media (max-width: 768px) { .header-totals { width: 100%; } }
     @media (max-width: 420px) { .header-total-card { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 5px; min-height: 38px; padding: 5px 6px; } .header-total-icon { width: 22px; height: 22px; font-size: 12px; } .header-total-label { font-size: 9px; } .header-total-card .valor { min-width: 22px; min-height: 22px; padding: 2px 5px; font-size: 12px; } }
     .unidade-info, .inactivity-timer, .timer, .btn { height: 42px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
     .unidade-info { background: #1f6fd015; padding: 0 15px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #1f6fd0; }
@@ -1210,8 +1211,8 @@ body [contenteditable=""] {
           <div class="header-totals" role="group" aria-label="Indicadores da unidade">
             <div class="header-total-card falta-contato"><span class="header-total-icon" aria-hidden="true">📞</span><span class="header-total-label">Falta de contato</span><strong id="faltaContatoTotal" class="valor">0</strong></div>
             <div class="header-total-card ausencia-sinal"><span class="header-total-icon" aria-hidden="true">📡</span><span class="header-total-label">Ausência de sinal</span><strong id="ausenciaSinalTotal" class="valor">0</strong></div>
-            <div class="header-total-card falta-equipamento"><span class="header-total-icon" aria-hidden="true">🖥️</span><span class="header-total-label">Falta de equipamento</span><strong id="faltaEquipamentoTotal" class="valor">0</strong></div>
-            <div class="header-total-card maria-penha"><span class="header-total-icon" aria-hidden="true">🚨</span><span class="header-total-label">Maria da Penha / Medida Protetiva</span><strong id="mariaPenhaTotal" class="valor">0</strong></div>
+            <div class="header-total-card falta-equipamento"><span class="header-total-icon" aria-hidden="true">🖥️</span><span class="header-total-label">Falta de<br>equipamento</span><strong id="faltaEquipamentoTotal" class="valor">0</strong></div>
+            <div class="header-total-card maria-penha"><span class="header-total-icon" aria-hidden="true">🚨</span><span class="header-total-label">Maria da Penha /<br>Medida Protetiva</span><strong id="mariaPenhaTotal" class="valor">0</strong></div>
           </div>
         </div>
       </div>

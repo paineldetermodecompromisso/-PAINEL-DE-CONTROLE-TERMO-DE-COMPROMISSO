@@ -59,3 +59,17 @@ test("o mesmo ponto verde do botão do chat pulsa sem alterar posição nem flux
   assert.ok(widget.includes('launch.style.position="absolute";launch.style.right="18px";launch.style.bottom="12px";'));
   assert.ok(widget.includes('launch.addEventListener("click",open);'));
 });
+
+test("indicadores reservam espaço à direita para o botão existente do chat", () => {
+  assert.match(root, /\.header-totals\\s*\\{[^}]*width:\\s*calc\\(100% - 184px\\)/s);
+  assert.match(root, /@media\\s*\\(max-width:\\s*960px\\)\\s*\\{[^}]*\.header-totals\\s*\\{[^}]*width:\\s*calc\\(100% - 140px\\)/s);
+  assert.match(root, /@media\\s*\\(max-width:\\s*768px\\)\\s*\\{[^}]*\.header-totals\\s*\\{[^}]*width:\\s*100%/s);
+  assert.match(root, /\.header-total-card\\s*\\{[^}]*min-height:\\s*48px/s);
+});
+
+test("os rótulos mais longos quebram em duas linhas sem alterar seus contadores", () => {
+  assert.ok(root.includes('class="header-total-label">Falta de<br>equipamento</span>'));
+  assert.ok(root.includes('class="header-total-label">Maria da Penha /<br>Medida Protetiva</span>'));
+  assert.ok(root.includes('id="faltaEquipamentoTotal"'));
+  assert.ok(root.includes('id="mariaPenhaTotal"'));
+});
