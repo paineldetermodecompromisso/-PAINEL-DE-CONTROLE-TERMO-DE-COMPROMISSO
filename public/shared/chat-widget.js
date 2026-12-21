@@ -89,13 +89,40 @@ document.head.appendChild(style);
   function closeZoom(){$("tcChatLightbox").style.display="none";$("tcChatLightbox").querySelector("img").src="";}
   $("tcChatLightbox").querySelector("button").addEventListener("click",closeZoom);
   function tick(m){if(m.read_at||m.delivered_at)return "✓✓";return "✓";}
-  function draw(messages){const signature=messages.map(m=>m.id+":"+(m.delivered_at||"")+":"+(m.read_at||"")).join("|");if(signature===lastDrawSignature)return;lastDrawSignature=signature;const area=$("tcChatMessages"),atBottom=area.scrollHeight-area.scrollTop-area.clientHeight<80;area.innerHTML="";
+  function keepChatAtLatest(area,images,shouldStick){
+    if(!area||!shouldStick)return;
+    let active=true;
+    const removeInteractionListeners=()=>{
+      area.removeEventListener("wheel",stopFollowing);
+      area.removeEventListener("touchstart",stopFollowing);
+    };
+    const stopFollowing=()=>{active=false;removeInteractionListeners();};
+    const follow=()=>{if(active)area.scrollTop=area.scrollHeight;};
+    area.addEventListener("wheel",stopFollowing,{once:true,passive:true});
+    area.addEventListener("touchstart",stopFollowing,{once:true,passive:true});
+    const pending=(images||[]).filter(image=>!image.complete);
+    let remaining=pending.length;
+    const imageSettled=()=>{
+      if(remaining>0)remaining--;
+      if(remaining===0){follow();removeInteractionListeners();}
+    };
+    pending.forEach(image=>{
+      image.addEventListener("load",imageSettled,{once:true});
+      image.addEventListener("error",imageSettled,{once:true});
+    });
+    follow();
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      follow();
+      if(remaining===0)removeInteractionListeners();
+    }));
+  }
+  function draw(messages){const signature=messages.map(m=>m.id+":"+(m.delivered_at||"")+":"+(m.read_at||"")).join("|");if(signature===lastDrawSignature)return;lastDrawSignature=signature;const area=$("tcChatMessages"),atBottom=area.scrollHeight-area.scrollTop-area.clientHeight<80,shouldStickToBottom=atBottom||!known.size,imagesToFollow=[];area.innerHTML="";
     for(const m of messages){const mine=m.sender_role!=="super_admin",row=document.createElement("div");row.className="tc-chat-row"+(mine?" mine":"");const name=document.createElement("div");name.className="tc-chat-name";name.textContent=m.sender_name||(m.sender_role==="super_admin"?"Yuri Cruz — Administrador Geral":"Unidade");row.appendChild(name);const bubble=document.createElement("div");bubble.className="tc-chat-bubble";
       if(m.message_type==="sticker"){const st=document.createElement("div");st.className="tc-chat-sticker";st.textContent=stickers[Number(m.sticker_id)]||"🙂";bubble.appendChild(st);}
       if(m.body){const p=document.createElement("div");p.textContent=m.body;bubble.appendChild(p);}
-      (m.attachments||[]).forEach(a=>{const url="/api/chat/media/"+a.id+"?front="+chatFront;if(a.mime_type.startsWith("image/")){const im=document.createElement("img");im.src=url;im.className="tc-chat-media";im.alt="Imagem anexada";im.addEventListener("click",()=>imageZoom(url));bubble.appendChild(im);}else if(a.mime_type.startsWith("audio/")){bubble.appendChild(makeAudioControl(url).element);}});
+      (m.attachments||[]).forEach(a=>{const url="/api/chat/media/"+a.id+"?front="+chatFront;if(a.mime_type.startsWith("image/")){const im=document.createElement("img");im.className="tc-chat-media";im.alt="Imagem anexada";im.addEventListener("click",()=>imageZoom(url));imagesToFollow.push(im);im.src=url;bubble.appendChild(im);}else if(a.mime_type.startsWith("audio/")){bubble.appendChild(makeAudioControl(url).element);}});
       const meta=document.createElement("div");meta.className="tc-chat-meta";meta.textContent=new Date(m.created_at).toLocaleString("pt-BR",{hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"});if(mine){const t=document.createElement("span");t.className="tc-chat-tick"+(m.read_at?" read":m.delivered_at?" delivered":"");t.textContent=tick(m);meta.appendChild(t);}bubble.appendChild(meta);row.appendChild(bubble);area.appendChild(row);}
-    if(atBottom||!known.size)area.scrollTop=area.scrollHeight;known=new Set(messages.map(m=>m.id));}
+    keepChatAtLatest(area,imagesToFollow,shouldStickToBottom);known=new Set(messages.map(m=>m.id));}
   async function ensureConversation(create=false){
     if(conversation&&conversation.id)return conversation;
     if(conversationChecked&&!create)return null;
