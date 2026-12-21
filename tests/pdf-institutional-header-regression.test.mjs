@@ -97,7 +97,8 @@ test('demonstrativo administrativo imprime uma tabela limpa, e não a tela com s
 });
 
 test('relatórios Maria da Penha e totais por unidade preservam os próprios títulos e rótulos', () => {
-  assert.match(adminHtml, /label: 'RELATÓRIO MARIA DA PENHA'/);
+  assert.match(adminHtml, /label: 'RELATÓRIO\\nMARIA DA PENHA'/);
+  assert.match(helper, /white-space: pre-line/);
   assert.match(adminHtml, /RELAÇÃO DE PRIORIDADES EMERGENCIAIS \( MARIA DA PENHA \)/);
   assert.match(adminHtml, /label: 'TOTAIS POR UNIDADE'/);
   assert.match(adminHtml, /TOTAL DE TERMOS EMITIDOS POR UNIDADE — Gerado em/);

@@ -68,7 +68,7 @@
       '.pdf-institutional-text { display: flex; flex-direction: column; gap: .2mm; min-width: 0; color: #1a3a6b; font-size: 6.3pt; font-weight: 600; line-height: 1.16; white-space: nowrap; }',
       '.pdf-institutional-text strong { display: block; font-size: 7.6pt; line-height: 1.16; white-space: nowrap; }',
       '.pdf-institutional-text span { display: block; white-space: nowrap; }',
-      '.pdf-identification { flex: 0 0 auto; min-width: 31mm; max-width: 34mm; padding: 2mm; border: 2px solid #1a3a6b; color: #1a3a6b; text-align: center; font-size: 7pt; font-weight: 700; line-height: 1.2; text-transform: uppercase; overflow-wrap: anywhere; }',
+      '.pdf-identification { flex: 0 0 auto; min-width: 31mm; max-width: 34mm; padding: 2mm; border: 2px solid #1a3a6b; color: #1a3a6b; text-align: center; font-size: 7pt; font-weight: 700; line-height: 1.2; text-transform: uppercase; white-space: pre-line; overflow-wrap: anywhere; }',
       '.pdf-page-content { position: absolute; z-index: 1; top: 38mm; right: 11mm; bottom: 30mm; left: 11mm; overflow: hidden; width: auto; font-family: "Times New Roman", Times, serif; font-size: 9pt; line-height: 1.3; color: #111; }',
       '.pdf-report-title { margin: 0 0 2.5mm; color: #1a3a6b; text-align: center; font-family: Arial, Helvetica, sans-serif; font-size: 12pt; font-weight: 700; line-height: 1.2; text-transform: uppercase; }',
       '.pdf-report-section-title { margin: 0 0 2mm; font-size: 10pt; font-weight: 700; text-align: center; }',
