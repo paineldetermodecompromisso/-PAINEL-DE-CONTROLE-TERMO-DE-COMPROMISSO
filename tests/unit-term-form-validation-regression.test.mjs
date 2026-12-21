@@ -231,7 +231,7 @@ test('Novo Registro mostra um único asterisco vermelho e a legenda no rodapé n
     assert.ok(start >= 0 && end > start, file + ': formulário Novo Registro encontrado');
     const form = html.slice(start, end);
     const requiredLabels = [...form.matchAll(new RegExp('<label class="(?:required|required-observacao|required-tipo|required-monitorado)">([^<]*)</label>', 'g'))];
-    assert.equal(requiredLabels.length, 10, file + ': todos os rótulos obrigatórios preservados');
+    assert.equal(requiredLabels.length, 9, file + ': apenas os nove campos obrigatórios continuam marcados');
     for (const label of requiredLabels) {
       assert.equal(label[1].includes('*'), false, file + ': sem asterisco duplicado no texto do rótulo');
     }
@@ -240,5 +240,71 @@ test('Novo Registro mostra um único asterisco vermelho e a legenda no rodapé n
     assert.ok(form.indexOf('id="btnSalvar"') < form.indexOf('class="termo-required-legend"'), file + ': legenda abaixo das ações do formulário');
     assert.ok(html.includes('.form-group label.required::after { content: " *"; color: #dc3545; }'), file + ': asterisco vermelho preservado');
     assert.ok(html.includes('.form-panel .termo-required-legend { margin: 10px 0 0; }'), file + ': espaçamento da legenda preservado');
+  }
+});
+
+
+function getCadastroObservationsCounter(html) {
+  const start = html.indexOf('function atualizarContadorObservacoesCadastro(input, contadorId){');
+  const end = html.indexOf('\nfunction formatarTelefone(', start);
+  assert.ok(start >= 0 && end > start, 'contador informativo de Observações encontrado');
+  const counter = {
+    textContent: '',
+    classes: new Set(),
+    classList: {
+      remove(...names) { for (const name of names) counter.classes.delete(name); },
+      add(...names) { for (const name of names) counter.classes.add(name); }
+    }
+  };
+  const document = { getElementById() { return counter; } };
+  const update = new Function('document', html.slice(start, end) + '\nreturn atualizarContadorObservacoesCadastro;')(document);
+  return { update, counter };
+}
+
+test('Observações é opcional e mantém contador informativo de 40 caracteres, sem redimensionamento', () => {
+  for (const [file, html] of pages) {
+    const formStart = html.indexOf('<div class="form-panel" id="formPanel">');
+    const formEnd = html.indexOf('\n    <div class="footer">', formStart);
+    assert.ok(formStart >= 0 && formEnd > formStart, file + ': formulário encontrado');
+    const form = html.slice(formStart, formEnd);
+    const createStart = form.indexOf('<div class="form-group" id="fg-observacoes">');
+    const createEnd = form.indexOf('</div>', createStart);
+    const create = form.slice(createStart, createEnd);
+    assert.ok(create.includes('<label>Observações</label>'));
+    assert.match(create, /id="observacoes"[^>]*maxlength="40"/);
+    assert.doesNotMatch(create, /\brequired\b|obrigat/);
+    assert.ok(create.includes('id="observacoesContador"'));
+    assert.doesNotMatch(create, /alerta-observacoes|modalLimiteCaracteres/);
+    assert.ok(html.includes('.form-group textarea#observacoes { min-height: 80px; width: 100%; height: 100%; resize: none; }'));
+
+    const editStart = html.indexOf('<textarea id="edit_observacoes"');
+    const editEnd = html.indexOf('</small>', editStart) + 8;
+    const edit = html.slice(editStart, editEnd);
+    assert.match(edit, /maxlength="40"/);
+    assert.ok(edit.includes('editObservacoesContador'));
+    assert.doesNotMatch(edit, /modalLimiteCaracteres/);
+
+    const verifyStart = html.indexOf('function verificarTodosCamposPreenchidos(){');
+    const verifyEnd = html.indexOf('\n}', verifyStart);
+    assert.ok(verifyStart >= 0 && verifyEnd > verifyStart, file + ': verificação de preenchimento');
+    assert.doesNotMatch(html.slice(verifyStart, verifyEnd), /observacoes/);
+    const saveStart = html.indexOf('function salvarRegistro(){');
+    const saveEnd = html.indexOf('\nfunction ', saveStart + 1);
+    assert.ok(saveStart >= 0 && saveEnd > saveStart, file + ': salvarRegistro');
+    assert.doesNotMatch(html.slice(saveStart, saveEnd), /if\(!observacoes\)/);
+
+    const { update, counter } = getCadastroObservationsCounter(html);
+    const input = { value: 'x'.repeat(35) };
+    update(input);
+    assert.equal(counter.textContent, '35 de 40 caracteres');
+    assert.equal(counter.classes.has('aviso'), true);
+    input.value = 'x'.repeat(40);
+    update(input);
+    assert.equal(counter.textContent, '40 de 40 caracteres');
+    assert.equal(counter.classes.has('limite'), true);
+    input.value = 'x'.repeat(47);
+    update(input);
+    assert.equal(input.value.length, 40, file + ': limite permanece em 40');
+    assert.equal(counter.textContent, '40 de 40 caracteres');
   }
 });
