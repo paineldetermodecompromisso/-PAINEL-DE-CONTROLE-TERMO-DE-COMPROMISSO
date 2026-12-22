@@ -188,6 +188,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .quota-fill{height:100%;width:0;background:#2563eb;border-radius:20px;transition:width .25s ease}
 .quota-fill.warning{background:#d97706}
 .quota-fill.danger{background:#dc2626}
+.quota-fill.critical{background:#7f1d1d}
 .quota-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}
 .quota-tab{border:1px solid #cad7e7;border-radius:8px;background:#fff;color:#164875;padding:8px 12px;font:700 10px Inter,sans-serif;cursor:pointer}
 .quota-tab.active{background:#123f70;color:#fff;border-color:#123f70}
@@ -391,14 +392,16 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
         <div class="quota-breakdown" id="quotaBreakdown"></div>
         <div class="quota-note" id="quotaResetNote"></div>
         <div id="quotaExtraSection" style="margin-top:18px">
-          <div class="tool-heading" style="margin:18px 0 10px"><h2 style="font-size:14px">COTAS DO KV E WORKERS</h2><span class="tool-tag">USO DA CONTA</span></div>
+          <div class="tool-heading" style="margin:18px 0 10px"><h2 style="font-size:14px">COTAS DO KV, WORKERS E R2</h2><span class="tool-tag">USO DA CONTA</span></div>
           <div class="quota-grid" id="quotaExtraGrid">
             <div class="quota-metric"><h3>KV · Leituras</h3><div class="quota-value" id="quotaKvReadValue">—</div><div class="quota-sub" id="quotaKvReadSub"></div><div class="quota-track"><div id="quotaKvReadBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>KV · Gravações</h3><div class="quota-value" id="quotaKvWriteValue">—</div><div class="quota-sub" id="quotaKvWriteSub"></div><div class="quota-track"><div id="quotaKvWriteBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>KV · Exclusões</h3><div class="quota-value" id="quotaKvDeleteValue">—</div><div class="quota-sub" id="quotaKvDeleteSub"></div><div class="quota-track"><div id="quotaKvDeleteBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>KV · Listagens</h3><div class="quota-value" id="quotaKvListValue">—</div><div class="quota-sub" id="quotaKvListSub"></div><div class="quota-track"><div id="quotaKvListBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>KV · Armazenamento</h3><div class="quota-value" id="quotaKvStorageValue">—</div><div class="quota-sub" id="quotaKvStorageSub"></div><div class="quota-track"><div id="quotaKvStorageBar" class="quota-fill"></div></div></div>
-            <div class="quota-metric"><h3>Workers · Requisições</h3><div class="quota-value" id="quotaWorkerValue">—</div><div class="quota-sub" id="quotaWorkerSub"></div><div class="quota-track"><div id="quotaWorkerBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>Workers · Requisições</h3><div class="quota-value" id="quotaWorkerValue">—</div><div class="quota-sub" id="quotaWorkerSub"></div><div class="quota-track"><div id="quotaWorkerBar" class="quota-fill"></div></div></div><div class="quota-metric"><h3>R2 · Classe A (mês)</h3><div class="quota-value" id="quotaR2AValue">—</div><div class="quota-sub" id="quotaR2ASub"></div><div class="quota-track"><div id="quotaR2ABar" class="quota-fill"></div></div></div>
+<div class="quota-metric"><h3>R2 · Classe B (mês)</h3><div class="quota-value" id="quotaR2BValue">—</div><div class="quota-sub" id="quotaR2BSub"></div><div class="quota-track"><div id="quotaR2BBar" class="quota-fill"></div></div></div>
+<div class="quota-metric"><h3>R2 · Armazenamento atual</h3><div class="quota-value" id="quotaR2StorageValue">—</div><div class="quota-sub" id="quotaR2StorageSub"></div><div class="quota-track"><div id="quotaR2StorageBar" class="quota-fill"></div></div></div>
           </div>
           <div class="quota-note" id="quotaExtraNote"></div>
         </div>
@@ -412,6 +415,32 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
             <div class="quota-metric"><h3>SQLite · Armazenamento</h3><div class="quota-value" id="quotaDoStorageValue">—</div><div class="quota-sub" id="quotaDoStorageSub"></div><div class="quota-track"><div id="quotaDoStorageBar" class="quota-fill"></div></div></div>
           </div>
           <div class="quota-note" id="quotaDoNote"></div>
+        </div>
+        <div id="chatQuotaSection" style="margin-top:20px;border-top:1px solid #e4eaf1;padding-top:18px">
+          <div class="tool-heading"><div><h2 style="font-size:14px">CONTA EXCLUSIVA DO CHAT</h2><div class="quota-period-caption">Consumo isolado da segunda conta Cloudflare</div></div><span class="tool-tag">CONTA SEPARADA</span></div>
+          <div class="quota-token-box" id="chatQuotaTokenBox" style="display:none">
+            <h3>LIBERAR LEITURA DA CONTA DO CHAT</h3>
+            <p class="tool-copy">O token atual não conseguiu consultar a segunda conta. Informe um API Token somente de leitura com <strong>Account Analytics Read</strong> na conta exclusiva do chat. Ele será criptografado no banco principal e não ficará visível depois de salvo.</p>
+            <div class="quota-token-row"><input id="chatQuotaAnalyticsToken" type="password" autocomplete="new-password" placeholder="Token de Analytics da conta Chat"><button class="btn primary" id="saveChatQuotaTokenButton" type="button">VALIDAR E SALVAR</button></div>
+            <div class="tool-feedback" id="chatQuotaTokenFeedback" role="status"></div>
+          </div>
+          <div class="quota-grid" id="chatQuotaGrid">
+            <div class="quota-metric"><h3>D1 · Linhas lidas hoje</h3><div class="quota-value" id="chatD1ReadValue">—</div><div class="quota-sub" id="chatD1ReadSub"></div><div class="quota-track"><div id="chatD1ReadBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>D1 · Linhas gravadas hoje</h3><div class="quota-value" id="chatD1WriteValue">—</div><div class="quota-sub" id="chatD1WriteSub"></div><div class="quota-track"><div id="chatD1WriteBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>D1 · Armazenamento</h3><div class="quota-value" id="chatD1StorageValue">—</div><div class="quota-sub" id="chatD1StorageSub"></div><div class="quota-track"><div id="chatD1StorageBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>Worker · Requisições hoje</h3><div class="quota-value" id="chatWorkerValue">—</div><div class="quota-sub" id="chatWorkerSub"></div><div class="quota-track"><div id="chatWorkerBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>DO · Requisições hoje</h3><div class="quota-value" id="chatDORequestsValue">—</div><div class="quota-sub" id="chatDORequestsSub"></div><div class="quota-track"><div id="chatDORequestsBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>DO · Duração (GB-s)</h3><div class="quota-value" id="chatDODurationValue">—</div><div class="quota-sub" id="chatDODurationSub"></div><div class="quota-track"><div id="chatDODurationBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>SQLite · Linhas lidas</h3><div class="quota-value" id="chatDORowsReadValue">—</div><div class="quota-sub" id="chatDORowsReadSub"></div><div class="quota-track"><div id="chatDORowsReadBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>SQLite · Linhas gravadas</h3><div class="quota-value" id="chatDORowsWrittenValue">—</div><div class="quota-sub" id="chatDORowsWrittenSub"></div><div class="quota-track"><div id="chatDORowsWrittenBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>SQLite · Armazenamento</h3><div class="quota-value" id="chatDOStorageValue">—</div><div class="quota-sub" id="chatDOStorageSub"></div><div class="quota-track"><div id="chatDOStorageBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>R2 · Classe A (mês)</h3><div class="quota-value" id="chatR2AValue">—</div><div class="quota-sub" id="chatR2ASub"></div><div class="quota-track"><div id="chatR2ABar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>R2 · Classe B (mês)</h3><div class="quota-value" id="chatR2BValue">—</div><div class="quota-sub" id="chatR2BSub"></div><div class="quota-track"><div id="chatR2BBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>R2 · Armazenamento atual</h3><div class="quota-value" id="chatR2StorageValue">—</div><div class="quota-sub" id="chatR2StorageSub"></div><div class="quota-track"><div id="chatR2StorageBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>KV · Leituras hoje</h3><div class="quota-value" id="chatKVReadValue">—</div><div class="quota-sub" id="chatKVReadSub"></div><div class="quota-track"><div id="chatKVReadBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>KV · Gravações hoje</h3><div class="quota-value" id="chatKVWriteValue">—</div><div class="quota-sub" id="chatKVWriteSub"></div><div class="quota-track"><div id="chatKVWriteBar" class="quota-fill"></div></div></div>
+          </div>
+          <div class="quota-note" id="chatQuotaNote">Consultando a conta exclusiva do chat…</div>
         </div>
       </div>
     </section>
@@ -974,8 +1003,9 @@ function setQuotaMetric(valueId,subId,barId,value,limit,unitLabel){
   el(subId).textContent=maximum>0?quotaFormatNumber(amount)+" de "+quotaFormatNumber(maximum)+" "+unitLabel+" ("+percent.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%)":"";
   const bar=el(barId);
   bar.style.width=Math.min(100,percent)+"%";
-  bar.classList.toggle("warning",percent>=70&&percent<90);
-  bar.classList.toggle("danger",percent>=90);
+  bar.classList.toggle("warning",percent>=70&&percent<85);
+  bar.classList.toggle("danger",percent>=85&&percent<95);
+  bar.classList.toggle("critical",percent>=95);
 }
 function renderQuotaAdditional(data){
   const kv=data.kv||{},workers=data.workers||{},limits=data.limits||{};
@@ -1023,8 +1053,69 @@ function renderQuotaAdditional(data){
   if(workers.available)notes.push("Workers: requisições somadas de todos os scripts da conta; erros registrados nos últimos 30 dias: "+quotaFormatNumber(workers.errors||0)+".");
   else notes.push("Workers: "+(workers.error||"o Cloudflare não retornou os dados."));
   notes.push("Nas janelas de 7 e 30 dias, a barra compara o pico diário com a cota diária. As métricas do Workers representam invocações do script, não subrequisições.");
+  notes.push("R2: operações são acumuladas no mês atual; armazenamento mostra a ocupação medida mais recente, enquanto a métrica de cobrança é GB-mês.");
   el("quotaExtraNote").textContent=notes.join(" ");
 }
+function quotaStatusText(value,limit){
+  const pct=Number(limit)>0?Number(value||0)/Number(limit)*100:0;
+  return pct>=95?"CRÍTICO":pct>=85?"ALERTA":pct>=70?"ATENÇÃO":"OK";
+}
+function renderQuotaR2(data,prefix,limits){
+  const r2=data||{},max=limits||{};
+  for(const [key,suffix,limit] of [["classA","A",max.classA||1000000],["classB","B",max.classB||10000000]]){
+    const valueId=prefix+suffix+"Value",subId=prefix+suffix+"Sub",barId=prefix+suffix+"Bar";
+    if(r2.available){
+      setQuotaMetric(valueId,subId,barId,Number(r2[key]||0),limit,"operações no mês");
+      el(subId).textContent=quotaFormatNumber(r2[key]||0)+" de "+quotaFormatNumber(limit)+" ("+(Number(r2[key]||0)/limit*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"% · "+quotaStatusText(r2[key],limit)+")";
+    }else{el(valueId).textContent="—";el(subId).textContent=r2.error||"Métrica R2 indisponível.";el(barId).style.width="0";}
+  }
+  const valueId=prefix+"StorageValue",subId=prefix+"StorageSub",barId=prefix+"StorageBar";
+  const limit=Number(max.storageBytes||10*1024*1024*1024),bytes=Number(r2.storageBytes||0),pct=limit>0?bytes/limit*100:0;
+  if(r2.available&&r2.storageBytes!==null&&r2.storageBytes!==undefined){
+    el(valueId).textContent=quotaFormatBytes(bytes);
+    el(subId).textContent=quotaFormatBytes(bytes)+" de "+quotaFormatBytes(limit)+" ("+pct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"% · "+quotaStatusText(bytes,limit)+")"+(r2.storageDate?" · coleta "+r2.storageDate:"");
+    el(barId).style.width=Math.min(100,pct)+"%";
+    el(barId).classList.toggle("warning",pct>=70&&pct<85);el(barId).classList.toggle("danger",pct>=85&&pct<95);el(barId).classList.toggle("critical",pct>=95);
+  }else{el(valueId).textContent="—";el(subId).textContent=r2.error||"Armazenamento R2 indisponível.";el(barId).style.width="0";}
+}
+function renderChatQuota(data){
+  const chat=data||{},tokenBox=el("chatQuotaTokenBox"),grid=el("chatQuotaGrid"),note=el("chatQuotaNote");
+  if(!chat.available){tokenBox.style.display="block";grid.style.display="none";note.textContent=chat.error||"Não foi possível consultar a conta exclusiva do chat.";return;}
+  tokenBox.style.display="none";grid.style.display="grid";
+  const limits=chat.limits||{},d1=chat.d1||{},worker=chat.workers||{},durable=chat.durableObjects||{},kv=chat.kv||{};
+  setQuotaMetric("chatD1ReadValue","chatD1ReadSub","chatD1ReadBar",d1.rowsRead,limits.rowsRead,"linhas/dia");
+  setQuotaMetric("chatD1WriteValue","chatD1WriteSub","chatD1WriteBar",d1.rowsWritten,limits.rowsWritten,"linhas/dia");
+  const d1Bytes=Number(d1.storageBytes||0),d1Limit=Number(limits.storageBytes||5000000000),d1Pct=d1Limit>0?d1Bytes/d1Limit*100:0;
+  el("chatD1StorageValue").textContent=d1.storageBytes===null||d1.storageBytes===undefined?"—":quotaFormatBytes(d1Bytes);
+  el("chatD1StorageSub").textContent=d1.storageBytes===null||d1.storageBytes===undefined?"Aguardando a primeira medição do D1.":quotaFormatBytes(d1Bytes)+" de "+quotaFormatBytes(d1Limit)+" ("+d1Pct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"% · "+quotaStatusText(d1Bytes,d1Limit)+")"+(d1.storageDate?" · "+d1.storageDate:"");
+  el("chatD1StorageBar").style.width=Math.min(100,d1Pct)+"%";
+  setQuotaMetric("chatWorkerValue","chatWorkerSub","chatWorkerBar",worker.requests,limits.workerRequests,"requisições/dia");
+  const doLimits=limits.durableObjects||{};
+  setQuotaMetric("chatDORequestsValue","chatDORequestsSub","chatDORequestsBar",durable.requests,doLimits.requests,"requisições/dia");
+  setQuotaMetric("chatDODurationValue","chatDODurationSub","chatDODurationBar",durable.duration,doLimits.duration,"GB-s/dia");
+  setQuotaMetric("chatDORowsReadValue","chatDORowsReadSub","chatDORowsReadBar",durable.rowsRead,doLimits.rowsRead,"linhas");
+  setQuotaMetric("chatDORowsWrittenValue","chatDORowsWrittenSub","chatDORowsWrittenBar",durable.rowsWritten,doLimits.rowsWritten,"linhas");
+  const doLimit=Number(doLimits.storageBytes||5000000000),doHasStorage=durable.storageBytes!==null&&durable.storageBytes!==undefined;
+  const doBytes=Number(doHasStorage?durable.storageBytes:0),doPct=doLimit>0?doBytes/doLimit*100:0;
+  el("chatDOStorageValue").textContent=doHasStorage?quotaFormatBytes(doBytes):"—";
+  el("chatDOStorageSub").textContent=doHasStorage?quotaFormatBytes(doBytes)+" de "+quotaFormatBytes(doLimit)+" ("+doPct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%) · "+(durable.storageDate||"última medição"):"Aguardando a primeira medição de armazenamento.";
+  el("chatDOStorageBar").style.width=Math.min(100,doPct)+"%";
+  renderQuotaR2(chat.r2,"chatR2",limits.r2||{});
+  const kvLimits=limits.kv||{};
+  if(kv.available){
+    for(const [key,label] of [["read","Read"],["write","Write"]]){
+      setQuotaMetric("chatKV"+label+"Value","chatKV"+label+"Sub","chatKV"+label+"Bar",kv[key],kvLimits[key],key==="read"?"leituras/dia":"gravações/dia");
+    }
+  }else{
+    for(const label of ["Read","Write"]){
+      el("chatKV"+label+"Value").textContent="—";
+      el("chatKV"+label+"Sub").textContent="Não provisionado nesta conta.";
+      el("chatKV"+label+"Bar").style.width="0";
+    }
+  }
+  note.textContent="Atualizado em "+new Date(chat.generatedAt).toLocaleString("pt-BR")+". Worker medido: painel-termo-chat-api. R2: operações no mês atual; armazenamento mostra a ocupação medida mais recente (a métrica de cobrança é GB-mês). Analytics pode apresentar atraso. Alertas: 70% atenção, 85% alerta e 95% crítico.";
+}
+
 function renderDurableObjectQuota(data){
   const usage=data.durableObjects||{},limits=(data.limits||{}).durableObjects||{};
   const ranged=quotaActivePeriod==="sevenDays"||quotaActivePeriod==="thirtyDays";
@@ -1068,7 +1159,7 @@ function renderQuotaPeriod(){
   if(!quotaAnalyticsData)return;
   document.querySelectorAll("[data-quota-period]").forEach(button=>button.classList.toggle("active",button.dataset.quotaPeriod===quotaActivePeriod));
   const data=quotaAnalyticsData,limits=data.limits||{},storage=data.storage&&data.storage.bytes?data.storage.bytes:0;
-  el("quotaCycleCaption").textContent="Monitoramento do Cloudflare D1 · atualização sob demanda";
+  el("quotaCycleCaption").textContent="Conta principal · monitoramento sob demanda";
   el("quotaResetNote").textContent="Ciclo diário: "+data.cycle.startLocal+" até "+data.cycle.nextResetLocal+". O consumo é acumulado por banco D1 e compartilhado entre os usuários.";
   el("quotaExtraSection").style.display="block";
   el("quotaMainMetrics").style.display="grid";el("quotaBreakdown").style.display="grid";
@@ -1101,8 +1192,9 @@ function renderQuotaPeriod(){
     const limit=Number(limits.storageBytes||0),pct=limit>0?storage/limit*100:0;
     el("quotaStorageSub").textContent=quotaFormatBytes(storage)+" de "+quotaFormatBytes(limit)+" ("+pct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%)";
     el("quotaStorageBar").style.width=Math.min(100,pct)+"%";
-    el("quotaStorageBar").classList.toggle("warning",pct>=70&&pct<90);
-    el("quotaStorageBar").classList.toggle("danger",pct>=90);
+    el("quotaStorageBar").classList.toggle("warning",pct>=70&&pct<85);
+    el("quotaStorageBar").classList.toggle("danger",pct>=85&&pct<95);
+    el("quotaStorageBar").classList.toggle("critical",pct>=95);
   }else{
     el("quotaStorageValue").textContent="—";
     el("quotaStorageSub").textContent="Métrica de armazenamento ainda não retornada pelo Cloudflare.";
@@ -1110,6 +1202,7 @@ function renderQuotaPeriod(){
   }
   renderQuotaAdditional(data);
   renderDurableObjectQuota(data);
+  renderQuotaR2(data.r2||{},"quotaR2",limits.r2||{});
   const mainDb=(data.databases||[]).find(db=>db.name==="painel-termo-compromisso");
   const breakdown=el("quotaBreakdown");breakdown.innerHTML="";
   const queryCard=document.createElement("div");queryCard.className="quota-note";
@@ -1132,6 +1225,7 @@ function loadQuotaAnalytics(){
       quotaAnalyticsData=result;el("quotaTokenBox").style.display="none";el("quotaDashboard").style.display="block";
       setToolFeedback("quotaFeedback","Métricas atualizadas em "+new Date(result.generatedAt).toLocaleString("pt-BR")+".","success");
       renderQuotaPeriod();
+      renderChatQuota(result.chat||{available:false,error:"A conta exclusiva do chat ainda não retornou métricas."});
     })
     .withFailureHandler(error=>{
       button.disabled=false;button.textContent="ATUALIZAR COTAS";
@@ -1157,6 +1251,26 @@ function saveQuotaAnalyticsToken(){
       setToolFeedback("quotaTokenFeedback",(error&&error.message)||"Falha ao validar o token.","error");
     })
     .saveD1AnalyticsToken(token);
+}
+
+function saveChatQuotaToken(){
+  const token=el("chatQuotaAnalyticsToken").value.trim();
+  if(!token){setToolFeedback("chatQuotaTokenFeedback","Cole o token antes de salvar.","error");return;}
+  const button=el("saveChatQuotaTokenButton");button.disabled=true;button.textContent="VALIDANDO...";
+  google.script.run
+    .withSuccessHandler(result=>{
+      button.disabled=false;button.textContent="VALIDAR E SALVAR";
+      if(result&&result.success){
+        el("chatQuotaAnalyticsToken").value="";
+        setToolFeedback("chatQuotaTokenFeedback",result.message||"Token validado e salvo.","success");
+        loadQuotaAnalytics();
+      }else setToolFeedback("chatQuotaTokenFeedback",(result&&result.error)||"Não foi possível validar o token.","error");
+    })
+    .withFailureHandler(error=>{
+      button.disabled=false;button.textContent="VALIDAR E SALVAR";
+      setToolFeedback("chatQuotaTokenFeedback",(error&&error.message)||"Falha ao validar o token.","error");
+    })
+    .saveChatAnalyticsToken(token);
 }
 
 function loadUsers(){
@@ -1497,6 +1611,7 @@ el("excelPreviewOverlay").addEventListener("click",event=>{if(event.target===el(
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&el("excelPreviewOverlay").style.display==="flex")closeExcelPreview();});
 el("refreshQuotaButton").addEventListener("click",loadQuotaAnalytics);
 el("saveQuotaTokenButton").addEventListener("click",saveQuotaAnalyticsToken);
+el("saveChatQuotaTokenButton").addEventListener("click",saveChatQuotaToken);
 document.querySelectorAll("[data-quota-period]").forEach(button=>button.addEventListener("click",()=>{
   quotaActivePeriod=button.dataset.quotaPeriod;renderQuotaPeriod();
 }));

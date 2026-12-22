@@ -1105,6 +1105,85 @@ async function deleteDirectorProfileRecord(env, actor, target) {
   return {unitName};
 }
 
+const QUOTA_ACCOUNT_MAIN = "b5c0f4b8fc960c9b01ae2a165c3403a2";
+const QUOTA_ACCOUNT_CHAT = "2bd297c0d85af079d1e0f04eb3040086";
+const QUOTA_CHAT_DO_NAMESPACE = "91b238d13f9f4cbebac52706787e1b87";
+
+async function cloudflareAnalyticsQuery(token, query, variables) {
+  try {
+    const response = await fetch("https://api.cloudflare.com/client/v4/graphql",{
+      method:"POST",headers:{"authorization":"Bearer "+token,"content-type":"application/json"},
+      body:JSON.stringify({query,variables})
+    });
+    let payload={};try{payload=await response.json();}catch{}
+    if(!response.ok||(payload.errors&&payload.errors.length))return {available:false,error:(payload.errors&&payload.errors[0]&&payload.errors[0].message)||"Métrica indisponível."};
+    const account=payload.data&&payload.data.viewer&&payload.data.viewer.accounts&&payload.data.viewer.accounts[0];
+    return account?{available:true,data:account}:{available:false,error:"A conta não retornou dados de Analytics."};
+  }catch(error){return {available:false,error:error instanceof Error?error.message:"Falha ao consultar Analytics."};}
+}
+
+function classifyR2Operations(groups){
+  const classA=new Set(["LISTBUCKETS","PUTBUCKET","LISTOBJECTS","PUTOBJECT","COPYOBJECT","COMPLETEMULTIPARTUPLOAD","CREATEMULTIPARTUPLOAD","LIFECYCLESTORAGETIERTRANSITION","LISTMULTIPARTUPLOADS","UPLOADPART","UPLOADPARTCOPY","LISTPARTS","PUTBUCKETENCRYPTION","PUTBUCKETCORS","PUTBUCKETLIFECYCLECONFIGURATION"]);
+  const classB=new Set(["HEADBUCKET","HEADOBJECT","GETOBJECT","USAGESUMMARY","GETBUCKETENCRYPTION","GETBUCKETLOCATION","GETBUCKETCORS","GETBUCKETLIFECYCLECONFIGURATION"]);
+  const totals={classA:0,classB:0,other:0,byAction:{}};
+  for(const group of groups||[]){
+    const action=String(group.dimensions&&group.dimensions.actionType||"").replace(/[^a-z0-9]/gi,"").toUpperCase();
+    const requests=Number(group.sum&&group.sum.requests||0);
+    if(!action){totals.other+=requests;continue;}
+    totals.byAction[action]=(totals.byAction[action]||0)+requests;
+    if(classA.has(action))totals.classA+=requests;else if(classB.has(action))totals.classB+=requests;else totals.other+=requests;
+  }
+  return totals;
+}
+
+async function collectR2QuotaAnalytics(token,accountTag,bucketName,now=new Date()){
+  const start=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1)).toISOString(),end=now.toISOString();
+  const query="query R2Quota($accountTag:String!,$start:Time!,$end:Time!,$bucketName:String!){viewer{accounts(filter:{accountTag:$accountTag}){operations:r2OperationsAdaptiveGroups(limit:10000,filter:{datetime_geq:$start,datetime_leq:$end,bucketName:$bucketName}){sum{requests} dimensions{actionType}} storage:r2StorageAdaptiveGroups(limit:1000,filter:{datetime_geq:$start,datetime_leq:$end,bucketName:$bucketName},orderBy:[datetime_DESC]){max{objectCount payloadSize metadataSize} dimensions{datetime}}}}}";
+  const result=await cloudflareAnalyticsQuery(token,query,{accountTag,start,end,bucketName});
+  if(!result.available)return result;
+  const totals=classifyR2Operations(result.data.operations||[]);
+  const latest=(result.data.storage||[]).reduce((best,item)=>{
+    const date=String(item.dimensions&&item.dimensions.datetime||"");
+    return !best||date>best.date?{date,objectCount:Number(item.max&&item.max.objectCount||0),bytes:Number(item.max&&item.max.payloadSize||0)+Number(item.max&&item.max.metadataSize||0)}:best;
+  },null);
+  return {available:true,bucketName,periodStart:start,periodEnd:end,classA:totals.classA,classB:totals.classB,otherOperations:totals.other,byAction:totals.byAction,storageBytes:latest?latest.bytes:null,objectCount:latest?latest.objectCount:null,storageDate:latest?latest.date:null};
+}
+
+async function collectChatAccountQuotaAnalytics(token,now=new Date()){
+  const accountTag=QUOTA_ACCOUNT_CHAT,today=now.toISOString().slice(0,10);
+  const startTime=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())).toISOString(),endTime=now.toISOString();
+  const startDate=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())-29*86400000).toISOString().slice(0,10);
+  const query="query ChatQuota($accountTag:String!,$today:Date!,$startDate:Date!,$start:Time!,$end:Time!,$namespaceId:String!){viewer{accounts(filter:{accountTag:$accountTag}){d1:d1AnalyticsAdaptiveGroups(limit:1000,filter:{date_geq:$today,date_leq:$today}){sum{rowsRead rowsWritten} dimensions{databaseId}} d1Storage:d1StorageAdaptiveGroups(limit:1000,filter:{date_geq:$startDate,date_leq:$today}){max{databaseSizeBytes} dimensions{databaseId datetime}} workers:workersInvocationsAdaptive(limit:10000,filter:{datetime_geq:$start,datetime_leq:$end,scriptName:\"painel-termo-chat-api\"}){sum{requests errors subrequests} dimensions{datetime status scriptName}} doInvocations:durableObjectsInvocationsAdaptiveGroups(limit:1000,filter:{date_geq:$today,date_leq:$today,scriptName:\"painel-termo-chat-api\",namespaceId:$namespaceId,isPreview:0}){sum{requests errors} dimensions{date}} doPeriodic:durableObjectsPeriodicGroups(limit:1000,filter:{date_geq:$today,date_leq:$today,namespaceId:$namespaceId}){sum{cpuTime duration rowsRead rowsWritten inboundWebsocketMsgCount outboundWebsocketMsgCount} dimensions{date}} doStorage:durableObjectsSqlStorageGroups(limit:100,filter:{date_geq:$startDate,date_leq:$today,namespaceId:$namespaceId}){max{storedBytes} dimensions{date}}}}}";
+  const [metrics,r2]=await Promise.all([
+    cloudflareAnalyticsQuery(token,query,{accountTag,today,startDate,start:startTime,end:endTime,namespaceId:QUOTA_CHAT_DO_NAMESPACE}),
+    collectR2QuotaAnalytics(token,accountTag,"painel-termo-chat-media",now)
+  ]);
+  if(!metrics.available)return {available:false,configured:false,error:metrics.error||"O token não tem acesso à conta exclusiva do chat."};
+  const data=metrics.data;
+  const sum=groups=>(groups||[]).reduce((total,item)=>{
+    for(const [key,value] of Object.entries(item.sum||{}))total[key]=(total[key]||0)+Number(value||0);
+    return total;
+  },{});
+  const d1=sum(data.d1),worker=sum(data.workers);
+  const d1Storage=(data.d1Storage||[]).reduce((best,item)=>{
+    const date=String(item.dimensions&&item.dimensions.datetime||"");
+    return !best||date>best.date?{date,bytes:Number(item.max&&item.max.databaseSizeBytes||0)}:best;
+  },null);
+  const doInvocations=sum(data.doInvocations),doPeriodic=sum(data.doPeriodic);
+  const doStorage=(data.doStorage||[]).reduce((best,item)=>{
+    const date=String(item.dimensions&&item.dimensions.date||"");
+    return !best||date>best.date?{date,bytes:Number(item.max&&item.max.storedBytes||0)}:best;
+  },null);
+  return {
+    available:true,configured:true,accountId:accountTag,accountName:"Conta exclusiva do chat",generatedAt:nowIso(),
+    limits:{rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000,workerRequests:100000,durableObjects:{requests:100000,duration:13000,rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000},kv:{read:100000,write:1000,delete:1000,list:1000,storageBytes:1073741824},r2:{classA:1000000,classB:10000000,storageBytes:10*1024*1024*1024}},
+    d1:{available:true,rowsRead:d1.rowsRead||0,rowsWritten:d1.rowsWritten||0,storageBytes:d1Storage?d1Storage.bytes:null,storageDate:d1Storage?d1Storage.date:null},
+    workers:{available:true,requests:worker.requests||0,errors:worker.errors||0,subrequests:worker.subrequests||0},
+    durableObjects:{available:true,requests:doInvocations.requests||0,errors:doInvocations.errors||0,duration:doPeriodic.duration||0,cpuTime:doPeriodic.cpuTime||0,rowsRead:doPeriodic.rowsRead||0,rowsWritten:doPeriodic.rowsWritten||0,inboundWebsocketMsgCount:doPeriodic.inboundWebsocketMsgCount||0,outboundWebsocketMsgCount:doPeriodic.outboundWebsocketMsgCount||0,storageBytes:doStorage?doStorage.bytes:null,storageDate:doStorage?doStorage.date:null},
+    kv:{available:false,error:"Nenhum namespace KV provisionado na conta exclusiva do chat."},r2
+  };
+}
+
 async function compat(request, env, user, body) {
   const method = request.url.split("/api/compat/")[1]?.split("?")[0] || "";
   const args = Array.isArray(body.args) ? body.args : [];
@@ -1160,6 +1239,20 @@ async function compat(request, env, user, body) {
     await audit(env,user,"CONFIGURE_D1_ANALYTICS","app_settings",null,null,{configured:true});
     return success({success:true,configured:true,message:"Token de leitura validado e armazenado com criptografia."});
   }
+  if (method === "saveChatAnalyticsToken") {
+    if (user.role !== "super_admin") return fail("Somente o superadministrador pode configurar o monitoramento da conta do chat.",403);
+    const token=String(args[0]||"").trim();
+    if(token.length<20||token.length>5000)return fail("Token de leitura inválido.");
+    const today=localDateString();
+    const testQuery="query ValidateChatAnalytics($accountTag:String!,$today:Date!){viewer{accounts(filter:{accountTag:$accountTag}){d1AnalyticsAdaptiveGroups(limit:1,filter:{date_geq:$today,date_leq:$today}){sum{rowsRead rowsWritten}}}}}";
+    const validation=await cloudflareAnalyticsQuery(token,testQuery,{accountTag:QUOTA_ACCOUNT_CHAT,today});
+    if(!validation.available)return fail(validation.error||"O token precisa ter a permissão Account Analytics Read na conta exclusiva do chat.",403);
+    const encrypted=await sensitiveEncrypt(env,{token});
+    await env.DB.prepare("INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES('chat_analytics_token',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at")
+      .bind(JSON.stringify(encrypted),nowIso()).run();
+    await audit(env,user,"CONFIGURE_CHAT_ANALYTICS","app_settings",null,null,{configured:true});
+    return success({success:true,configured:true,message:"Token de Analytics da conta do chat validado e armazenado com criptografia."});
+  }
   if (method === "getD1QuotaAnalytics") {
     if (user.role !== "super_admin") return fail("Somente o superadministrador pode visualizar as cotas do servidor.",403);
     const setting = await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='d1_analytics_token'").first();
@@ -1167,6 +1260,12 @@ async function compat(request, env, user, body) {
     let credentials;
     try { credentials = await sensitiveDecrypt(env,JSON.parse(setting.setting_value)); }
     catch { return fail("Não foi possível abrir a configuração criptografada do monitoramento.",500); }
+    const chatSetting=await env.DB.prepare("SELECT setting_value FROM app_settings WHERE setting_key='chat_analytics_token'").first();
+    let chatCredentials=credentials;
+    if(chatSetting){
+      try { chatCredentials=await sensitiveDecrypt(env,JSON.parse(chatSetting.setting_value)); }
+      catch { return fail("Não foi possível abrir a configuração criptografada do monitoramento da conta do chat.",500); }
+    }
     const now = new Date();
     const todayUtc = now.toISOString().slice(0,10);
     const dayStart = new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()));
@@ -1262,11 +1361,11 @@ async function compat(request, env, user, body) {
     const kvQuery="query KVUsage($accountTag:String!,$start:Date!,$today:Date!){viewer{accounts(filter:{accountTag:$accountTag}){operations:kvOperationsAdaptiveGroups(limit:10000,filter:{date_geq:$start,date_leq:$today}){sum{requests} dimensions{date actionType namespaceId}} storage:kvStorageAdaptiveGroups(limit:10000,filter:{date_geq:$start,date_leq:$today}){max{byteCount keyCount} dimensions{date namespaceId}}}}}";
     const workersQuery="query WorkerUsage($accountTag:String!,$start:Time!,$end:Time!){viewer{accounts(filter:{accountTag:$accountTag}){workers:workersInvocationsAdaptive(limit:10000,filter:{datetime_geq:$start,datetime_leq:$end}){sum{requests errors subrequests} dimensions{datetime status scriptName}}}}}";
     const durableObjectsQuery="query DurableObjectUsage($accountTag:String!,$start:Date!,$today:Date!,$namespaceId:String!){viewer{accounts(filter:{accountTag:$accountTag}){invocations:durableObjectsInvocationsAdaptiveGroups(limit:10000,filter:{date_geq:$start,date_leq:$today,scriptName:\"painel-termo-chat-api\",namespaceId:$namespaceId,isPreview:0}){sum{requests errors} dimensions{date}} periodic:durableObjectsPeriodicGroups(limit:10000,filter:{date_geq:$start,date_leq:$today,namespaceId:$namespaceId}){sum{cpuTime duration rowsRead rowsWritten inboundWebsocketMsgCount outboundWebsocketMsgCount} dimensions{date}} storage:durableObjectsSqlStorageGroups(limit:1000,filter:{date_geq:$start,date_leq:$today,namespaceId:$namespaceId}){max{storedBytes} dimensions{date}}}}}";
-    const [kvResult,workersResult,durableObjectsResult]=await Promise.all([
-      analyticsRequest(kvQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStart,today:todayUtc}),
-      analyticsRequest(workersQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStartTime,end:now.toISOString()}),
-      analyticsRequest(durableObjectsQuery,{accountTag:"b5c0f4b8fc960c9b01ae2a165c3403a2",start:thirtyStart,today:todayUtc,namespaceId:"64a28c65b56e44358ccec73a93855986"})
+    const [kvResult,workersResult]=await Promise.all([
+      analyticsRequest(kvQuery,{accountTag:QUOTA_ACCOUNT_MAIN,start:thirtyStart,today:todayUtc}),
+      analyticsRequest(workersQuery,{accountTag:QUOTA_ACCOUNT_MAIN,start:thirtyStartTime,end:now.toISOString()})
     ]);
+    const durableObjectsResult={available:false,error:"O Durable Object do chat está na conta exclusiva do chat e é acompanhado no bloco separado."};
     const emptyOps=()=>({read:0,write:0,delete:0,list:0});
     const kvByDay={};
     if(kvResult.available) for(const group of (kvResult.data.operations||[])){
@@ -1363,20 +1462,27 @@ async function compat(request, env, user, body) {
     },null);
 
     const localWindow = (date, time) => new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Fortaleza",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(date);
+    const [chatQuota,mainR2Quota]=await Promise.all([
+      collectChatAccountQuotaAnalytics(chatCredentials.token,now),
+      collectR2QuotaAnalytics(credentials.token,QUOTA_ACCOUNT_MAIN,"painel-termo-concluidos-privado",now)
+    ]);
+    if(!chatSetting)chatQuota.tokenConfigured=false;
     const localStart = dayStart;
     const localEnd = new Date(dayStart.getTime()+86400000);
     return success({
       success:true,configured:true,generatedAt:nowIso(),todayUtc,
       cycle:{startUtc:dayStart.toISOString(),endUtc:new Date(dayStart.getTime()+86400000).toISOString(),startLocal:localWindow(localStart),nextResetLocal:localWindow(localEnd)},
-      limits:{rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000,kv:{read:100000,write:1000,delete:1000,list:1000,storageBytes:1073741824},workerRequests:100000,durableObjects:{requests:100000,duration:13000,rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000}},
+      limits:{rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000,kv:{read:100000,write:1000,delete:1000,list:1000,storageBytes:1073741824},workerRequests:100000,durableObjects:{requests:100000,duration:13000,rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000},r2:{classA:1000000,classB:10000000,storageBytes:10*1024*1024*1024}},
       kv:{available:kvResult.available,error:kvResult.error||null,current:kvToday,previous:kvYesterday,sevenDays:{...kvSevenDays,averagePerDay:Object.fromEntries(Object.entries(kvSevenDays).map(([k,v])=>[k,Math.round(v/7)])),peak:kvDailyPeak(datesFrom(7)),storagePeak:kvStoragePeak(datesFrom(7))},thirtyDays:{...kvThirtyDays,averagePerDay:Object.fromEntries(Object.entries(kvThirtyDays).map(([k,v])=>[k,Math.round(v/30)])),peak:kvDailyPeak(datesFrom(30)),storagePeak:kvStoragePeak(datesFrom(30))},storageBytes:kvStorageForDate(kvStorageLatestDate),storagePreviousBytes:kvStorageForDate(yesterday),storageDate:kvStorageLatestDate,storagePeakBytes:kvStoragePeak(datesFrom(30)).bytes},
       workers:{available:workersResult.available,error:workersResult.error||null,scope:"Todos os Workers da conta",current:workerForDate(todayUtc),previous:workerForDate(yesterday),sevenDays:{requests:workerSevenDays,averagePerDay:Math.round(workerSevenDays/7),peak:workerPeak(datesFrom(7))},thirtyDays:{requests:workerTotal,averagePerDay:Math.round(workerTotal/30),peak:workerPeak(workerDays)},errors:workerErrors,subrequests:workerSubrequests},
-      durableObjects:{available:durableObjectsResult.available,error:durableObjectsResult.error||null,scope:"Worker painel-termo-chat-api · ChatNotificationHub",namespaceId:"64a28c65b56e44358ccec73a93855986",current:doCurrent,previous:doPrevious,sevenDays:doSevenDays,thirtyDays:doThirtyDays,storageBytes:latestDoStorage?latestDoStorage.bytes:null,storageDate:latestDoStorage?latestDoStorage.date:null,storageAvailable:!!latestDoStorage},
+      durableObjects:{available:false,error:durableObjectsResult.error,scope:"Durable Object da conta exclusiva do chat"},
       current:{rowsRead:current.rowsRead,rowsWritten:current.rowsWritten,databases:Object.values(current.databases)},
       previous:{rowsRead:previous.rowsRead,rowsWritten:previous.rowsWritten},
       sevenDays:{rowsRead:seven.rowsRead,rowsWritten:seven.rowsWritten,averageReadPerDay:Math.round(seven.rowsRead/7),averageWritePerDay:Math.round(seven.rowsWritten/7),peakRead:sevenDaily.peakRead,peakWrite:sevenDaily.peakWrite},
       thirtyDays:{rowsRead:thirty.rowsRead,rowsWritten:thirty.rowsWritten,averageReadPerDay:Math.round(thirty.rowsRead/30),averageWritePerDay:Math.round(thirty.rowsWritten/30),peakRead:thirtyDaily.peakRead,peakWrite:thirtyDaily.peakWrite},
-      storage:{bytes:storageBytes,databases:storageDatabases},databases
+      storage:{bytes:storageBytes,databases:storageDatabases},databases,
+      r2:mainR2Quota,
+      chat:chatQuota
     });
   }
 
