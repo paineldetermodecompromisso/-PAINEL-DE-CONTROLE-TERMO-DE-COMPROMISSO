@@ -107,6 +107,19 @@ test('relatórios Maria da Penha e totais por unidade preservam os próprios tí
   assert.match(adminHtml, /src="\/shared\/pdf-institutional\.js"/);
 });
 
+test('PDF de totais por unidade mantém as quatro colunas alinhadas entre CME e SME', () => {
+  const start = adminHtml.indexOf('function gerarPDFUnidades()');
+  const end = adminHtml.indexOf('// ============ MODAL OBSERVAÇÃO', start);
+  assert.ok(start >= 0 && end > start);
+  const fn = adminHtml.slice(start, end);
+  assert.ok(fn.includes('pdf-report-table pdf-report-table-unidades'));
+  assert.ok(fn.includes('table-layout:fixed'));
+  assert.ok(fn.includes('<colgroup><col style="width:42%"><col style="width:16%"><col style="width:21%"><col style="width:21%"></colgroup>'));
+  assert.ok(fn.includes('text-align:center;'));
+  assert.ok(fn.includes('text-align:center;">TOTAL GERAL'));
+  assert.ok(helper.includes('["CAPTION","COLGROUP"]'));
+});
+
 test('paginação cria páginas com elementos próprios e repete cabeçalho das colunas', () => {
   assert.match(helper, /function paginateTable\(/);
   assert.match(helper, /function makePage\(/);

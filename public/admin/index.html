@@ -2145,11 +2145,13 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
         nomes.forEach(u => {
           const d = grupo[u];
           totalGeral += d.total; totalReuSolto += d.reuSolto; totalManutencao += d.manutencao;
-          linhas += '<tr><td style="text-align:left;">' + u + '</td><td>' + d.total + '</td><td>' + d.reuSolto + '</td><td>' + d.manutencao + '</td></tr>';
+          linhas += '<tr><td style="text-align:center;">' + u + '</td><td>' + d.total + '</td><td>' + d.reuSolto + '</td><td>' + d.manutencao + '</td></tr>';
         });
         return '<h3>' + titulo + '</h3>' +
-          '<table class="pdf-report-table"><thead><tr><th>UNIDADE</th><th>TOTAL</th><th>RÉU SOLTO</th><th>MANUTENÇÃO</th></tr></thead>' +
-          '<tbody>' + linhas + '<tr class="linha-total"><td style="text-align:left;">TOTAL GERAL</td><td>' + totalGeral + '</td><td>' + totalReuSolto + '</td><td>' + totalManutencao + '</td></tr></tbody></table>';
+          '<table class="pdf-report-table pdf-report-table-unidades" style="width:100%;table-layout:fixed;">' +
+          '<colgroup><col style="width:42%"><col style="width:16%"><col style="width:21%"><col style="width:21%"></colgroup>' +
+          '<thead><tr><th>UNIDADE</th><th>TOTAL</th><th>RÉU SOLTO</th><th>MANUTENÇÃO</th></tr></thead>' +
+          '<tbody>' + linhas + '<tr class="linha-total"><td style="text-align:center;">TOTAL GERAL</td><td>' + totalGeral + '</td><td>' + totalReuSolto + '</td><td>' + totalManutencao + '</td></tr></tbody></table>';
       };
 
       const conteudo = '<h1 class="pdf-report-title">TOTAL DE TERMOS EMITIDOS POR UNIDADE — Gerado em ' + dataFormatada + '</h1>' +
