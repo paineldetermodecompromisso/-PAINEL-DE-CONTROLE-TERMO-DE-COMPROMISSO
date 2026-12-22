@@ -1,3 +1,4 @@
+const { chatCookieHeader } = require("../../cookies");
 module.exports = async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
@@ -5,7 +6,7 @@ module.exports = async function handler(req, res) {
   }
 
   const workerUrl = process.env.CF_CHAT_WORKER_URL;
-  const proxySecret = process.env.CHAT_WORKER_PROXY_SECRET;
+  const proxySecret = process.env.CHAT_DESTINATION_PROXY_SECRET;
   if (!workerUrl || !proxySecret) {
     return res.status(503).json({ success: false, error: "O serviço independente do chat ainda não foi configurado." });
   }
@@ -16,7 +17,7 @@ module.exports = async function handler(req, res) {
     "x-chat-front": "chat_admin",
     "cache-control": "no-store",
   };
-  if (req.headers.cookie) headers.cookie = req.headers.cookie;
+  const cookie=chatCookieHeader(req,"chat_admin"); if(cookie)headers.cookie=cookie;
   if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
 
   try {

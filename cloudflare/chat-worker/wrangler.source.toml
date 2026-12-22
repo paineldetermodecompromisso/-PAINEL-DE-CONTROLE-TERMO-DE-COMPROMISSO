@@ -1,0 +1,25 @@
+name = "painel-termo-chat-api"
+main = "worker.js"
+account_id = "b5c0f4b8fc960c9b01ae2a165c3403a2"
+compatibility_date = "2026-12-16"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "painel-termo-compromisso"
+database_id = "6cae8296-55a7-4d06-a16c-33f4f2c94f38"
+
+[[r2_buckets]]
+binding = "CHAT_MEDIA"
+bucket_name = "painel-termo-chat-media"
+
+[[durable_objects.bindings]]
+name = "CHAT_NOTIFICATIONS"
+class_name = "ChatNotificationHub"
+
+[triggers]
+crons = ["0 * * * *"]
+
+[exports.ChatNotificationHub]
+type = "durable-object"
+storage = "sqlite"

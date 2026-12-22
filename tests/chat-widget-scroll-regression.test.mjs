@@ -6,7 +6,7 @@ const widget = readFileSync(new URL('../public/shared/chat-widget.js', import.me
 
 function getScrollHelper() {
   const start = widget.indexOf('function keepChatAtLatest(area,images,shouldStick){');
-  const end = widget.indexOf('\n  function draw(messages)', start);
+  const end = widget.indexOf('function draw(messages)', start);
   assert.ok(start >= 0 && end > start, 'helper de rolagem até a última mensagem deve existir');
   const callbacks = [];
   const helper = new Function(

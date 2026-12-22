@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import handler from "../api/chat/admin/management/index.js";
-const oldFetch=globalThis.fetch,oldUrl=process.env.CF_CHAT_WORKER_URL,oldKey=process.env["CHAT_WORKER_PROXY_"+"SECRET"];
+const oldFetch=globalThis.fetch,oldUrl=process.env.CF_CHAT_WORKER_URL,oldKey=process.env["CHAT_DESTINATION_PROXY_"+"SECRET"];
 process.env.CF_CHAT_WORKER_URL="https://chat-worker.example/";
-process.env["CHAT_WORKER_PROXY_"+"SECRET"]="proxy-test-key";
+process.env["CHAT_DESTINATION_PROXY_"+"SECRET"]="proxy-test-key";
 const makeRes=()=>({statusCode:200,headers:{},body:"",setHeader(k,v){this.headers[k.toLowerCase()]=v;},status(c){this.statusCode=c;return this;},send(v){this.body=v;return this;},json(v){this.body=v;return this;}});
 try{
  let captured;
@@ -33,5 +33,5 @@ try{
 }finally{
  globalThis.fetch=oldFetch;
  if(oldUrl===undefined)delete process.env.CF_CHAT_WORKER_URL;else process.env.CF_CHAT_WORKER_URL=oldUrl;
- if(oldKey===undefined)delete process.env["CHAT_WORKER_PROXY_"+"SECRET"];else process.env["CHAT_WORKER_PROXY_"+"SECRET"]=oldKey;
+ if(oldKey===undefined)delete process.env["CHAT_DESTINATION_PROXY_"+"SECRET"];else process.env["CHAT_DESTINATION_PROXY_"+"SECRET"]=oldKey;
 }

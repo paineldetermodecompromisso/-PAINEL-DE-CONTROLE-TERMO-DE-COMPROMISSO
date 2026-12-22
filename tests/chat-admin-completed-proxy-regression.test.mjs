@@ -3,9 +3,9 @@ import handler from "../api/chat/admin/completed-conversations/index.js";
 
 const oldFetch = globalThis.fetch;
 const oldUrl = process.env.CF_CHAT_WORKER_URL;
-const oldSecret = process.env.CHAT_WORKER_PROXY_SECRET;
+const oldSecret = process.env.CHAT_DESTINATION_PROXY_SECRET;
 process.env.CF_CHAT_WORKER_URL = "https://chat-worker.example/";
-process.env.CHAT_WORKER_PROXY_SECRET = "proxy-test-secret";
+process.env.CHAT_DESTINATION_PROXY_SECRET = "proxy-test-secret";
 
 const makeRes = () => ({
   statusCode: 200,
@@ -60,6 +60,6 @@ try {
   globalThis.fetch = oldFetch;
   if (oldUrl === undefined) delete process.env.CF_CHAT_WORKER_URL;
   else process.env.CF_CHAT_WORKER_URL = oldUrl;
-  if (oldSecret === undefined) delete process.env.CHAT_WORKER_PROXY_SECRET;
-  else process.env.CHAT_WORKER_PROXY_SECRET = oldSecret;
+  if (oldSecret === undefined) delete process.env.CHAT_DESTINATION_PROXY_SECRET;
+  else process.env.CHAT_DESTINATION_PROXY_SECRET = oldSecret;
 }

@@ -85,7 +85,7 @@ console.warn = (...args) => {
 };
 
 const workerPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cloudflare/chat-worker/worker.js');
-const workerSource = await readFile(workerPath, 'utf8');
+const workerSource = (await readFile(workerPath, 'utf8')).replace('import { DurableObject } from "cloudflare:workers";','class DurableObject {}');
 const workerModule = await import(`data:text/javascript;base64,${Buffer.from(workerSource).toString('base64')}`);
 const worker = workerModule.default;
 
@@ -1024,6 +1024,69 @@ console.log('PASS: an unsent empty unit conversation can be discarded after a fa
   assert.equal(db.conversationDeleteCount, 0);
 }
 console.log('PASS: cleanup refuses to delete a conversation that already contains messages');
+
+
+// Signed identity bootstrap mirrors only the minimum identity fields into the destination D1.
+{
+  class IdentityD1 {
+    constructor(){this.statements=[];}
+    prepare(sql){const db=this;return{bind(...values){return{
+      async run(){db.statements.push({sql,values});return{meta:{changes:1}};},
+      async first(){db.statements.push({sql,values});return null;}
+    };}};}
+  }
+  const secret="identity-secret-test",proxy="destination-proxy-test",now=Math.floor(Date.now()/1000);
+  const claims={purpose:"chat-identity",front:"units",userId:"unit-identity-1",username:"SME",displayName:"SME",role:"operator",unitCode:"SME",unitName:"SME",mustChangePassword:false,issuedAt:now,expiresAt:now+300};
+  const encoded=Buffer.from(JSON.stringify(claims)).toString("base64url");
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const signature=Buffer.from(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(encoded))).toString("base64url");
+  const db=new IdentityD1(),env={DB:db,CHAT_IDENTITY_TOKEN_SECRET:secret,CHAT_WORKER_PROXY_SECRET:proxy};
+  const response=await worker.fetch(new Request("https://worker.test/api/chat/session",{method:"POST",headers:{"x-chat-proxy-secret":proxy,"x-app-front":"units","x-chat-identity-token":encoded+"."+signature,"content-type":"application/json"},body:"{}"}),env,{});
+  const payload=await response.json();
+  assert.equal(response.status,200);assert.equal(payload.success,true);assert.equal(payload.user.id,"unit-identity-1");
+  assert.ok(response.headers.get("set-cookie").includes("__Host-termo_chat_service_unit="));
+  assert.equal(db.statements.length,3);
+  assert.match(db.statements[0].sql,/INSERT INTO units/);
+  assert.match(db.statements[1].sql,/INSERT INTO users/);
+  assert.match(db.statements[2].sql,/identity_expires_at/);
+}
+console.log("PASS: destination Worker verifies signed identity, mirrors minimal user/unit and issues its own session");
+
+// An expired or tampered identity token is rejected before touching destination D1.
+{
+  class IdentityD1 { constructor(){this.count=0;} prepare(){const db=this;return{bind(){return{async run(){db.count++;return{meta:{changes:1}};},async first(){return null;}};}};} }
+  const db=new IdentityD1(),proxy="destination-proxy-test";
+  const response=await worker.fetch(new Request("https://worker.test/api/chat/session",{method:"POST",headers:{"x-chat-proxy-secret":proxy,"x-app-front":"units","x-chat-identity-token":"e30.invalid","content-type":"application/json"},body:"{}"}),{DB:db,CHAT_IDENTITY_TOKEN_SECRET:"identity-secret-test",CHAT_WORKER_PROXY_SECRET:proxy},{});
+  const payload=await response.json();assert.equal(response.status,401);assert.equal(payload.code,"CHAT_IDENTITY_TOKEN_INVALID");assert.equal(db.count,0);
+}
+console.log("PASS: invalid signed identity is rejected without writing destination data");
+
+// Destination chat sessions require a live signed-identity lease on every request.
+{
+  class LeaseD1 {
+    constructor(){this.sql="";}
+    prepare(sql){this.sql=sql;return{bind(){return{async first(){return null;}};}};}
+  }
+  const db=new LeaseD1(),proxy="destination-proxy-test";
+  const response=await worker.fetch(new Request("https://worker.test/api/chat/admin/conversations",{headers:{"x-chat-proxy-secret":proxy,"x-chat-front":"chat_admin","cookie":"__Host-termo_chat_service_admin=old-session"}}),{DB:db,CHAT_IDENTITY_TOKEN_SECRET:"identity-secret-test",CHAT_WORKER_PROXY_SECRET:proxy},{});
+  const payload=await response.json();
+  assert.equal(response.status,401);assert.equal(payload.code,"CHAT_SESSION_EXPIRED");
+  assert.match(db.sql,/cs\.identity_expires_at>\?/);
+}
+console.log("PASS: destination Worker rejects chat sessions after the signed-identity lease expires");
+
+// The source identity endpoint validates the main session without creating an origin chat session.
+{
+  class SourceD1 {
+    constructor(){this.sql="";this.writes=0;}
+    prepare(sql){const db=this;db.sql=sql;return{bind(){return{async first(){return{id:"user-source-1",username:"SME",display_name:"SME",role:"operator",unit_code:"SME",active:1,must_change_password:0,unit_name:"SME"};},async run(){db.writes++;return{meta:{changes:1}};}};}};}
+  }
+  const db=new SourceD1(),proxy="source-proxy-test";
+  const response=await worker.fetch(new Request("https://worker.test/api/chat/identity",{method:"POST",headers:{"x-chat-proxy-secret":proxy,"x-app-front":"units","cookie":"__Host-termo_session=main-session"},body:"{}"}),{DB:db,CHAT_WORKER_PROXY_SECRET:proxy},{});
+  const payload=await response.json();
+  assert.equal(response.status,200);assert.equal(payload.user.id,"user-source-1");assert.match(db.sql,/FROM web_sessions/);assert.equal(db.writes,0);
+}
+console.log("PASS: source identity endpoint validates primary login without inserting origin chat sessions");
 
 console.error = originalConsoleError;
 console.warn = originalConsoleWarn;

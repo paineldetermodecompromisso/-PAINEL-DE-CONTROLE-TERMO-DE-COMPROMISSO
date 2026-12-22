@@ -1,3 +1,4 @@
+const { chatCookieHeader } = require("../cookies");
 module.exports = async function handler(req, res) {
   if (!["GET", "HEAD"].includes(req.method)) {
     res.setHeader("Allow", "GET, HEAD");
@@ -8,11 +9,11 @@ module.exports = async function handler(req, res) {
   const front = String(req.query.front || req.headers["x-chat-front"] || "");
   if (!["units", "chat_admin"].includes(front)) return res.status(400).json({ success: false, error: "Área do chat não informada para consulta da mídia.", code: "CHAT_FRONT_REQUIRED" });
   const workerUrl = process.env.CF_CHAT_WORKER_URL;
-  const proxySecret = process.env.CHAT_WORKER_PROXY_SECRET;
+  const proxySecret = process.env.CHAT_DESTINATION_PROXY_SECRET;
   if (!workerUrl || !proxySecret) return res.status(503).json({ success: false, error: "O serviço independente do chat ainda não foi configurado.", code: "CHAT_SERVICE_NOT_CONFIGURED" });
   try {
     const headers = { "x-chat-proxy-secret": proxySecret, "x-chat-front": front };
-    if (req.headers.cookie) headers.cookie = req.headers.cookie;
+    const cookie=chatCookieHeader(req,front); if(cookie)headers.cookie=cookie;
     const target = new URL(workerUrl.replace(/\/$/, "") + "/api/chat/media-url");
     target.searchParams.set("attachmentId", id);
     const upstream = await fetch(target.toString(), { method: "GET", headers });

@@ -22,7 +22,7 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
   document.body.appendChild(overlay);
   const lightbox=document.createElement("div");lightbox.id="tcChatLightbox";lightbox.innerHTML='<button type="button" class="modal-close" data-close-tone="surface" aria-label="Fechar imagem" title="Fechar imagem"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><img alt="Pré-visualização da imagem">';document.body.appendChild(lightbox);
   const $=id=>document.getElementById(id),chatFront="units";
-  let chatSessionReady=false,chatSessionPromise=null;
+  let chatSessionReady=false,chatSessionPromise=null,chatSessionRenewTimer=null;
   let webmDurationFixerPromise=null,audioPreparationToken=0,recordingStartedAt=0,recordingEndedAt=0;
   function ensureWebmDurationFixer(){
     if(typeof window.ysFixWebmDuration==="function")return Promise.resolve(true);
@@ -54,6 +54,7 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
             throw new Error("A identidade do chat não corresponde à unidade autenticada. O painel de tarefas permanece conectado.");
           }
           chatSessionReady=true;
+          if(!chatSessionRenewTimer){chatSessionRenewTimer=setInterval(()=>{if(document.visibilityState!=="hidden")bootstrapChatSession().catch(()=>{chatSessionReady=false;});},240000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&chatSessionReady)bootstrapChatSession().catch(()=>{chatSessionReady=false;});});}
           return data;
         })
         .finally(()=>{chatSessionPromise=null;});

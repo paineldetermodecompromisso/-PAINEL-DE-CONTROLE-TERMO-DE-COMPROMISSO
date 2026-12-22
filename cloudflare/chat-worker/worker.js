@@ -234,43 +234,43 @@ async function getApplicationSession(request, env, front) {
   return row;
 }
 
+async function getSignedChatIdentity(request, env, front) {
+  const parts=String(request.headers.get("x-chat-identity-token")||"").split(".");
+  if(parts.length!==2)throw new ChatError(401,"CHAT_IDENTITY_TOKEN_MISSING","Renove a identidade principal.","identity");
+  let c;
+  try {
+    const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.CHAT_IDENTITY_TOKEN_SECRET),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+    if(!await crypto.subtle.verify("HMAC",key,decodeBase64Url(parts[1]),new TextEncoder().encode(parts[0])))throw 0;
+    c=JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
+  } catch (_) { throw new ChatError(401,"CHAT_IDENTITY_TOKEN_INVALID","Identidade principal inválida.","identity"); }
+  const now=Math.floor(Date.now()/1000);
+  if(c.purpose!=="chat-identity"||c.front!==front||!c.userId||!c.username||!c.role||!Number.isFinite(c.issuedAt)||!Number.isFinite(c.expiresAt)||c.issuedAt>now+30||c.expiresAt<=now||c.expiresAt-c.issuedAt>300||c.mustChangePassword)throw new ChatError(401,"CHAT_IDENTITY_TOKEN_EXPIRED","Renove a identidade principal.","identity");
+  if((front==="chat_admin"&&c.role!=="super_admin")||(front==="units"&&(!UNIT_ROLES.has(c.role)||!c.unitCode||!c.unitName)))throw new ChatError(403,"CHAT_IDENTITY_ROLE_INVALID","Perfil sem acesso a esta área.","authorization");
+  const u={id:String(c.userId),username:String(c.username),display_name:String(c.displayName||c.username),role:String(c.role),unit_code:c.unitCode?String(c.unitCode):null,unit_name:c.unitName?String(c.unitName):null,active:1,must_change_password:0,identity_expires_at:new Date(c.expiresAt*1000).toISOString()};
+  if(u.unit_code)await env.DB.prepare("INSERT INTO units(code,name,active) VALUES(?,?,1) ON CONFLICT(code) DO UPDATE SET name=excluded.name,active=1 WHERE units.name IS NOT excluded.name OR units.active<>1").bind(u.unit_code,u.unit_name||u.unit_code).run();
+  await env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,active,must_change_password) VALUES(?,?,?,?,?,1,0) ON CONFLICT(id) DO UPDATE SET username=excluded.username,display_name=excluded.display_name,role=excluded.role,unit_code=excluded.unit_code,active=1,must_change_password=0 WHERE users.username IS NOT excluded.username OR users.display_name IS NOT excluded.display_name OR users.role IS NOT excluded.role OR users.unit_code IS NOT excluded.unit_code OR users.active<>1 OR users.must_change_password<>0").bind(u.id,u.username,u.display_name,u.role,u.unit_code).run();
+  return u;
+}
 async function bootstrapChatSession(request, env) {
-  const front = request.headers.get("x-app-front") || "";
-  if (!CHAT_FRONTS.has(front)) throw new ChatError(400, "CHAT_FRONT_INVALID", "Área de autenticação do chat inválida.", "front");
-  const appUser = await getApplicationSession(request, env, front);
-  const serviceCookie = expectedChatCookie(front);
-  const existingToken = parseCookies(request)[serviceCookie] || "";
-  if (existingToken) {
-    const existingHash = await sha256(existingToken);
-    const existing = await env.DB.prepare(`
-      SELECT cs.user_id,cs.front,cs.user_role AS session_role,cs.unit_code AS session_unit,cs.expires_at,u.id,u.username,u.display_name,u.role,u.unit_code,units.name AS unit_name
-      FROM chat_sessions cs JOIN users u ON u.id=cs.user_id
-      LEFT JOIN units ON units.code=u.unit_code
-      WHERE cs.token_hash=? AND cs.expires_at>? AND u.active=1
-    `).bind(existingHash, nowIso()).first();
-    if (existing && existing.user_id === appUser.id && existing.front === front && existing.role === appUser.role && existing.session_role === appUser.role && (existing.unit_code || "") === (appUser.unit_code || "") && (existing.session_unit || "") === (appUser.unit_code || "")) {
-      return json({ success: true, user: userPayload(existing), session: "reused" });
+  const front=request.headers.get("x-app-front")||"";
+  if(!CHAT_FRONTS.has(front))throw new ChatError(400,"CHAT_FRONT_INVALID","Área de autenticação do chat inválida.","front");
+  const identityMode=!!env.CHAT_IDENTITY_TOKEN_SECRET;
+  const appUser=identityMode?await getSignedChatIdentity(request,env,front):await getApplicationSession(request,env,front);
+  const serviceCookie=expectedChatCookie(front),existingToken=parseCookies(request)[serviceCookie]||"";
+  if(existingToken){
+    const hash=await sha256(existingToken),col=identityMode?"cs.identity_expires_at,":"";
+    const row=await env.DB.prepare("SELECT cs.user_id,cs.front,cs.user_role AS session_role,cs.unit_code AS session_unit,cs.expires_at,"+col+"u.id,u.username,u.display_name,u.role,u.unit_code,units.name AS unit_name FROM chat_sessions cs JOIN users u ON u.id=cs.user_id LEFT JOIN units ON units.code=u.unit_code WHERE cs.token_hash=? AND cs.expires_at>? AND u.active=1").bind(hash,nowIso()).first();
+    if(row&&row.user_id===appUser.id&&row.front===front&&row.role===appUser.role&&row.session_role===appUser.role&&(row.unit_code||"")===(appUser.unit_code||"")&&(row.session_unit||"")===(appUser.unit_code||"")&&(!identityMode||Date.parse(row.identity_expires_at||"")>Date.now())){
+      if(identityMode)await env.DB.prepare("UPDATE chat_sessions SET identity_expires_at=?,last_seen_at=? WHERE token_hash=?").bind(appUser.identity_expires_at,nowIso(),hash).run();
+      return json({success:true,user:userPayload(row),session:"reused"});
     }
   }
-
-  const token = randomHex(32);
-  const createdAt = nowIso();
-  await env.DB.prepare(`
-    INSERT INTO chat_sessions(id,user_id,token_hash,front,user_role,unit_code,expires_at,last_seen_at,created_at)
-    VALUES(?,?,?,?,?,?,?,?,?)
-  `).bind(
-    crypto.randomUUID(), appUser.id, await sha256(token), front, appUser.role,
-    appUser.unit_code || null, isoAfter(CHAT_SESSION_HOURS * 3600), createdAt, createdAt
-  ).run();
-
-  diagnostic(request, { expectedCookie: serviceCookie, cookiePresent: false, sessionFound: true, profile: appUser.role, step: "chat_session_created", status: 200 });
-  return json(
-    { success: true, user: userPayload(appUser), session: "created" },
-    200,
-    { "set-cookie": cookieHeader(serviceCookie, token, CHAT_SESSION_HOURS * 3600) }
-  );
+  const token=randomHex(32),created=nowIso(),hash=await sha256(token);
+  if(identityMode)await env.DB.prepare("INSERT INTO chat_sessions(id,user_id,token_hash,front,user_role,unit_code,expires_at,identity_expires_at,last_seen_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),appUser.id,hash,front,appUser.role,appUser.unit_code||null,isoAfter(CHAT_SESSION_HOURS*3600),appUser.identity_expires_at,created,created).run();
+  else await env.DB.prepare("INSERT INTO chat_sessions(id,user_id,token_hash,front,user_role,unit_code,expires_at,last_seen_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),appUser.id,hash,front,appUser.role,appUser.unit_code||null,isoAfter(CHAT_SESSION_HOURS*3600),created,created).run();
+  diagnostic(request,{expectedCookie:serviceCookie,cookiePresent:false,sessionFound:true,profile:appUser.role,step:"chat_session_created",status:200});
+  return json({success:true,user:userPayload(appUser),session:"created"},200,{"set-cookie":cookieHeader(serviceCookie,token,CHAT_SESSION_HOURS*3600)});
 }
-
 async function getChatSession(request, env) {
   const url = new URL(request.url);
   const front = request.headers.get("x-chat-front") || url.searchParams.get("front") || "";
@@ -282,14 +282,8 @@ async function getChatSession(request, env) {
     throw new ChatError(401, "CHAT_SESSION_EXPIRED", "A sessão do chat expirou. O painel principal continuará conectado.", "chat_session");
   }
   const hash = await sha256(token);
-  const user = await env.DB.prepare(`
-    SELECT cs.id AS chat_session_id,cs.front,cs.user_role AS session_role,cs.unit_code AS session_unit,
-           cs.expires_at,cs.last_seen_at,u.id,u.username,u.display_name,u.role,u.unit_code,u.active,
-           u.must_change_password,units.name AS unit_name
-    FROM chat_sessions cs JOIN users u ON u.id=cs.user_id
-    LEFT JOIN units ON units.code=u.unit_code
-    WHERE cs.token_hash=? AND cs.front=? AND cs.expires_at>? AND u.active=1
-  `).bind(hash, front, nowIso()).first();
+  const identityMode=!!env.CHAT_IDENTITY_TOKEN_SECRET,identityCol=identityMode?"cs.identity_expires_at,":"",identityWhere=identityMode?" AND cs.identity_expires_at>?":"";
+  const user=await env.DB.prepare("SELECT cs.id AS chat_session_id,cs.front,cs.user_role AS session_role,cs.unit_code AS session_unit,cs.expires_at,"+identityCol+"cs.last_seen_at,u.id,u.username,u.display_name,u.role,u.unit_code,u.active,u.must_change_password,units.name AS unit_name FROM chat_sessions cs JOIN users u ON u.id=cs.user_id LEFT JOIN units ON units.code=u.unit_code WHERE cs.token_hash=? AND cs.front=? AND cs.expires_at>? AND u.active=1"+identityWhere).bind(...(identityMode?[hash,front,nowIso(),nowIso()]:[hash,front,nowIso()])).first();
   if (user && user.must_change_password) {
     diagnostic(request, { expectedCookie: cookieName, cookiePresent: true, sessionFound: true, profile: user.role, step: "chat_password_change_required", status: 428, code: "PASSWORD_CHANGE_REQUIRED" });
     throw new ChatError(428, "PASSWORD_CHANGE_REQUIRED", "Atualize sua senha principal para continuar usando o chat.", "chat_session");
@@ -1318,6 +1312,12 @@ export class ChatNotificationHub extends DurableObject {
     super(ctx, env);
   }
 
+  async alarm() {
+    let next=null;
+    for(const socket of this.ctx.getWebSockets("admin")){const a=socket.deserializeAttachment()||{},expiry=Number(a.identityExpiresAt||0);if(expiry&&expiry<=Date.now()){try{socket.close(1008,"Identidade expirada");}catch(_){}}else if(expiry&&(!next||expiry<next))next=expiry;}
+    if(next)await this.ctx.storage.setAlarm(next);
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/broadcast" && request.method === "POST") {
@@ -1392,11 +1392,9 @@ export class ChatNotificationHub extends DurableObject {
       }
       let session;
       try {
-        session = await this.env.DB.prepare(
-          "SELECT cs.id FROM chat_sessions cs JOIN users u ON u.id=cs.user_id " +
-          "WHERE cs.id=? AND cs.user_id=? AND cs.front='chat_admin' AND cs.expires_at>? " +
-          "AND u.active=1 AND u.role='super_admin' AND u.must_change_password=0"
-        ).bind(String(claims.sessionId), String(claims.userId), nowIso()).first();
+        const identityMode=!!this.env.CHAT_IDENTITY_TOKEN_SECRET;
+        const identityCol=identityMode?",cs.identity_expires_at":"",identityWhere=identityMode?" AND cs.identity_expires_at>?":"";
+        session=await this.env.DB.prepare("SELECT cs.id"+identityCol+" FROM chat_sessions cs JOIN users u ON u.id=cs.user_id WHERE cs.id=? AND cs.user_id=? AND cs.front='chat_admin' AND cs.expires_at>?"+identityWhere+" AND u.active=1 AND u.role='super_admin' AND u.must_change_password=0").bind(...(identityMode?[String(claims.sessionId),String(claims.userId),nowIso(),nowIso()]:[String(claims.sessionId),String(claims.userId),nowIso()])).first();
       } catch (_) {
         try { socket.close(1011, "Falha ao validar sessão"); } catch (_) {}
         return;
@@ -1412,12 +1410,10 @@ export class ChatNotificationHub extends DurableObject {
           try { other.close(1000, "Conexão substituída por uma nova aba"); } catch (_) {}
         }
       }
-      socket.serializeAttachment({
-        authenticated: true,
-        role: "super_admin",
-        userId: String(claims.userId),
-        sessionId: String(claims.sessionId)
-      });
+      const identityExpiresAt=session.identity_expires_at?Date.parse(session.identity_expires_at):null;
+      if(identityExpiresAt&&identityExpiresAt<=Date.now()){try{socket.close(1008,"Identidade expirada");}catch(_){}return;}
+      socket.serializeAttachment({authenticated:true,role:"super_admin",userId:String(claims.userId),sessionId:String(claims.sessionId),identityExpiresAt});
+      if(identityExpiresAt)await this.ctx.storage.setAlarm(identityExpiresAt);
       try { socket.send(JSON.stringify({ type: "connected" })); } catch (_) {}
       return;
     }
@@ -1527,6 +1523,7 @@ export default {
 
     let authenticatedUser = null;
     try {
+      if(url.pathname==="/api/chat/identity"&&request.method==="POST"){const front=request.headers.get("x-app-front")||"";if(!CHAT_FRONTS.has(front))throw new ChatError(400,"CHAT_FRONT_INVALID","Área de autenticação do chat inválida.","front");const appUser=await getApplicationSession(request,env,front);return json({success:true,user:userPayload(appUser)});}
       if (url.pathname === "/api/chat/session" && request.method === "POST") return await bootstrapChatSession(request, env);
       if (url.pathname === "/api/chat/logout" && request.method === "POST") {
         const front = request.headers.get("x-chat-front") || "";

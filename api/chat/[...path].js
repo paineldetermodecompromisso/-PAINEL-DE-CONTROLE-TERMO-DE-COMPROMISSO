@@ -1,10 +1,11 @@
+const { chatCookieHeader } = require("./cookies");
 module.exports = async function handler(req, res) {
   if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
     res.setHeader("Allow", "GET, HEAD, POST, PUT, PATCH, DELETE");
     return res.status(405).json({ success: false, error: "Método não permitido.", code: "CHAT_METHOD_NOT_ALLOWED" });
   }
   const workerUrl = process.env.CF_CHAT_WORKER_URL;
-  const proxySecret = process.env.CHAT_WORKER_PROXY_SECRET;
+  const proxySecret = process.env.CHAT_DESTINATION_PROXY_SECRET;
   if (!workerUrl || !proxySecret) return res.status(503).json({ success: false, error: "O serviço independente do chat ainda não foi configurado.", code: "CHAT_SERVICE_NOT_CONFIGURED" });
   const incoming = new URL(req.url, "https://vercel.local");
   const prefix = "/api/chat/";
@@ -22,6 +23,7 @@ module.exports = async function handler(req, res) {
   for (const name of ["cookie", "content-type", "user-agent", "x-chat-front", "range"]) {
     if (req.headers[name]) headers[name] = req.headers[name];
   }
+  delete headers.cookie; const chatCookie=chatCookieHeader(req,String(req.headers["x-chat-front"]||"")); if(chatCookie)headers.cookie=chatCookie;
   try {
     const init = { method: req.method, headers };
     if (!["GET", "HEAD"].includes(req.method)) {

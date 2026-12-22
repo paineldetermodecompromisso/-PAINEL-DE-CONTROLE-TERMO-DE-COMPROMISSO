@@ -267,13 +267,13 @@ input,textarea,select,[contenteditable="true"],[contenteditable=""]{-webkit-user
 <script src="/shared/admin-auth.js"></script><script>
 (function(){
  const $=id=>document.getElementById(id);
- let adminAuthReady=false,chatSessionReady=false,chatSessionPromise=null;
+ let adminAuthReady=false,chatSessionReady=false,chatSessionPromise=null,chatSessionRenewTimer=null;
  async function renewChatSession(){
   if(!chatSessionPromise){
    chatSessionPromise=fetch("/api/chat/auth",{credentials:"same-origin",cache:"no-store",headers:{"x-app-front":"chat_admin"}})
     .then(async r=>{const d=await r.json().catch(()=>({})),expected=window.APP_AUTH_USER;
      if(!r.ok||!d.success||!d.user||d.user.role!=="super_admin"||(expected&&String(d.user.id)!==String(expected.id)))throw new Error(d.error||"A sessão administrativa do chat expirou.");
-     chatSessionReady=true;adminAuthReady=true;return d;
+     chatSessionReady=true;adminAuthReady=true;if(!chatSessionRenewTimer){chatSessionRenewTimer=setInterval(()=>{if(document.visibilityState!=="hidden")renewChatSession().catch(()=>{chatSessionReady=false;});},240000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&chatSessionReady)renewChatSession().catch(()=>{chatSessionReady=false;});});}return d;
     }).finally(()=>{chatSessionPromise=null;});
   }
   return chatSessionPromise;
