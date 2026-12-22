@@ -360,10 +360,10 @@ async function listMessages(env, conversationId, cursor = null) {
   }
   const messages = cursor?.createdAt ? (result.results || []) : (result.results || []).reverse();
   if (!messages.length) return messages;
-  const placeholders = messages.map(() => "?").join(",");
+  const attachmentMessageIds = JSON.stringify(messages.map((message) => message.id));
   const attachments = await env.DB.prepare(
-    "SELECT id,message_id,conversation_id,mime_type,filename,size_bytes FROM chat_attachments WHERE message_id IN (" + placeholders + ") ORDER BY created_at,id"
-  ).bind(...messages.map((message) => message.id)).all();
+    "SELECT id,message_id,conversation_id,mime_type,filename,size_bytes FROM chat_attachments WHERE message_id IN (SELECT value FROM json_each(?1)) ORDER BY created_at,id"
+  ).bind(attachmentMessageIds).all();
   const grouped = new Map();
   for (const attachment of attachments.results || []) {
     if (!grouped.has(attachment.message_id)) grouped.set(attachment.message_id, []);

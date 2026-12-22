@@ -539,6 +539,8 @@ class AdminD1 {
     this.conversationInsertCount = 0;
     this.conversationDeleteCount = 0;
     this.lastListSql = "";
+    this.attachments = [];
+    this.attachmentQueries = [];
     this.deliveryUpdates = [];
     this.readUpdates = [];
     this.conversation = { id: 'conversation-A', user_role: 'unit', unit_code: 'A', user_id: 'unit-user-1' };
@@ -613,7 +615,14 @@ class AdminD1 {
           }
           return { results: rows };
         }
-        if (sql.includes('SELECT id,message_id,conversation_id')) return { results: [] };
+        if (sql.includes('SELECT id,message_id,conversation_id')) {
+          db.attachmentQueries.push({ sql, values: [...values] });
+          assert.equal(values.length, 1, 'attachment lookup must bind a single JSON array');
+          assert.equal(typeof values[0], 'string');
+          assert.match(sql, /message_id IN \(SELECT value FROM json_each\(\?1\)\)/);
+          const messageIds = JSON.parse(values[0]);
+          return { results: db.attachments.filter(attachment => messageIds.includes(attachment.message_id)) };
+        }
         if (sql.includes('SELECT id,delivered_at,read_at')) {
           const [conversationId, senderRole, afterDelivered, throughDelivered, afterRead, throughRead] = values;
           const results = db.messages.filter(message =>
@@ -752,6 +761,35 @@ async function unitChatRequest(db, route, method = 'GET', body = undefined) {
   const request = new Request('https://chat.example' + route, init);
   return worker.fetch(request, { DB: db, CHAT_MEDIA: {}, CHAT_WORKER_PROXY_SECRET: 'test-proxy-secret' });
 }
+
+// Conversations can exceed D1's 100-bind ceiling; attachment lookup must use one JSON parameter.
+{
+  const db = new AdminD1({ role: 'unit' });
+  db.messages = Array.from({ length: 125 }, (_, index) => ({
+    id: 'message-' + (index + 1),
+    conversation_id: 'conversation-A',
+    sender_role: 'super_admin',
+    created_at: new Date(Date.UTC(2026, 11, 22, 0, 0, index)).toISOString(),
+    delivered_at: null,
+    read_at: null,
+  }));
+  db.attachments = [
+    { id: 'attachment-image', message_id: 'message-125', conversation_id: 'conversation-A', mime_type: 'image/jpeg', filename: 'image.jpg', size_bytes: 1024 },
+    { id: 'attachment-audio', message_id: 'message-124', conversation_id: 'conversation-A', mime_type: 'audio/webm', filename: 'audio.webm', size_bytes: 2048 },
+  ];
+  const response = await adminRequest(db, '/api/chat/messages?conversationId=conversation-A&read=0', 'unit');
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.success, true);
+  assert.equal(payload.messages.length, 125);
+  assert.equal(db.attachmentQueries.length, 1);
+  assert.equal(db.attachmentQueries[0].values.length, 1);
+  assert.equal(JSON.parse(db.attachmentQueries[0].values[0]).length, 125);
+  assert.match(db.attachmentQueries[0].sql, /json_each\(\?1\)/);
+  assert.equal(payload.messages.find(message => message.id === 'message-125').attachments[0].id, 'attachment-image');
+  assert.equal(payload.messages.find(message => message.id === 'message-124').attachments[0].id, 'attachment-audio');
+}
+console.log('PASS: message history with 125 messages loads attachments through one JSON bind parameter');
 
 {
   const db = new AdminD1({ failList: true });
