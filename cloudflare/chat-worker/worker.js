@@ -54,6 +54,46 @@ async function createAdminRealtimeTicket(env, user) {
   const signature = await crypto.subtle.sign("HMAC", await chatRealtimeHmacKey(env), new TextEncoder().encode(encoded));
   return encoded + "." + encodeBase64Url(new Uint8Array(signature));
 }
+async function createUnitRealtimeTicket(env, user) {
+  if (!UNIT_ROLES.has(user.role) || !user.unit_code || user.chat_front !== "units") {
+    throw new ChatError(403, "CHAT_REALTIME_UNIT_ONLY", "A conexão em tempo real exige uma conta vinculada a uma unidade.", "authorization");
+  }
+  const payload = {
+    purpose: "unit-chat-realtime",
+    front: "units",
+    userId: String(user.id),
+    sessionId: String(user.chat_session_id),
+    role: String(user.role),
+    unitCode: String(user.unit_code),
+    expiresAt: Math.floor(Date.now() / 1000) + 60,
+    nonce: crypto.randomUUID()
+  };
+  const encoded = encodeBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const signature = await crypto.subtle.sign("HMAC", await chatRealtimeHmacKey(env), new TextEncoder().encode(encoded));
+  return encoded + "." + encodeBase64Url(new Uint8Array(signature));
+}
+function publishChatRealtimeEvent(env, ctx, targetFront, targetUserId, event) {
+  if (!env.CHAT_NOTIFICATIONS || !ctx || typeof ctx.waitUntil !== "function") return;
+  if (!["chat_admin", "units"].includes(targetFront)) return;
+  if (targetFront === "units" && (!targetUserId || String(targetUserId).length > 128)) return;
+  const objectName = targetFront === "units" ? "unit:" + String(targetUserId) : "admin";
+  const payload = {
+    type: event.type,
+    targetFront,
+    targetUserId: targetFront === "units" ? String(targetUserId) : null,
+    conversationId: String(event.conversationId || ""),
+    messageId: event.messageId ? String(event.messageId) : null,
+    createdAt: String(event.createdAt || nowIso())
+  };
+  const notification = env.CHAT_NOTIFICATIONS.getByName(objectName).fetch("https://chat-notifications.internal/broadcast", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload)
+  }).catch(error => {
+    console.warn("Chat realtime notification failed:", error instanceof Error ? error.message : "unknown error");
+  });
+  ctx.waitUntil(notification);
+}
 
 function isoAfter(seconds) { return new Date(Date.now() + seconds * 1000).toISOString(); }
 function json(data, status = 200, headers = {}) {
@@ -451,13 +491,15 @@ async function markMessagesDeliveredAndRead(env, user, conversation, messages, m
   const incoming = messages.filter(message => isAdmin
     ? message.sender_role === "unit" || message.sender_role === "operator"
     : message.sender_role === "super_admin");
-  if (!incoming.length) return;
+  if (!incoming.length) return false;
+  const changed = incoming.some(message => !message.delivered_at || (markRead && !message.read_at));
+  if (!changed) return false;
   const ids = incoming.map(message => message.id);
   const now = nowIso();
   const senderFilter = isAdmin
     ? "sender_role IN ('unit','operator')"
     : "sender_role='super_admin'";
-  await env.DB.prepare(`
+  const updateResult = await env.DB.prepare(`
     UPDATE chat_messages
     SET delivered_at=COALESCE(delivered_at,?1),
         read_at=CASE WHEN ?2=1 THEN COALESCE(read_at,?1) ELSE read_at END
@@ -465,10 +507,12 @@ async function markMessagesDeliveredAndRead(env, user, conversation, messages, m
       AND id IN (SELECT value FROM json_each(?4))
       AND (delivered_at IS NULL OR (?2=1 AND read_at IS NULL))
   `).bind(now, markRead ? 1 : 0, conversation.id, JSON.stringify(ids)).run();
+  if (Number(updateResult.meta?.changes || 0) === 0) return false;
   for (const message of incoming) {
     message.delivered_at = message.delivered_at || now;
     if (markRead) message.read_at = message.read_at || now;
   }
+  return true;
 }
 
 // Atualizações de ✓✓ são buscadas por cursor e índice, sem recarregar o histórico.
@@ -982,21 +1026,12 @@ async function sendMessage(request, env, user, ctx) {
   if (user.role === "super_admin") statements.push(env.DB.prepare("UPDATE chat_admin_conversation_meta SET status_override=NULL,updated_at=?,updated_by=? WHERE conversation_id=?").bind(createdAt,user.id,conversation.id));
 
   await env.DB.batch(statements);
-  if (user.role !== "super_admin" && env.CHAT_NOTIFICATIONS && ctx && typeof ctx.waitUntil === "function") {
-    const notification = env.CHAT_NOTIFICATIONS.getByName("admin").fetch("https://chat-notifications.internal/broadcast", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "new_message",
-        conversationId: String(conversation.id),
-        messageId: String(messageId),
-        createdAt: String(createdAt)
-      })
-    }).catch(error => {
-      console.warn("Chat realtime notification failed:", error instanceof Error ? error.message : "unknown error");
-    });
-    ctx.waitUntil(notification);
-  }
+  publishChatRealtimeEvent(
+    env, ctx,
+    user.role === "super_admin" ? "units" : "chat_admin",
+    user.role === "super_admin" ? conversation.user_id : null,
+    { type: "new_message", conversationId: conversation.id, messageId, createdAt }
+  );
   return json({ success: true, messageId });
 
 }
@@ -1006,16 +1041,19 @@ async function handleChat(request, env, user, url, ctx) {
   if (!env.CHAT_MEDIA) throw new ChatError(503, "CHAT_MEDIA_UNAVAILABLE", "O armazenamento de mídia do chat não está configurado.", "configuration");
 
   if (path === "/api/chat/realtime-ticket" && request.method === "POST") {
-    if (user.role !== "super_admin" || user.chat_front !== "chat_admin") {
-      throw new ChatError(403, "CHAT_REALTIME_ADMIN_ONLY", "O canal de notificações é exclusivo do administrador do Chat.", "authorization");
+    const isAdmin = user.role === "super_admin" && user.chat_front === "chat_admin";
+    const isUnit = UNIT_ROLES.has(user.role) && user.chat_front === "units" && !!user.unit_code;
+    if (!isAdmin && !isUnit) {
+      throw new ChatError(403, "CHAT_REALTIME_ROLE_REQUIRED", "A conta não tem permissão para usar o canal em tempo real.", "authorization");
     }
     if (!env.CHAT_NOTIFICATIONS) {
       throw new ChatError(503, "CHAT_REALTIME_UNAVAILABLE", "O canal em tempo real não está configurado.", "configuration");
     }
-    const ticket = await createAdminRealtimeTicket(env, user);
+    const ticket = isAdmin ? await createAdminRealtimeTicket(env, user) : await createUnitRealtimeTicket(env, user);
+    const realtimeUrl = "wss://" + url.host + "/api/chat/realtime?front=" + (isAdmin ? "chat_admin" : "units");
     return json({
       success: true,
-      url: "wss://" + url.host + "/api/chat/realtime",
+      url: realtimeUrl + (isUnit ? "&userId=" + encodeURIComponent(user.id) : ""),
       ticket,
       expiresInSeconds: 60
     });
@@ -1326,8 +1364,17 @@ async function handleChat(request, env, user, url, ctx) {
       conversation.id,
       incremental ? { createdAt: afterAt, id: afterId } : null
     );
+    let messageStatusChanged = false;
     if (messages.length) {
-      await markMessagesDeliveredAndRead(env, user, conversation, messages, markRead);
+      messageStatusChanged = await markMessagesDeliveredAndRead(env, user, conversation, messages, markRead);
+    }
+    if (messageStatusChanged) {
+      publishChatRealtimeEvent(
+        env, ctx,
+        user.role === "super_admin" ? "units" : "chat_admin",
+        user.role === "super_admin" ? conversation.user_id : null,
+        { type: "message_status", conversationId: conversation.id, messageId: messages[messages.length - 1].id, createdAt: nowIso() }
+      );
     }
 
     const rawStatusAfter = url.searchParams.get("statusAfter") || "";
@@ -1392,9 +1439,17 @@ export class ChatNotificationHub extends DurableObject {
   }
 
   async alarm() {
-    let next=null;
-    for(const socket of this.ctx.getWebSockets("admin")){const a=socket.deserializeAttachment()||{},expiry=Number(a.identityExpiresAt||0);if(expiry&&expiry<=Date.now()){try{socket.close(1008,"Identidade expirada");}catch(_){}}else if(expiry&&(!next||expiry<next))next=expiry;}
-    if(next)await this.ctx.storage.setAlarm(next);
+    let next = null;
+    for (const tag of ["admin", "units"]) {
+      for (const socket of this.ctx.getWebSockets(tag)) {
+        const attachment = socket.deserializeAttachment() || {};
+        const expiry = Number(attachment.identityExpiresAt || 0);
+        if (expiry && expiry <= Date.now()) {
+          try { socket.close(1008, "Identidade expirada"); } catch (_) {}
+        } else if (expiry && (!next || expiry < next)) next = expiry;
+      }
+    }
+    if (next) await this.ctx.storage.setAlarm(next);
   }
 
   async fetch(request) {
@@ -1428,20 +1483,28 @@ export class ChatNotificationHub extends DurableObject {
     }
     if (url.pathname === "/broadcast" && request.method === "POST") {
       const event = await request.json().catch(() => ({}));
-      if (event.type !== "new_message" || !event.conversationId || !event.messageId) {
+      const targetFront = event.targetFront || "chat_admin";
+      const targetUserId = event.targetUserId == null ? "" : String(event.targetUserId);
+      if (!["chat_admin", "units"].includes(targetFront) ||
+          !["new_message", "message_status"].includes(event.type) ||
+          !event.conversationId || (event.type === "new_message" && !event.messageId) ||
+          (targetFront === "units" && (!targetUserId || targetUserId.length > 128))) {
         return json({ success: false, error: "Evento do Chat inválido." }, 400);
       }
       const payload = JSON.stringify({
-        type: "new_message",
+        type: event.type,
         conversationId: String(event.conversationId),
-        messageId: String(event.messageId),
+        messageId: event.messageId ? String(event.messageId) : null,
         createdAt: String(event.createdAt || nowIso())
       });
+      const tag = targetFront === "units" ? "units" : "admin";
       let delivered = 0;
-      for (const socket of this.ctx.getWebSockets("admin")) {
+      for (const socket of this.ctx.getWebSockets(tag)) {
         if (socket.readyState !== WebSocket.OPEN) continue;
         const attachment = socket.deserializeAttachment() || {};
-        if (attachment.authenticated !== true || attachment.role !== "super_admin") continue;
+        if (attachment.authenticated !== true || attachment.front !== targetFront) continue;
+        if (targetFront === "chat_admin" && attachment.role !== "super_admin") continue;
+        if (targetFront === "units" && String(attachment.userId) !== targetUserId) continue;
         try {
           socket.send(payload);
           delivered++;
@@ -1455,11 +1518,17 @@ export class ChatNotificationHub extends DurableObject {
         request.headers.get("Upgrade") !== "websocket") {
       return json({ success: false, error: "Rota de notificações em tempo real inválida." }, 404);
     }
+    const front = url.searchParams.get("front") || "chat_admin";
+    const requestedUserId = String(url.searchParams.get("userId") || "");
+    if (!["chat_admin", "units"].includes(front) ||
+        (front === "units" && (!requestedUserId || requestedUserId.length > 128))) {
+      return json({ success: false, error: "Destino do canal em tempo real inválido." }, 400);
+    }
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    this.ctx.acceptWebSocket(server, ["admin"]);
-    server.serializeAttachment({ authenticated: false });
+    this.ctx.acceptWebSocket(server, [front === "units" ? "units" : "admin"]);
+    server.serializeAttachment({ authenticated: false, front, requestedUserId });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -1491,36 +1560,70 @@ export class ChatNotificationHub extends DurableObject {
         try { socket.close(1008, "Ticket inválido"); } catch (_) {}
         return;
       }
-      if (claims.purpose !== "admin-chat-realtime" || !claims.userId || !claims.sessionId ||
+      const unitMode = attachment.front === "units";
+      const expectedFront = unitMode ? "units" : "chat_admin";
+      const expectedPurpose = unitMode ? "unit-chat-realtime" : "admin-chat-realtime";
+      const validIdentity = unitMode
+        ? claims.purpose === expectedPurpose && claims.front === "units" &&
+          UNIT_ROLES.has(claims.role) && !!claims.unitCode &&
+          String(claims.userId || "") === String(attachment.requestedUserId || "")
+        : claims.purpose === expectedPurpose && !!claims.userId && !!claims.sessionId;
+      if (!validIdentity || !claims.userId || !claims.sessionId ||
           !Number.isFinite(claims.expiresAt) || claims.expiresAt < Math.floor(Date.now() / 1000)) {
-        try { socket.close(1008, "Ticket expirado"); } catch (_) {}
+        try { socket.close(1008, "Ticket expirado ou inválido"); } catch (_) {}
         return;
       }
       let session;
       try {
-        const identityMode=!!this.env.CHAT_IDENTITY_TOKEN_SECRET;
-        const identityCol=identityMode?",cs.identity_expires_at":"",identityWhere=identityMode?" AND cs.identity_expires_at>?":"";
-        session=await this.env.DB.prepare("SELECT cs.id"+identityCol+" FROM chat_sessions cs JOIN users u ON u.id=cs.user_id WHERE cs.id=? AND cs.user_id=? AND cs.front='chat_admin' AND cs.expires_at>?"+identityWhere+" AND u.active=1 AND u.role='super_admin' AND u.must_change_password=0").bind(...(identityMode?[String(claims.sessionId),String(claims.userId),nowIso(),nowIso()]:[String(claims.sessionId),String(claims.userId),nowIso()])).first();
+        const identityMode = !!this.env.CHAT_IDENTITY_TOKEN_SECRET;
+        const identityCol = identityMode ? ",cs.identity_expires_at" : "";
+        const identityWhere = identityMode ? " AND cs.identity_expires_at>?" : "";
+        const expectedRole = unitMode ? String(claims.role) : "super_admin";
+        const unitWhere = unitMode ? " AND cs.unit_code=? AND u.unit_code=?" : "";
+        const sessionSql = "SELECT cs.id" + identityCol +
+          " FROM chat_sessions cs JOIN users u ON u.id=cs.user_id" +
+          " WHERE cs.id=? AND cs.user_id=? AND cs.front=? AND cs.expires_at>?" + identityWhere +
+          " AND cs.user_role=? AND u.active=1 AND u.role=? AND u.must_change_password=0" + unitWhere;
+        const bindValues = [
+          String(claims.sessionId), String(claims.userId), expectedFront, nowIso(),
+          ...(identityMode ? [nowIso()] : []),
+          expectedRole, expectedRole,
+          ...(unitMode ? [String(claims.unitCode), String(claims.unitCode)] : [])
+        ];
+        session = await this.env.DB.prepare(sessionSql).bind(...bindValues).first();
       } catch (error) {
-        await activateChatMaintenance(this.env,error);
+        await activateChatMaintenance(this.env, error);
         try { socket.close(1011, "Falha ao validar sessão"); } catch (_) {}
         return;
       }
       if (!session) {
-        try { socket.close(1008, "Sessão administrativa expirada"); } catch (_) {}
+        try { socket.close(1008, "Sessão expirada ou não corresponde à unidade"); } catch (_) {}
         return;
       }
-      for (const other of this.ctx.getWebSockets("admin")) {
-        if (other === socket) continue;
-        const otherAttachment = other.deserializeAttachment() || {};
-        if (otherAttachment.authenticated === true && String(otherAttachment.userId) === String(claims.userId)) {
-          try { other.close(1000, "Conexão substituída por uma nova aba"); } catch (_) {}
+      if (!unitMode) {
+        for (const other of this.ctx.getWebSockets("admin")) {
+          if (other === socket) continue;
+          const otherAttachment = other.deserializeAttachment() || {};
+          if (otherAttachment.authenticated === true && String(otherAttachment.userId) === String(claims.userId)) {
+            try { other.close(1000, "Conexão substituída por uma nova aba"); } catch (_) {}
+          }
         }
       }
-      const identityExpiresAt=session.identity_expires_at?Date.parse(session.identity_expires_at):null;
-      if(identityExpiresAt&&identityExpiresAt<=Date.now()){try{socket.close(1008,"Identidade expirada");}catch(_){}return;}
-      socket.serializeAttachment({authenticated:true,role:"super_admin",userId:String(claims.userId),sessionId:String(claims.sessionId),identityExpiresAt});
-      if(identityExpiresAt)await this.ctx.storage.setAlarm(identityExpiresAt);
+      const identityExpiresAt = session.identity_expires_at ? Date.parse(session.identity_expires_at) : null;
+      if (identityExpiresAt && identityExpiresAt <= Date.now()) {
+        try { socket.close(1008, "Identidade expirada"); } catch (_) {}
+        return;
+      }
+      socket.serializeAttachment({
+        authenticated: true,
+        front: expectedFront,
+        role: expectedRole,
+        userId: String(claims.userId),
+        sessionId: String(claims.sessionId),
+        unitCode: unitMode ? String(claims.unitCode) : null,
+        identityExpiresAt
+      });
+      if (identityExpiresAt) await this.ctx.storage.setAlarm(identityExpiresAt);
       try { socket.send(JSON.stringify({ type: "connected" })); } catch (_) {}
       return;
     }
@@ -1649,6 +1752,17 @@ export default {
       }
       if (!env.CHAT_NOTIFICATIONS) {
         return json({ success: false, error: "O canal em tempo real não está configurado.", code: "CHAT_REALTIME_UNAVAILABLE" }, 503);
+      }
+      const front = url.searchParams.get("front") || "chat_admin";
+      if (front === "units") {
+        const userId = String(url.searchParams.get("userId") || "");
+        if (!userId || userId.length > 128) {
+          return json({ success: false, error: "Identidade da unidade inválida.", code: "CHAT_REALTIME_UNIT_REQUIRED" }, 400);
+        }
+        return env.CHAT_NOTIFICATIONS.getByName("unit:" + userId).fetch(request);
+      }
+      if (front !== "chat_admin") {
+        return json({ success: false, error: "Destino do canal em tempo real inválido." }, 400);
       }
       return env.CHAT_NOTIFICATIONS.getByName("admin").fetch(request);
     }

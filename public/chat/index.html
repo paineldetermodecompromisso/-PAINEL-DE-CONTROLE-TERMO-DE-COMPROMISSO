@@ -444,16 +444,23 @@ function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)
     socket.addEventListener("open",()=>{realtimeReconnectDelay=2000;try{socket.send(JSON.stringify({type:"authenticate",ticket:ticketData.ticket}));}catch(_){socket.close();}});
     socket.addEventListener("message",event=>{
      let payload;try{payload=JSON.parse(String(event.data||""));}catch(_){return;}
-     if(payload.type==="connected"){realtimeReconnectDelay=2000;return;}
-     if(payload.type!=="new_message"||!payload.messageId||!payload.conversationId)return;
-     const messageId=String(payload.messageId),conversationId=String(payload.conversationId);
-     if(alertedIncomingMessageIds.has(messageId))return;
-     alertedIncomingMessageIds.add(messageId);realtimeAlertedConversationIds.add(conversationId);
-     playIncomingMessageSound();
-     if(document.visibilityState==="visible"){
-      loadConversations();
-      if(selected&&String(selected.id)===conversationId)refreshMessages(true);
+     if(payload.type==="connected"){
+      realtimeReconnectDelay=2000;
+      if(document.visibilityState==="visible")loadConversations();
+      if(document.visibilityState==="visible"&&selected)refreshMessages(true);
+      return;
      }
+     if(!["new_message","message_status"].includes(payload.type)||!payload.conversationId)return;
+     const conversationId=String(payload.conversationId);
+     if(payload.type==="new_message"){
+      if(!payload.messageId)return;
+      const messageId=String(payload.messageId);
+      if(alertedIncomingMessageIds.has(messageId))return;
+      alertedIncomingMessageIds.add(messageId);realtimeAlertedConversationIds.add(conversationId);
+      playIncomingMessageSound();
+      if(document.visibilityState==="visible")loadConversations();
+     }
+     if(document.visibilityState==="visible"&&selected&&String(selected.id)===conversationId)refreshMessages(true);
     });
     socket.addEventListener("close",()=>{if(realtimeSocket===socket)realtimeSocket=null;scheduleRealtimeReconnect();});
     socket.addEventListener("error",()=>{try{socket.close();}catch(_){}});
@@ -753,10 +760,11 @@ async function confirmDeleteQuickReply(){
   if(poll){clearInterval(poll);poll=null;}
   if(messagePoll){clearInterval(messagePoll);messagePoll=null;}
  }
+ function chatRealtimeConnected(){return !!realtimeSocket&&realtimeSocket.readyState===WebSocket.OPEN;}
  function startPolling(){
   if(!adminAuthReady||chatMaintenanceActive||document.visibilityState!=="visible")return;
-  if(!poll)poll=setInterval(()=>{if(document.visibilityState==="visible")loadConversations();},8000);
-  if(!messagePoll)messagePoll=setInterval(()=>{if(document.visibilityState==="visible"&&selected)refreshMessages(true);},1500);
+  if(!poll)poll=setInterval(()=>{if(document.visibilityState==="visible"&&!chatRealtimeConnected())loadConversations();},60000);
+  if(!messagePoll)messagePoll=setInterval(()=>{if(document.visibilityState==="visible"&&selected&&!chatRealtimeConnected())refreshMessages(true);},10000);
  }
  function isEmojiOnlyText(value){const text=String(value||"").trim();return !!text&&/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\uFE0F|\u200D|\u20E3|\s|[0-9#*])+$/u.test(text)&&/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u.test(text);}
 let adminMessagesFollowCleanup=null;

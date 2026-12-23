@@ -142,7 +142,7 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
     }
     return data;
   };
-  let conversation=null,conversationChecked=false,conversationCreatedForPendingSend=false,poll=null,unreadPoll=null,unreadInFlight=false,incomingAdminMessagePoll=null,incomingAdminMessageInFlight=false,incomingAdminMessageBaselineReady=false,incomingAdminMessageCursor=null,incomingAdminMessageIds=new Set(),incomingAdminSoundUnlocked=false,incomingAdminSoundPending=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="",messagesInFlight=false;const audioControls=new Map();let lastDrawSignature="";const incomingAdminSoundGate=window.__CHAT_AUDIO_UNLOCKER__||null;const incomingAdminMessageSound=incomingAdminSoundGate?incomingAdminSoundGate.audio:new Audio("/chat/assets/spy-alert-ui-sounds.mp3");incomingAdminMessageSound.preload="auto";incomingAdminMessageSound.volume=.85;
+  let conversation=null,conversationChecked=false,conversationCreatedForPendingSend=false,poll=null,unreadPoll=null,unreadInFlight=false,incomingAdminMessagePoll=null,incomingAdminMessageInFlight=false,incomingAdminMessageBaselineReady=false,incomingAdminMessageCursor=null,incomingAdminMessageIds=new Set(),incomingAdminSoundUnlocked=false,incomingAdminSoundPending=false,recorder=null,stream=null,analyser=null,audioContext=null,sourceNode=null,animFrame=0,chunks=[],busy=false,images=[],audioBlob=null,audioUrl=null,known=new Set(),cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="",messagesInFlight=false,unreadCount=0,realtimeSocket=null,realtimeConnecting=false,realtimeReconnectTimer=null,realtimeReconnectDelay=2000;const audioControls=new Map();let lastDrawSignature="";const incomingAdminSoundGate=window.__CHAT_AUDIO_UNLOCKER__||null;const incomingAdminMessageSound=incomingAdminSoundGate?incomingAdminSoundGate.audio:new Audio("/chat/assets/spy-alert-ui-sounds.mp3");incomingAdminMessageSound.preload="auto";incomingAdminMessageSound.volume=.85;
   const stickers=["🙂","😀","😃","😄","😁","😆","😂","🤣","😊","😉","😍","🥰","😘","😎","🤔","😐","😴","😭","😡","😮","🥳","🤗","🙏","👏","👍","👎","🤝","💪","❤️","🧡","💛","💚","💙","💜","🖤","💯","🔥","✨","🎉","🎊","✅","☑️","❗","⚠️","📌","📄","📷","💬","👋","🙌","🤞","👌","🫡","💐","🌹","☀️","🌟","🚀","🛡️","🏛️","📢","🔔"];
   for(let i=0;i<48;i++){const bar=document.createElement("span");$("tcChatLiveWave").appendChild(bar);}
   stickers.forEach(s=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.setAttribute("aria-label","Inserir "+s);b.addEventListener("click",()=>insertSticker(s));$("tcChatStickerTray").appendChild(b);});
@@ -231,7 +231,7 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
     }catch(_){return false;}
   }
   function isAppSessionActive(){const main=document.getElementById("mainContent");return !!main&&getComputedStyle(main).display!=="none"&&localStorage.getItem("sistemaLogado")==="true";}
-  function setUnreadBadge(value){const count=Math.max(0,Number(value)||0);const badge=launch.querySelector(".tc-chat-unread-badge");badge.textContent=count>99?"99+":String(count);launch.classList.toggle("has-unread",count>0);launch.setAttribute("aria-label",count>0?"Abrir chat — "+count+" mensagem(ns) não lida(s)":"Abrir chat com o administrador");}
+  function setUnreadBadge(value){const count=Math.max(0,Number(value)||0);unreadCount=count;const badge=launch.querySelector(".tc-chat-unread-badge");badge.textContent=count>99?"99+":String(count);launch.classList.toggle("has-unread",count>0);launch.setAttribute("aria-label",count>0?"Abrir chat — "+count+" mensagem(ns) não lida(s)":"Abrir chat com o administrador");}
   function collectNewAdminIncomingChatMessages(incoming,notifiedIds){
     const knownIds=new Set(Array.from(notifiedIds||[],id=>String(id)));
     return (incoming||[]).filter(message=>message&&message.id!=null&&message.sender_role==="super_admin"&&!knownIds.has(String(message.id)));
@@ -277,30 +277,103 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
     if(incomingAdminSoundPending){incomingAdminSoundPending=false;playIncomingAdminMessageSound();}
   }
   async function checkIncomingAdminMessages(){
-    if((chatMaintenanceState&&chatMaintenanceState.active)||!isAppSessionActive()||incomingAdminMessageInFlight)return;
-    incomingAdminMessageInFlight=true;
-    try{
-      const existing=await ensureConversation(false);
-      if(!existing){conversationChecked=false;return;}
-      const params=new URLSearchParams({conversationId:conversation.id,read:"0"});
-      if(incomingAdminMessageCursor){
-        params.set("afterAt",incomingAdminMessageCursor.createdAt);
-        params.set("afterId",incomingAdminMessageCursor.id||"");
+    if ((chatMaintenanceState && chatMaintenanceState.active) || !isAppSessionActive() || incomingAdminMessageInFlight) return;
+    incomingAdminMessageInFlight = true;
+    const markRead = overlay.style.display === "flex";
+    try {
+      const existing = await ensureConversation(false);
+      if (!existing) { conversationChecked = false; return; }
+      const params = new URLSearchParams({ conversationId: conversation.id, read: markRead ? "1" : "0" });
+      if (incomingAdminMessageCursor) {
+        params.set("afterAt", incomingAdminMessageCursor.createdAt);
+        params.set("afterId", incomingAdminMessageCursor.id || "");
       }
-      const data=await api("/api/chat/messages?"+params.toString());
-      const incoming=Array.isArray(data.messages)?data.messages:[];
-      if(incomingAdminMessageBaselineReady){
-        const fresh=collectNewAdminIncomingChatMessages(incoming,incomingAdminMessageIds);
-        if(fresh.length)playIncomingAdminMessageSound();
-      }else incomingAdminMessageBaselineReady=true;
+      const data = await api("/api/chat/messages?" + params.toString());
+      const incoming = Array.isArray(data.messages) ? data.messages : [];
+      const fresh = incomingAdminMessageBaselineReady
+        ? collectNewAdminIncomingChatMessages(incoming, incomingAdminMessageIds)
+        : [];
+      if (fresh.length) {
+        playIncomingAdminMessageSound();
+        if (!markRead) setUnreadBadge(unreadCount + fresh.length);
+      } else {
+        incomingAdminMessageBaselineReady = true;
+      }
       rememberIncomingAdminMessageIds(incoming);
-      if(data.messageCursor)incomingAdminMessageCursor=data.messageCursor;
-      else if(incoming.length){
-        const last=incoming[incoming.length-1];
-        if(last&&last.created_at&&last.id!=null)incomingAdminMessageCursor={createdAt:last.created_at,id:last.id};
+      if (data.messageCursor) incomingAdminMessageCursor = data.messageCursor;
+      else if (incoming.length) {
+        const last = incoming[incoming.length - 1];
+        if (last && last.created_at && last.id != null) {
+          incomingAdminMessageCursor = { createdAt: last.created_at, id: last.id };
+        }
       }
-    }catch(_){}
-    finally{incomingAdminMessageInFlight=false;}
+      if (markRead) {
+        mergeMessageBatch(incoming, data.statusUpdates || []);
+        draw(loadedMessages);
+        setUnreadBadge(0);
+      }
+    } catch (_) {
+    } finally {
+      incomingAdminMessageInFlight = false;
+    }
+  }
+  function unitRealtimeConnected() {
+    return !!realtimeSocket && realtimeSocket.readyState === WebSocket.OPEN;
+  }
+  function scheduleUnitRealtimeReconnect() {
+    if (!isAppSessionActive() || (chatMaintenanceState && chatMaintenanceState.active) ||
+        document.visibilityState !== "visible" || realtimeReconnectTimer) return;
+    const delay = realtimeReconnectDelay;
+    realtimeReconnectDelay = Math.min(30000, Math.round(realtimeReconnectDelay * 1.8));
+    realtimeReconnectTimer = setTimeout(() => {
+      realtimeReconnectTimer = null;
+      connectUnitRealtime();
+    }, delay);
+  }
+  async function connectUnitRealtime() {
+    if (!isAppSessionActive() || (chatMaintenanceState && chatMaintenanceState.active) ||
+        document.visibilityState !== "visible" || realtimeConnecting ||
+        (realtimeSocket && (realtimeSocket.readyState === WebSocket.CONNECTING || realtimeSocket.readyState === WebSocket.OPEN))) return;
+    realtimeConnecting = true;
+    try {
+      const ticketData = await api("/api/chat/realtime-ticket", { method: "POST" });
+      if (!ticketData.url || !ticketData.ticket) throw new Error("Ticket do canal em tempo real inválido.");
+      const socket = new WebSocket(ticketData.url);
+      realtimeSocket = socket;
+      socket.addEventListener("open", () => {
+        realtimeReconnectDelay = 2000;
+        try { socket.send(JSON.stringify({ type: "authenticate", ticket: ticketData.ticket })); }
+        catch (_) { socket.close(); }
+      });
+      socket.addEventListener("message", event => {
+        let payload;
+        try { payload = JSON.parse(String(event.data || "")); } catch (_) { return; }
+        if (payload.type === "connected") {
+          realtimeReconnectDelay = 2000;
+          if (overlay.style.display === "flex") refresh(true, true).catch(error => notice(error.message));
+          checkIncomingAdminMessages();
+          return;
+        }
+        if (payload.type === "new_message" && payload.conversationId) {
+          if (conversation && String(conversation.id) !== String(payload.conversationId)) return;
+          checkIncomingAdminMessages();
+          return;
+        }
+        if (payload.type === "message_status" && overlay.style.display === "flex" &&
+            conversation && String(conversation.id) === String(payload.conversationId)) {
+          refresh(true, true).catch(error => notice(error.message));
+        }
+      });
+      socket.addEventListener("close", () => {
+        if (realtimeSocket === socket) realtimeSocket = null;
+        scheduleUnitRealtimeReconnect();
+      });
+      socket.addEventListener("error", () => { try { socket.close(); } catch (_) {} });
+    } catch (_) {
+      scheduleUnitRealtimeReconnect();
+    } finally {
+      realtimeConnecting = false;
+    }
   }
   async function updateUnread(){if((chatMaintenanceState&&chatMaintenanceState.active)||document.visibilityState!=="visible"||!isAppSessionActive()||unreadInFlight)return;unreadInFlight=true;try{const d=await api("/api/chat/unread");setUnreadBadge(d.unreadCount);}catch(_){}finally{unreadInFlight=false;}}
   function mergeMessageBatch(incoming,statusUpdates){
@@ -346,7 +419,7 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
       if(existing){await refresh(true,false);notice("");}
       else{draw([]);notice("Envie uma mensagem para iniciar o atendimento com Yuri Cruz.");}
       if(poll)clearInterval(poll);
-      poll=setInterval(()=>{if(document.visibilityState==="visible"&&overlay.style.display==="flex")refresh(true,true).catch(e=>notice(e.message));},1500);
+      poll=setInterval(()=>{if(document.visibilityState==="visible"&&overlay.style.display==="flex"&&!unitRealtimeConnected())refresh(true,true).catch(e=>notice(e.message));},15000);
       $("tcChatDraft").focus();
     }catch(e){
       if(e.code==="CHAT_MAINTENANCE"){showChatMaintenanceScreen(e.maintenance||chatMaintenanceState||{active:true});return;}
@@ -447,11 +520,23 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
     if(document.visibilityState!=="visible")return;
     if(incomingAdminSoundGate)incomingAdminSoundGate.flushPending();
     else if(incomingAdminSoundPending&&incomingAdminSoundUnlocked){incomingAdminSoundPending=false;playIncomingAdminMessageSound();}
-    if(overlay.style.display==="flex")refresh(true,true).catch(e=>notice(e.message));
-    else updateUnread();
+    connectUnitRealtime();
     checkIncomingAdminMessages();
   });
-  updateUnread();checkIncomingAdminMessages();
-  incomingAdminMessagePoll=setInterval(checkIncomingAdminMessages,5000);
-  unreadPoll=setInterval(()=>{if(document.visibilityState!=="visible")return;if(!isAppSessionActive()){if(overlay.style.display==="flex")close();else if(poll){clearInterval(poll);poll=null;}return;}if(overlay.style.display!=="flex")updateUnread();},10000);
+  window.addEventListener("pagehide",()=>{
+    if(realtimeReconnectTimer){clearTimeout(realtimeReconnectTimer);realtimeReconnectTimer=null;}
+    if(realtimeSocket){const socket=realtimeSocket;realtimeSocket=null;try{socket.close(1000,"Chat encerrado");}catch(_){}}
+  });
+  window.addEventListener("pageshow",()=>{if(document.visibilityState==="visible")connectUnitRealtime();});
+  updateUnread();
+  checkIncomingAdminMessages();
+  connectUnitRealtime();
+  incomingAdminMessagePoll=setInterval(()=>{
+    if(document.visibilityState==="visible"&&!unitRealtimeConnected())checkIncomingAdminMessages();
+  },60000);
+  unreadPoll=setInterval(()=>{
+    if(document.visibilityState!=="visible")return;
+    if(!isAppSessionActive()){if(overlay.style.display==="flex")close();else if(poll){clearInterval(poll);poll=null;}return;}
+    if(overlay.style.display!=="flex"&&!unitRealtimeConnected())updateUnread();
+  },60000);
 })();
