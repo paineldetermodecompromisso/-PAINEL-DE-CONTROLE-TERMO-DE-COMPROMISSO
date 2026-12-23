@@ -111,6 +111,85 @@ async function sha256(value) {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))]
     .map((value) => value.toString(16).padStart(2, "0")).join("");
 }
+
+const CHAT_PUSH_VAPID_PUBLIC_KEY = "BNrxeLy6rgHPiM-WMuXoIVBYXaeFV4I1ot4JdHOdK1oIAnM_ldv9cbCteOmshLQ5bwEVXU7xaQ47c30s7irECJw";
+const CHAT_PUSH_VAPID_SUBJECT = "https://paineltermocompromisso.vercel.app/";
+const CHAT_PUSH_MAX_SUBSCRIPTIONS = 5;
+function concatChatPushBytes(...parts) {
+  const output = new Uint8Array(parts.reduce((n,p)=>n+p.length,0)); let offset=0;
+  for(const part of parts){output.set(part,offset);offset+=part.length;} return output;
+}
+async function chatPushHkdfExtract(salt,ikm){
+  const key=await crypto.subtle.importKey("raw",salt,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC",key,ikm));
+}
+async function chatPushHkdfExpand(prk,info,length){
+  const key=await crypto.subtle.importKey("raw",prk,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  let previous=new Uint8Array(0),blocks=[],total=0;
+  for(let counter=1;total<length;counter++){
+    if(counter>255)throw new Error("Web Push HKDF output is too large.");
+    previous=new Uint8Array(await crypto.subtle.sign("HMAC",key,concatChatPushBytes(previous,info,Uint8Array.of(counter))));
+    blocks.push(previous);total+=previous.length;
+  }
+  return concatChatPushBytes(...blocks).slice(0,length);
+}
+function allowedChatPushEndpoint(value){
+  try{
+    const endpoint=new URL(value),host=endpoint.hostname.toLowerCase();
+    return endpoint.protocol==="https:"&&(!endpoint.port||endpoint.port==="443")&&!endpoint.username&&!endpoint.password&&
+      (host==="fcm.googleapis.com"||host==="updates.push.services.mozilla.com"||host.endsWith(".push.services.mozilla.com")||
+       host==="web.push.apple.com"||host==="notify.windows.com"||host.endsWith(".notify.windows.com"));
+  }catch(_){return false;}
+}
+async function createChatPushVapidToken(audience,env){
+  const privateKeyValue=String(env.CHAT_PUSH_VAPID_PRIVATE_KEY||"");
+  if(!privateKeyValue)throw new Error("Chat Push VAPID private key is not configured.");
+  const publicKey=String(env.CHAT_PUSH_VAPID_PUBLIC_KEY||CHAT_PUSH_VAPID_PUBLIC_KEY);
+  const header=encodeBase64Url(new TextEncoder().encode(JSON.stringify({typ:"JWT",alg:"ES256"})));
+  const claims=encodeBase64Url(new TextEncoder().encode(JSON.stringify({aud:audience,exp:Math.floor(Date.now()/1000)+43200,sub:CHAT_PUSH_VAPID_SUBJECT})));
+  const signingInput=header+"."+claims;
+  const key=await crypto.subtle.importKey("pkcs8",decodeBase64Url(privateKeyValue),{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+  const signature=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,new TextEncoder().encode(signingInput));
+  return {token:signingInput+"."+encodeBase64Url(new Uint8Array(signature)),publicKey};
+}
+async function sendChatWebPush(subscription,payload,env){
+  const endpoint=new URL(subscription.endpoint);
+  if(!allowedChatPushEndpoint(endpoint.href))throw new Error("Web Push endpoint is not allowed.");
+  const userPublicKey=decodeBase64Url(subscription.keys.p256dh),authSecret=decodeBase64Url(subscription.keys.auth);
+  if(userPublicKey.length!==65||authSecret.length!==16)throw new Error("Web Push subscription keys are invalid.");
+  const serverKeyPair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+  const serverPublicKey=new Uint8Array(await crypto.subtle.exportKey("raw",serverKeyPair.publicKey));
+  const importedUserKey=await crypto.subtle.importKey("raw",userPublicKey,{name:"ECDH",namedCurve:"P-256"},false,[]);
+  const sharedSecret=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:importedUserKey},serverKeyPair.privateKey,256));
+  const authPrk=await chatPushHkdfExtract(authSecret,sharedSecret);
+  const info=concatChatPushBytes(new TextEncoder().encode("WebPush: info\0"),userPublicKey,serverPublicKey);
+  const inputKeyMaterial=await chatPushHkdfExpand(authPrk,info,32);
+  const salt=crypto.getRandomValues(new Uint8Array(16)),contentPrk=await chatPushHkdfExtract(salt,inputKeyMaterial);
+  const contentKey=await chatPushHkdfExpand(contentPrk,new TextEncoder().encode("Content-Encoding: aes128gcm\0"),16);
+  const nonce=await chatPushHkdfExpand(contentPrk,new TextEncoder().encode("Content-Encoding: nonce\0"),12);
+  const aesKey=await crypto.subtle.importKey("raw",contentKey,{name:"AES-GCM"},false,["encrypt"]);
+  const plaintext=concatChatPushBytes(new TextEncoder().encode(JSON.stringify(payload)),Uint8Array.of(2));
+  const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,tagLength:128},aesKey,plaintext));
+  const body=concatChatPushBytes(salt,Uint8Array.of(0,0,16,0,serverPublicKey.length),serverPublicKey,ciphertext);
+  const vapid=await createChatPushVapidToken(endpoint.origin,env);
+  return fetch(endpoint.href,{method:"POST",headers:{
+    Authorization:"vapid t="+vapid.token+", k="+vapid.publicKey,
+    "Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream",TTL:"86400",Urgency:"high"
+  },body});
+}
+async function sendChatPushNotifications(hub,payload){
+  const env=hub.env||{};if(!env.CHAT_PUSH_VAPID_PRIVATE_KEY)return {sent:0,skipped:true};
+  const subscriptions=await hub.ctx.storage.list({prefix:"push:"});let sent=0;
+  await Promise.all([...subscriptions.entries()].map(async([key,subscription])=>{
+    try{
+      const response=await sendChatWebPush(subscription,payload,env);
+      if(response.status===404||response.status===410){await hub.ctx.storage.delete(key);return;}
+      if(response.ok)sent++;else console.warn("Chat Web Push provider rejected a notification:",response.status);
+    }catch(error){console.warn("Chat Web Push delivery failed:",error instanceof Error?error.message:"unknown error");}
+  }));
+  return {sent,skipped:false};
+}
+
 function parseCookies(request) {
   const raw = request.headers.get("cookie") || "";
   const parsed = {};
@@ -1058,6 +1137,26 @@ async function handleChat(request, env, user, url, ctx) {
       expiresInSeconds: 60
     });
   }
+  if (path === "/api/chat/push-subscription" && ["GET","POST","DELETE"].includes(request.method)) {
+    const isAdmin=user.role==="super_admin"&&user.chat_front==="chat_admin";
+    const isUnit=UNIT_ROLES.has(user.role)&&user.chat_front==="units"&&!!user.unit_code;
+    if(!isAdmin&&!isUnit)throw new ChatError(403,"CHAT_PUSH_ROLE_REQUIRED","A conta não tem permissão para ativar notificações.","authorization");
+    if(!env.CHAT_NOTIFICATIONS)throw new ChatError(503,"CHAT_PUSH_UNAVAILABLE","O serviço de notificações não está configurado.","configuration");
+    const body=request.method==="POST"||request.method==="DELETE"?await request.json().catch(()=>({})):{};
+    const endpoint=request.method==="GET"?String(url.searchParams.get("endpoint")||""):String(body.endpoint||body.subscription?.endpoint||"");
+    if(!endpoint||endpoint.length>2048||!allowedChatPushEndpoint(endpoint))throw new ChatError(400,"CHAT_PUSH_ENDPOINT_INVALID","Inscrição de notificações inválida.","validation");
+    const target=env.CHAT_NOTIFICATIONS.getByName(isAdmin?"admin":"unit:"+String(user.id));
+    let targetPath="/push/status?endpoint="+encodeURIComponent(endpoint),payload=null;
+    if(request.method==="POST"){targetPath="/push/subscribe";payload={subscription:body.subscription};}
+    else if(request.method==="DELETE"){targetPath="/push/unsubscribe";payload={endpoint};}
+    const response=await target.fetch("https://chat-notifications.internal"+targetPath,{
+      method:request.method==="GET"?"GET":"POST",
+      headers:payload?{"content-type":"application/json"}:{},
+      body:payload?JSON.stringify(payload):undefined
+    });
+    return new Response(response.body,{status:response.status,headers:response.headers});
+  }
+
 
 
 
@@ -1436,6 +1535,15 @@ async function drainChatMediaCleanupQueue(env, request = null, limit = 500) {
 export class ChatNotificationHub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.env = env;
+  }
+
+  async sendPush(payload) {
+    try { return await sendChatPushNotifications(this, payload); }
+    catch (error) {
+      console.warn("Chat Push notification fan-out failed:", error instanceof Error ? error.message : "unknown error");
+      return { sent: 0, skipped: false };
+    }
   }
 
   async alarm() {
@@ -1481,6 +1589,33 @@ export class ChatNotificationHub extends DurableObject {
       await this.ctx.storage.put(CHAT_MAINTENANCE_STORAGE_KEY,next);
       return json({success:true,maintenance:next});
     }
+    if (url.pathname === "/push/subscribe" && request.method === "POST") {
+      const body=await request.json().catch(()=>({})),subscription=body.subscription||{};
+      const endpoint=String(subscription.endpoint||""),keys=subscription.keys||{};
+      const p256dh=String(keys.p256dh||""),auth=String(keys.auth||"");
+      if(!allowedChatPushEndpoint(endpoint)||endpoint.length>2048||p256dh.length>256||auth.length>128)return json({success:false,error:"Inscrição de notificações inválida."},400);
+      try{if(decodeBase64Url(p256dh).length!==65||decodeBase64Url(auth).length!==16)return json({success:false,error:"Chaves da inscrição inválidas."},400);}
+      catch(_){return json({success:false,error:"Chaves da inscrição inválidas."},400);}
+      const key="push:"+await sha256(endpoint),existing=await this.ctx.storage.get(key);
+      if(!existing){const current=await this.ctx.storage.list({prefix:"push:"});if(current.size>=CHAT_PUSH_MAX_SUBSCRIPTIONS)return json({success:false,error:"Este usuário já possui o limite de dispositivos com notificações ativas."},429);}
+      await this.ctx.storage.put(key,{endpoint,keys:{p256dh,auth},updatedAt:nowIso()});
+      return json({success:true,active:true});
+    }
+    if(url.pathname==="/push/status"&&request.method==="GET"){
+      const endpoint=String(url.searchParams.get("endpoint")||"");
+      if(!allowedChatPushEndpoint(endpoint)||endpoint.length>2048)return json({success:false,error:"Inscrição de notificações inválida."},400);
+      return json({success:true,active:!!(await this.ctx.storage.get("push:"+await sha256(endpoint)))});
+    }
+    if(url.pathname==="/push/unsubscribe"&&request.method==="POST"){
+      const body=await request.json().catch(()=>({})),endpoint=String(body.endpoint||"");
+      if(!allowedChatPushEndpoint(endpoint)||endpoint.length>2048)return json({success:false,error:"Inscrição de notificações inválida."},400);
+      await this.ctx.storage.delete("push:"+await sha256(endpoint));return json({success:true,active:false});
+    }
+    if(url.pathname==="/push/clear"&&request.method==="POST"){
+      const current=await this.ctx.storage.list({prefix:"push:"});
+      if(current.size)await this.ctx.storage.delete([...current.keys()]);
+      return json({success:true,removed:current.size});
+    }
     if (url.pathname === "/broadcast" && request.method === "POST") {
       const event = await request.json().catch(() => ({}));
       const targetFront = event.targetFront || "chat_admin";
@@ -1512,6 +1647,16 @@ export class ChatNotificationHub extends DurableObject {
           try { socket.close(1011, "Falha ao enviar aviso"); } catch (_) {}
         }
       }
+      if(event.type==="new_message"){
+        const pushTask=this.sendPush({
+          type:"CHAT_NEW_MESSAGE",front:targetFront,conversationId:String(event.conversationId),
+          messageId:String(event.messageId),title:"Nova mensagem no chat",
+          body:"Você recebeu uma nova mensagem. Abra o chat para visualizar.",
+          url:targetFront==="chat_admin"?"/chat/":"/unidades/"
+        });
+        if(typeof this.ctx.waitUntil==="function")this.ctx.waitUntil(pushTask);else await pushTask;
+      }
+
       return json({ success: true, delivered });
     }
     if (!["/realtime", "/api/chat/realtime"].includes(url.pathname) || request.method !== "GET" ||
@@ -1788,8 +1933,18 @@ export default {
         if (!CHAT_FRONTS.has(front)) throw new ChatError(400, "CHAT_FRONT_REQUIRED", "Informe a área do chat.", "front");
         const cookieName = expectedChatCookie(front);
         const token = parseCookies(request)[cookieName] || "";
-        if (token) await env.DB.prepare("DELETE FROM chat_sessions WHERE token_hash=? AND front=?").bind(await sha256(token), front).run();
-        return json({ success: true }, 200, { "set-cookie": cookieHeader(cookieName, "", 0) });
+        if(token){
+          const tokenHash=await sha256(token);
+          const session=await env.DB.prepare("SELECT user_id FROM chat_sessions WHERE token_hash=? AND front=?").bind(tokenHash,front).first();
+          await env.DB.prepare("DELETE FROM chat_sessions WHERE token_hash=? AND front=?").bind(tokenHash,front).run();
+          if(session&&session.user_id&&env.CHAT_NOTIFICATIONS){
+            try{
+              const target=env.CHAT_NOTIFICATIONS.getByName(front==="chat_admin"?"admin":"unit:"+String(session.user_id));
+              await target.fetch("https://chat-notifications.internal/push/clear",{method:"POST"});
+            }catch(_){}
+          }
+        }
+        return json({success:true},200,{"set-cookie":cookieHeader(cookieName,"",0)});
       }
       const user = await getChatSession(request, env);
       authenticatedUser = user;

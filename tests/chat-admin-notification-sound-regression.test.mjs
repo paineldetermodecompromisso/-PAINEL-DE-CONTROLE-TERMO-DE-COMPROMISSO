@@ -118,13 +118,16 @@ test("a função de confirmação não colide com o parâmetro booleano do callb
 });
 
 
-test("a Central continua atualizando listas e conversas e tocando sons em aba oculta", () => {
+test("a Central prioriza WebSocket/Push e mantém polling apenas como fallback visível", () => {
   assert.ok(html.includes("if(!adminAuthReady||listPollBusy)return false;"));
   assert.ok(html.includes("if(!selected||messagePollBusy)return;"));
-  assert.ok(html.includes("setInterval(()=>loadConversations(),8000)"));
-  assert.ok(html.includes("setInterval(()=>{if(selected)refreshMessages(true);},1500)"));
   assert.ok(html.includes('if(!chatNotificationSoundEnabled)return;'));
   assert.ok(html.includes('incomingMessageSoundGate.requestPlay()'));
+  assert.ok(html.includes('window.ChatPush.sync(chatPushButton,"chat_admin",renewChatSession)'));
+  assert.ok(html.includes('window.addEventListener("chat-push-message"'));
+  assert.ok(html.includes('if(document.visibilityState==="visible"||!window.ChatPush||!window.ChatPush.isEnabled())playIncomingMessageSound();'));
+  assert.ok(!html.includes("setInterval(()=>loadConversations(),8000)"));
+  assert.ok(!html.includes("setInterval(()=>{if(selected)refreshMessages(true);},1500)"));
   assert.ok(!html.includes('if(!selected||document.visibilityState!=="visible"||messagePollBusy)return;'));
   assert.ok(!html.includes('if(!adminAuthReady||document.visibilityState!=="visible"||listPollBusy)return false;'));
 });

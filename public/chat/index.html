@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><script src="/shared/chat-audio-unlock.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><script src="/shared/chat-audio-unlock.js"></script><script src="/shared/chat-push.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
 <link rel="shortcut icon" type="image/png" href="https://logo-seap.vercel.app/logo.png">
 <link rel="apple-touch-icon" href="https://logo-seap.vercel.app/logo.png">
 
@@ -215,7 +215,7 @@ input,textarea,select,[contenteditable="true"],[contenteditable=""]{-webkit-user
 .tools .quick-reply-manage-toggle:disabled{opacity:.48;cursor:not-allowed;transform:none;box-shadow:none}
 </style>
 </head><body>
-<div class="page"><header class="header"><div><h1>Central do Chat Geral</h1><p>SEAP Maranhão · Atendimento centralizado por Yuri Cruz</p></div><div class="auth-page-actions"><button id="toggleChatSound" class="auth-nav-button" type="button" aria-label="Som ativado. Clique para desativar os alertas sonoros." aria-pressed="true" title="Som ativado. Clique para desativar os alertas sonoros."><svg class="chat-sound-bell" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/><path class="chat-sound-slash" d="M4 4 20 20"/></svg></button><button id="openCompletedConversations" class="auth-nav-button auth-nav-conversations" type="button" aria-haspopup="dialog" aria-controls="completedConversationsModal" style="display:none">▣ CONVERSAS</button></div></header>
+<div class="page"><header class="header"><div><h1>Central do Chat Geral</h1><p>SEAP Maranhão · Atendimento centralizado por Yuri Cruz</p></div><div class="auth-page-actions"><button id="toggleChatSound" class="auth-nav-button" type="button" aria-label="Som ativado. Clique para desativar os alertas sonoros." aria-pressed="true" title="Som ativado. Clique para desativar os alertas sonoros."><svg class="chat-sound-bell" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/><path class="chat-sound-slash" d="M4 4 20 20"/></svg></button><button id="enableChatPushNotifications" class="auth-nav-button" type="button" aria-pressed="false" title="Ativar avisos do chat mesmo com a Central minimizada">🔔 AVISOS</button><button id="openCompletedConversations" class="auth-nav-button auth-nav-conversations" type="button" aria-haspopup="dialog" aria-controls="completedConversationsModal" style="display:none">▣ CONVERSAS</button></div></header>
 <section id="overviewCards" class="overview-cards" aria-label="Resumo do atendimento">
  <div class="overview-card"><span>CONVERSAS</span><strong id="overviewTotal">0</strong></div>
  <div class="overview-card"><span>PENDENTES</span><strong id="overviewPending">0</strong></div>
@@ -427,8 +427,17 @@ function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)
    const fresh=collectNewIncomingChatMessages(incoming,loadedMessages,alertedIncomingMessageIds);
    if(!fresh.length)return;
    fresh.forEach(message=>alertedIncomingMessageIds.add(String(message.id)));
-   playIncomingMessageSound();
+   if(document.visibilityState==="visible"||!window.ChatPush||!window.ChatPush.isEnabled())playIncomingMessageSound();
   }
+  function handleIncomingRealtimeAlert(messageId,conversationId){
+   const id=String(messageId||"");
+   if(!id||alertedIncomingMessageIds.has(id))return false;
+   alertedIncomingMessageIds.add(id);realtimeAlertedConversationIds.add(String(conversationId||""));
+   if(document.visibilityState==="visible"||!window.ChatPush||!window.ChatPush.isEnabled())playIncomingMessageSound();
+   if(document.visibilityState==="visible")loadConversations();
+   return true;
+  }
+
   function scheduleRealtimeReconnect(){
    if(!adminAuthReady||chatMaintenanceActive||document.visibilityState!=="visible"||realtimeReconnectTimer)return;
    const delay=realtimeReconnectDelay;realtimeReconnectDelay=Math.min(30000,Math.round(realtimeReconnectDelay*1.8));
@@ -454,11 +463,7 @@ function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)
      const conversationId=String(payload.conversationId);
      if(payload.type==="new_message"){
       if(!payload.messageId)return;
-      const messageId=String(payload.messageId);
-      if(alertedIncomingMessageIds.has(messageId))return;
-      alertedIncomingMessageIds.add(messageId);realtimeAlertedConversationIds.add(conversationId);
-      playIncomingMessageSound();
-      if(document.visibilityState==="visible")loadConversations();
+      handleIncomingRealtimeAlert(payload.messageId,conversationId);
      }
      if(document.visibilityState==="visible"&&selected&&String(selected.id)===conversationId)refreshMessages(true);
     });
@@ -932,6 +937,26 @@ let adminMessagesFollowCleanup=null;
  $("cancelDeleteCompleted").onclick=closeCompletedConfirm;$("confirmDeleteCompleted").onclick=deleteSelectedCompletedConversations;
  document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(["reopenConfirmModal","deleteQuickReplyModal","confirmDeleteCompletedModal"].some(id=>$(id).style.display==="flex")){e.preventDefault();return;}if($("completedConversationsModal").style.display==="flex"){e.preventDefault();closeCompletedConversations();return;}if(selected){e.preventDefault();clearSelection();}});
  $("toggleChatSound").onclick=toggleChatNotificationSound;updateChatSoundButton();
+  const chatPushButton=$("enableChatPushNotifications");
+  if(chatPushButton&&window.ChatPush){
+   chatPushButton.addEventListener("click",async()=>{
+    chatPushButton.disabled=true;
+    try{
+     if(window.ChatPush.isEnabled())await window.ChatPush.disable("chat_admin",chatPushButton,renewChatSession);
+     else await window.ChatPush.enable("chat_admin",chatPushButton,renewChatSession);
+    }catch(error){chatPushButton.title=error&&error.message||"Não foi possível alterar as notificações.";chatPushButton.textContent="TENTAR NOVAMENTE";}
+    finally{chatPushButton.disabled=false;}
+   });
+   window.ChatPush.sync(chatPushButton,"chat_admin",renewChatSession);
+  }
+  window.addEventListener("chat-push-message",event=>{
+   const detail=event.detail||{},payload=detail.payload||{};
+   if(!adminAuthReady||payload.type!=="CHAT_NEW_MESSAGE"||payload.front!=="chat_admin")return;
+   handleIncomingRealtimeAlert(payload.messageId,payload.conversationId);
+   if(selected&&String(selected.id)===String(payload.conversationId))refreshMessages(true);
+   try{detail.ack&&detail.ack.postMessage({handled:true});}catch(_){}
+  });
+
  if(!incomingMessageSoundGate){
   document.addEventListener("click",primeIncomingMessageSound,{capture:true});
   document.addEventListener("keydown",primeIncomingMessageSound,{capture:true});

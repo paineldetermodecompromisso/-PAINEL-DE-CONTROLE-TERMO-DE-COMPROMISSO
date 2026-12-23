@@ -40,7 +40,8 @@ test("o histórico inicial é usado como referência e não dispara som retroati
 test("o monitoramento funciona com o chat fechado e preserva mensagens não lidas", () => {
   assert.ok(widget.includes('new URLSearchParams({conversationId:conversation.id,read:"0"})'));
   assert.ok(widget.includes('params.set("afterAt",incomingAdminMessageCursor.createdAt)'));
-  assert.ok(widget.includes("incomingAdminMessagePoll=setInterval(checkIncomingAdminMessages,5000)"));
+  assert.ok(widget.includes('incomingAdminMessagePoll=setInterval(()=>{if(document.visibilityState==="visible"&&!unitRealtimeConnected())checkIncomingAdminMessages();},60000);'));
+  assert.ok(widget.includes('window.ChatPush.sync(chatPushButton,chatFront,ensureChatSession)'));
 });
 
 test("o som é obrigatório no widget e não possui controle para silenciar", () => {
@@ -57,12 +58,12 @@ test("o som é obrigatório no widget e não possui controle para silenciar", ()
 console.log("PASS: áudio obrigatório das mensagens do administrador nos chats destinatários");
 
 
-test("a unidade continua consultando mensagens e pode tocar o áudio em aba oculta", () => {
-  assert.ok(widget.includes("if(!isAppSessionActive()||incomingAdminMessageInFlight)return;"));
-  assert.ok(widget.includes("incomingAdminMessagePoll=setInterval(checkIncomingAdminMessages,5000)"));
-  assert.ok(widget.includes('if(!incomingAdminSoundUnlocked){incomingAdminSoundPending=true;return;}'));
-  assert.ok(!widget.includes('if(document.visibilityState!=="visible"||!isAppSessionActive()||incomingAdminMessageInFlight)return;'));
-  assert.ok(!widget.includes('if(incomingAdminSoundPending&&document.visibilityState==="visible")'));
+test("a unidade prioriza WebSocket/Push e mantém polling apenas como fallback visível", () => {
+  assert.ok(widget.includes("if ((chatMaintenanceState && chatMaintenanceState.active) || !isAppSessionActive() || incomingAdminMessageInFlight) return;"));
+  assert.ok(widget.includes('incomingAdminMessagePoll=setInterval(()=>{if(document.visibilityState==="visible"&&!unitRealtimeConnected())checkIncomingAdminMessages();},60000);'));
+  assert.ok(widget.includes('if(document.visibilityState==="visible"||!window.ChatPush||!window.ChatPush.isEnabled())playIncomingAdminMessageSound();'));
+  assert.ok(widget.includes('window.addEventListener("chat-push-message"'));
+  assert.ok(!widget.includes("incomingAdminMessagePoll=setInterval(checkIncomingAdminMessages,5000)"));
 });
 
  
