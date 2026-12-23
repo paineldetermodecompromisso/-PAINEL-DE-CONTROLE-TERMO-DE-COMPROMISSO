@@ -22,9 +22,38 @@ module.exports = async function handler(req, res) {
     const signature=crypto.createHmac("sha256",identitySecret).update(encoded).digest("base64url");
     const headers={"content-type":"application/json","x-chat-proxy-secret":destinationSecret,"x-chat-identity-token":encoded+"."+signature,"x-app-front":front};
     const cookie=chatCookieHeader(req,front);if(cookie)headers.cookie=cookie;
+    const maintenanceUrl=workerUrl.replace(/\/$/,"")+"/api/chat/maintenance-status";
+    const respondMaintenance=async()=>{
+      const statusResponse=await fetch(maintenanceUrl,{method:"GET",headers});
+      const statusData=await statusResponse.json().catch(()=>({}));
+      if(statusResponse.status!==503||statusData.code!=="CHAT_MAINTENANCE")return false;
+      if(!(front==="chat_admin"&&u.role==="super_admin")){
+        const maintenance=statusData.maintenance||{};
+        statusData.error="O atendimento está temporariamente indisponível.";
+        statusData.maintenance={active:true,resetAt:maintenance.resetAt||null};
+      }
+      res.setHeader("Cache-Control","no-store");
+      res.setHeader("Content-Type",statusResponse.headers.get("content-type")||"application/json; charset=utf-8");
+      res.status(503).send(JSON.stringify(statusData));
+      return true;
+    };
+    if(await respondMaintenance())return;
     const target=await fetch(workerUrl.replace(/\/$/,"")+"/api/chat/session",{method:"POST",headers,body:"{}"});
-    const raw=await target.text(),setCookie=target.headers.get("set-cookie");
+    let raw=await target.text();
+    const setCookie=target.headers.get("set-cookie");
     if(setCookie)res.setHeader("Set-Cookie",setCookie);
+    if(target.status===503){
+      let payload=null;try{payload=raw?JSON.parse(raw):null;}catch{}
+      if(payload&&payload.code==="CHAT_MAINTENANCE"){
+        if(await respondMaintenance())return;
+        if(!(front==="chat_admin"&&u.role==="super_admin")){
+          const maintenance=payload.maintenance||{};
+          payload.error="O atendimento está temporariamente indisponível.";
+          payload.maintenance={active:true,resetAt:maintenance.resetAt||null};
+          raw=JSON.stringify(payload);
+        }
+      }
+    }
     res.setHeader("Cache-Control","no-store");res.setHeader("Content-Type",target.headers.get("content-type")||"application/json; charset=utf-8");
     return res.status(target.status).send(raw);
   } catch(error) {

@@ -267,12 +267,13 @@ input,textarea,select,[contenteditable="true"],[contenteditable=""]{-webkit-user
 <script src="/shared/admin-auth.js"></script><script>
 (function(){
  const $=id=>document.getElementById(id);
- let adminAuthReady=false,chatSessionReady=false,chatSessionPromise=null,chatSessionRenewTimer=null;
+ let adminAuthReady=false,chatSessionReady=false,chatSessionPromise=null,chatSessionRenewTimer=null,chatMaintenanceActive=false,chatMaintenanceResetTimer=null;
  async function renewChatSession(){
   if(!chatSessionPromise){
    chatSessionPromise=fetch("/api/chat/auth",{credentials:"same-origin",cache:"no-store",headers:{"x-app-front":"chat_admin"}})
     .then(async r=>{const d=await r.json().catch(()=>({})),expected=window.APP_AUTH_USER;
-     if(!r.ok||!d.success||!d.user||d.user.role!=="super_admin"||(expected&&String(d.user.id)!==String(expected.id)))throw new Error(d.error||"A sessão administrativa do chat expirou.");
+     if(d.code==="CHAT_MAINTENANCE")showChatMaintenance(d.maintenance||{active:true});
+     if(!r.ok||!d.success||!d.user||d.user.role!=="super_admin"||(expected&&String(d.user.id)!==String(expected.id))){const error=new Error(d.error||"A sessão administrativa do chat expirou.");error.code=d.code||"CHAT_AUTH_FAILED";error.maintenance=d.maintenance;throw error;}
      chatSessionReady=true;adminAuthReady=true;if(!chatSessionRenewTimer){chatSessionRenewTimer=setInterval(()=>{if(document.visibilityState!=="hidden")renewChatSession().catch(()=>{chatSessionReady=false;});},240000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&chatSessionReady)renewChatSession().catch(()=>{chatSessionReady=false;});});}return d;
     }).finally(()=>{chatSessionPromise=null;});
   }
@@ -285,7 +286,16 @@ input,textarea,select,[contenteditable="true"],[contenteditable=""]{-webkit-user
   let r=await run();
   if(r.status===401){chatSessionReady=false;try{await renewChatSession();}catch(e){adminAuthReady=false;chatSessionReady=false;notice("A sessão administrativa expirou. Entre novamente para continuar.");if(window.APP_AUTH&&window.APP_AUTH.showLogin)window.APP_AUTH.showLogin();throw e;}r=await run();}
   const d=await r.json().catch(()=>({}));
-  if(!r.ok||d.success===false){const e=new Error(d.error||"Falha na central.");e.code=d.code||"CHAT_REQUEST_FAILED";e.status=r.status;throw e;}
+  if(!r.ok||d.success===false){
+   const e=new Error(d.error||"Falha na central.");e.code=d.code||"CHAT_REQUEST_FAILED";e.status=r.status;
+   if(e.code==="CHAT_MAINTENANCE"){
+    try{await renewChatSession();}catch(statusError){
+     if(statusError&&statusError.code==="CHAT_MAINTENANCE")showChatMaintenance(statusError.maintenance||d.maintenance||{active:true});
+    }
+    if(!chatMaintenanceActive)showChatMaintenance(d.maintenance||{active:true});
+   }
+   throw e;
+  }
   return d;
  };
  let conversations=[],completedConversations=[],completedSelectedIds=new Set(),completedListBusy=false,completedDeleteBusy=false,selected=null,filter="pendente",poll=null,messagePoll=null,listPollBusy=false,messagePollBusy=false,recorder=null,chunks=[],busy=false,seen=new Set(),images=[],audioBlob=null,audioUrl=null,stream=null,analyser=null,audioContext=null,sourceNode=null,raf=0,cancelRecording=false,loadedMessages=[],messageCursor=null,statusCursor="";const audioControls=new Map();let lastDrawSignature="",stickerIdleTimer=null;let quickReplies=[],searchTimer=null,previousUnreadCounts=new Map(),initialListLoaded=false,silentAlertTimer=null;const baseChatTitle=document.title;
@@ -328,7 +338,48 @@ function makeAudioControl(url){if(audioControls.has(url))return audioControls.ge
  function closeZoom(){if(lightbox.style.display!=="flex")return;lightbox.classList.remove("is-open");if(lightbox.closeTimer)clearTimeout(lightbox.closeTimer);lightbox.closeTimer=setTimeout(()=>{if(!lightbox.classList.contains("is-open")){lightbox.style.display="none";lightbox.querySelector("img").src="";}},190);}
  function zoom(url){if(lightbox.closeTimer)clearTimeout(lightbox.closeTimer);lightbox.querySelector("img").src=url;lightbox.style.display="flex";requestAnimationFrame(()=>lightbox.classList.add("is-open"));}
  for(let i=0;i<48;i++){const s=document.createElement("span");$("audioLiveWave").appendChild(s);}
- function notice(t){$("notice").textContent=String(t||"");}
+ function showChatMaintenance(state){
+  if(chatMaintenanceActive)return;
+  chatMaintenanceActive=true;
+  stopPolling();
+  if(realtimeReconnectTimer){clearTimeout(realtimeReconnectTimer);realtimeReconnectTimer=null;}
+  if(realtimeSocket){const socket=realtimeSocket;realtimeSocket=null;try{socket.close(1000,"Chat em manutenção");}catch(_){}}
+  const types=Array.isArray(state&&state.quotaTypes)?state.quotaTypes:[];
+  const details=[];
+  if(types.includes("rows_read"))details.push("Limite diário de leituras D1 atingido: 5.000.000 linhas.");
+  if(types.includes("rows_written"))details.push("Limite diário de gravações D1 atingido: 100.000 linhas.");
+  const resetAt=state&&state.resetAt?new Date(state.resetAt):null;
+  const resetText=resetAt&&Number.isFinite(resetAt.getTime())
+    ?"Nova tentativa automática após "+new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Fortaleza",dateStyle:"short",timeStyle:"short"}).format(resetAt)+" (horário de Fortaleza)."
+    :"A liberação depende da regularização da infraestrutura.";
+  const screen=document.createElement("div");
+  screen.id="chatQuotaMaintenanceScreen";
+  screen.setAttribute("role","alert");
+  screen.style.cssText="position:fixed;inset:0;z-index:50000;display:flex;align-items:center;justify-content:center;padding:22px;background:linear-gradient(145deg,#102b43,#183f5e);font-family:Inter,'Segoe UI',sans-serif;";
+  screen.innerHTML='<section style="width:min(620px,96vw);padding:34px 30px;border:1px solid #ffffff30;border-radius:22px;background:#fff;box-shadow:0 28px 90px #061a2c88;text-align:center"><div style="width:58px;height:58px;margin:0 auto 18px;display:grid;place-items:center;border-radius:18px;background:#fff1dc;color:#a75b09;font-size:28px;font-weight:900">!</div><small style="color:#54718a;font-size:10px;font-weight:900;letter-spacing:1.5px">CONTROLE OPERACIONAL</small><h1 style="margin:10px 0 12px;color:#173b57;font-size:clamp(20px,4vw,27px);line-height:1.2">CENTRAL DO CHAT TEMPORARIAMENTE INTERDITADA</h1><p style="margin:0 auto 18px;max-width:480px;color:#5e7182;font-size:13px;line-height:1.65">O acesso ao atendimento foi bloqueado automaticamente porque a infraestrutura independente do chat atingiu um limite diário de utilização.</p><div id="chatQuotaMaintenanceReason" style="margin:0 auto 14px;max-width:500px;padding:13px 15px;border:1px solid #e7d6b9;border-radius:11px;background:#fff9ef;color:#85500d;font-size:12px;line-height:1.6;text-align:left"></div><p id="chatQuotaMaintenanceReset" style="margin:0 auto 20px;color:#526c80;font-size:12px;line-height:1.6"></p><p style="margin:0 0 22px;color:#718293;font-size:11px;line-height:1.55">O banco de dados do site principal é independente. Os registros e o histórico do chat permanecem armazenados.</p><button id="chatQuotaMaintenanceBack" type="button" style="min-height:43px;padding:0 20px;border:0;border-radius:10px;background:#195a80;color:#fff;font-size:11px;font-weight:900;letter-spacing:.3px;cursor:pointer">VOLTAR AO PAINEL PRINCIPAL</button></section>';
+  screen.querySelector("#chatQuotaMaintenanceReason").textContent=details.length?details.join(" "):"Limite diário de utilização do D1 atingido.";
+  screen.querySelector("#chatQuotaMaintenanceReset").textContent=resetText;
+  screen.querySelector("#chatQuotaMaintenanceBack").addEventListener("click",()=>{location.href="/";});
+  document.body.appendChild(screen);
+  const resetTimestamp=state&&state.resetAt?Date.parse(state.resetAt):NaN;
+  if(Number.isFinite(resetTimestamp)){
+    if(chatMaintenanceResetTimer)clearTimeout(chatMaintenanceResetTimer);
+    chatMaintenanceResetTimer=setTimeout(()=>location.reload(),Math.min(2147480000,Math.max(0,resetTimestamp-Date.now()+1500)));
+  }
+}
+async function checkChatMaintenance(){
+  try{
+    await renewChatSession();
+    return false;
+  }catch(error){
+    if(error&&error.code==="CHAT_MAINTENANCE"){
+      showChatMaintenance(error.maintenance||{active:true});
+      return true;
+    }
+    return false;
+  }
+}
+function notice(t){$("notice").textContent=String(t||"");}
 function renderOverview(data){const d=data||{};for(const [id,key] of [["overviewTotal","total"],["overviewPending","pending"],["overviewAnswered","answered"],["overviewUnread","unread"],["overviewPriority","priority"]])$(id).textContent=String(Number(d[key]||0));const unread=Number(d.unread||0);document.title=unread?"("+unread+") "+baseChatTitle:baseChatTitle;}
 function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)return;box.textContent=(conversation.unit_name||conversation.user_name||"Uma unidade")+" enviou "+count+" nova(s) mensagem(ns).";box.style.display="block";if(silentAlertTimer)clearTimeout(silentAlertTimer);silentAlertTimer=setTimeout(()=>{box.style.display="none";},6500);}
   function collectNewIncomingChatMessages(incoming,loaded,alertedIds){
@@ -379,12 +430,12 @@ function showSilentAlert(conversation,count){const box=$("silentAlert");if(!box)
    playIncomingMessageSound();
   }
   function scheduleRealtimeReconnect(){
-   if(!adminAuthReady||document.visibilityState!=="visible"||realtimeReconnectTimer)return;
+   if(!adminAuthReady||chatMaintenanceActive||document.visibilityState!=="visible"||realtimeReconnectTimer)return;
    const delay=realtimeReconnectDelay;realtimeReconnectDelay=Math.min(30000,Math.round(realtimeReconnectDelay*1.8));
    realtimeReconnectTimer=setTimeout(()=>{realtimeReconnectTimer=null;connectChatRealtime();},delay);
   }
   async function connectChatRealtime(){
-   if(!adminAuthReady||document.visibilityState!=="visible"||realtimeConnecting||(realtimeSocket&&(realtimeSocket.readyState===WebSocket.CONNECTING||realtimeSocket.readyState===WebSocket.OPEN)))return;
+   if(!adminAuthReady||chatMaintenanceActive||document.visibilityState!=="visible"||realtimeConnecting||(realtimeSocket&&(realtimeSocket.readyState===WebSocket.CONNECTING||realtimeSocket.readyState===WebSocket.OPEN)))return;
    realtimeConnecting=true;
    try{
     const ticketData=await api("/api/chat/realtime-ticket",{method:"POST"});
@@ -703,7 +754,7 @@ async function confirmDeleteQuickReply(){
   if(messagePoll){clearInterval(messagePoll);messagePoll=null;}
  }
  function startPolling(){
-  if(!adminAuthReady||document.visibilityState!=="visible")return;
+  if(!adminAuthReady||chatMaintenanceActive||document.visibilityState!=="visible")return;
   if(!poll)poll=setInterval(()=>{if(document.visibilityState==="visible")loadConversations();},8000);
   if(!messagePoll)messagePoll=setInterval(()=>{if(document.visibilityState==="visible"&&selected)refreshMessages(true);},1500);
  }
@@ -791,7 +842,13 @@ let adminMessagesFollowCleanup=null;
   })});
   const r=await fetch(ticket.uploadUrl,{method:"PUT",headers:{"content-type":file.type.split(";")[0]},body:file});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok||!d.success)throw new Error(d.error||"Falha no envio direto para o armazenamento do chat.");
+  if(!r.ok||!d.success){
+   if(d.code==="CHAT_MAINTENANCE"){
+    try{await renewChatSession();}catch(error){if(error&&error.code==="CHAT_MAINTENANCE")throw error;}
+    const error=new Error("O atendimento está temporariamente indisponível.");error.code="CHAT_MAINTENANCE";throw error;
+   }
+   throw new Error(d.error||"Falha no envio direto para o armazenamento do chat.");
+  }
   return ticket.file;
  }
  async function compress(file){if(!file.type.startsWith("image/"))throw new Error("Selecione apenas imagens.");const bmp=await createImageBitmap(file),scale=Math.min(1,1800/Math.max(bmp.width,bmp.height)),c=document.createElement("canvas");c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);bmp.close();const blob=await new Promise(ok=>c.toBlob(ok,"image/jpeg",.78));if(!blob)throw new Error("Não foi possível preparar a imagem.");return new File([blob],file.name.replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});}
@@ -878,7 +935,16 @@ let adminMessagesFollowCleanup=null;
  window.addEventListener("online",()=>{if(adminAuthReady&&document.visibilityState==="visible")connectChatRealtime();});
  window.APP_AUTH.guard(user=>{
   if(!user||user.role!=="super_admin"){adminAuthReady=false;chatSessionReady=false;return;}
-  adminAuthReady=true;chatSessionReady=true;$("openCompletedConversations").style.display="inline-flex";loadDraftIndex();loadConversations();loadQuickReplies();startPolling();connectChatRealtime();
+  adminAuthReady=true;
+  checkChatMaintenance().then(active=>{
+   if(active)return;
+   chatSessionReady=true;$("openCompletedConversations").style.display="inline-flex";
+   loadDraftIndex();loadConversations();loadQuickReplies();startPolling();connectChatRealtime();
+  }).catch(()=>{
+   if(chatMaintenanceActive)return;
+   chatSessionReady=true;$("openCompletedConversations").style.display="inline-flex";
+   loadDraftIndex();loadConversations();loadQuickReplies();startPolling();connectChatRealtime();
+  });
  });
 })();
 </script>  <script src="/shared/modal-feedback.js"></script>

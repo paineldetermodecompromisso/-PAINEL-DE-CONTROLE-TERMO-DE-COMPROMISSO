@@ -23,6 +23,60 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
   const lightbox=document.createElement("div");lightbox.id="tcChatLightbox";lightbox.innerHTML='<button type="button" class="modal-close" data-close-tone="surface" aria-label="Fechar imagem" title="Fechar imagem"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><img alt="Pré-visualização da imagem">';document.body.appendChild(lightbox);
   const $=id=>document.getElementById(id),chatFront="units";
   let chatSessionReady=false,chatSessionPromise=null,chatSessionRenewTimer=null;
+  let chatMaintenanceState=null,chatMaintenanceScreen=null,chatMaintenanceResetTimer=null;
+  function showChatMaintenanceScreen(state){
+    chatMaintenanceState=state||{active:true};
+    overlay.style.display="flex";
+    if(chatMaintenanceScreen)return;
+    const panel=$("tcChatPanel");panel.style.position="relative";
+    const screen=document.createElement("div");
+    screen.id="tcChatMaintenanceScreen";
+    screen.setAttribute("role","alert");
+    screen.style.cssText="position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(145deg,#102f4a,#1b5275);font-family:Inter,'Segoe UI',sans-serif;";
+    screen.innerHTML='<section style="width:min(520px,100%);padding:28px 24px;border:1px solid #ffffff40;border-radius:19px;background:#fff;box-shadow:0 24px 70px #061a2c66;text-align:center"><div style="width:50px;height:50px;margin:0 auto 15px;display:grid;place-items:center;border-radius:16px;background:#fff3df;color:#a45b0c;font-size:25px;font-weight:900">!</div><small style="color:#55748c;font-size:9px;font-weight:900;letter-spacing:1.35px">ATENDIMENTO</small><h2 style="margin:9px 0 11px;color:#173d5a;font-size:22px;line-height:1.25">Atendimento temporariamente indisponível</h2><p style="margin:0 auto 17px;max-width:420px;color:#5e7182;font-size:12px;line-height:1.65">O serviço está passando por uma manutenção automática. Ele deverá retornar após a próxima renovação diária. Enquanto isso, você pode continuar usando normalmente o Painel Termo de Compromisso.</p><p id="tcChatMaintenanceReturn" style="margin:0 0 20px;color:#315d79;font-size:11px;font-weight:800;line-height:1.5"></p><button id="tcChatMaintenanceClose" type="button" style="min-height:41px;padding:0 18px;border:0;border-radius:9px;background:#195d83;color:#fff;font-size:10px;font-weight:900;letter-spacing:.3px;cursor:pointer">VOLTAR AO PAINEL</button></section>';
+    const resetAt=chatMaintenanceState.resetAt?new Date(chatMaintenanceState.resetAt):null;
+    $("tcChatMaintenanceReturn").textContent=resetAt&&Number.isFinite(resetAt.getTime())
+      ?"Previsão de retorno: "+new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Fortaleza",dateStyle:"short",timeStyle:"short"}).format(resetAt)+" (horário de Fortaleza)."
+      :"A equipe está trabalhando para restabelecer o atendimento.";
+    $("tcChatMaintenanceClose").addEventListener("click",()=>{overlay.style.display="none";});
+    panel.appendChild(screen);chatMaintenanceScreen=screen;
+    const resetTimestamp=chatMaintenanceState.resetAt?Date.parse(chatMaintenanceState.resetAt):NaN;
+    if(Number.isFinite(resetTimestamp)){
+      if(chatMaintenanceResetTimer)clearTimeout(chatMaintenanceResetTimer);
+      chatMaintenanceResetTimer=setTimeout(async()=>{
+        chatMaintenanceState=null;
+        try{
+          await bootstrapChatSession();
+          if(chatMaintenanceState&&chatMaintenanceState.active)return;
+          screen.remove();chatMaintenanceScreen=null;
+          panel.style.position="";
+          if(overlay.style.display==="flex"){
+            overlay.style.display="none";
+            await open();
+          }
+        }catch(error){
+          if(error&&error.code==="CHAT_MAINTENANCE"){
+            chatMaintenanceState=error.maintenance||{active:true};
+            return;
+          }
+          if(overlay.style.display==="flex")notice(error&&error.message||"O atendimento ainda está indisponível.");
+        }
+      },Math.min(2147480000,Math.max(0,resetTimestamp-Date.now()+1500)));
+    }
+  }
+  async function checkChatMaintenanceStatus(){
+    if(chatMaintenanceState&&chatMaintenanceState.active)return true;
+    try{
+      await bootstrapChatSession();
+      return !!(chatMaintenanceState&&chatMaintenanceState.active);
+    }catch(error){
+      if(error&&error.code==="CHAT_MAINTENANCE"){
+        chatMaintenanceState=error.maintenance||{active:true};
+        return true;
+      }
+      throw error;
+    }
+  }
   let webmDurationFixerPromise=null,audioPreparationToken=0,recordingStartedAt=0,recordingEndedAt=0;
   function ensureWebmDurationFixer(){
     if(typeof window.ysFixWebmDuration==="function")return Promise.resolve(true);
@@ -49,7 +103,10 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
           const data=await response.json().catch(()=>({}));
           const expected=window.APP_AUTH_USER;
           const actual=data.user;
-          if(!response.ok||!data.success||!actual)throw new Error(data.error||"Não foi possível autenticar o chat.");
+          if(!response.ok||!data.success||!actual){
+            if(data.code==="CHAT_MAINTENANCE")chatMaintenanceState=data.maintenance||{active:true};
+            const error=new Error(data.error||"Não foi possível autenticar o chat.");error.code=data.code||"CHAT_AUTH_FAILED";error.maintenance=data.maintenance;throw error;
+          }
           if(String(actual.id)!==String(expected.id)||actual.role!==expected.role||String(actual.unitCode||"")!==String(expected.unitCode||"")){
             throw new Error("A identidade do chat não corresponde à unidade autenticada. O painel de tarefas permanece conectado.");
           }
@@ -76,6 +133,11 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
       const error=new Error(data.error||"Falha no chat.");
       error.code=data.code||"CHAT_REQUEST_FAILED";
       error.status=response.status;
+      if(error.code==="CHAT_MAINTENANCE"){
+        chatMaintenanceState=data.maintenance||{active:true};
+        if(overlay.style.display==="flex")showChatMaintenanceScreen(chatMaintenanceState);
+        error.maintenance=chatMaintenanceState;
+      }
       throw error;
     }
     return data;
@@ -215,7 +277,7 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
     if(incomingAdminSoundPending){incomingAdminSoundPending=false;playIncomingAdminMessageSound();}
   }
   async function checkIncomingAdminMessages(){
-    if(!isAppSessionActive()||incomingAdminMessageInFlight)return;
+    if((chatMaintenanceState&&chatMaintenanceState.active)||!isAppSessionActive()||incomingAdminMessageInFlight)return;
     incomingAdminMessageInFlight=true;
     try{
       const existing=await ensureConversation(false);
@@ -240,7 +302,7 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
     }catch(_){}
     finally{incomingAdminMessageInFlight=false;}
   }
-  async function updateUnread(){if(document.visibilityState!=="visible"||!isAppSessionActive()||unreadInFlight)return;unreadInFlight=true;try{const d=await api("/api/chat/unread");setUnreadBadge(d.unreadCount);}catch(_){}finally{unreadInFlight=false;}}
+  async function updateUnread(){if((chatMaintenanceState&&chatMaintenanceState.active)||document.visibilityState!=="visible"||!isAppSessionActive()||unreadInFlight)return;unreadInFlight=true;try{const d=await api("/api/chat/unread");setUnreadBadge(d.unreadCount);}catch(_){}finally{unreadInFlight=false;}}
   function mergeMessageBatch(incoming,statusUpdates){
     const byId=new Map(loadedMessages.map(message=>[message.id,message]));
     for(const message of incoming||[]){
@@ -256,7 +318,7 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
     if(loadedMessages.length>200)loadedMessages.splice(0,loadedMessages.length-200);
   }
   async function refresh(markRead,incremental=false){
-    if(messagesInFlight)return;
+    if((chatMaintenanceState&&chatMaintenanceState.active)||messagesInFlight)return;
     messagesInFlight=true;
     try{
       const existing=await ensureConversation(false);
@@ -275,8 +337,10 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
   }
   async function open(){
     if(overlay.style.display==="flex")return;
-    overlay.style.display="flex";notice("Carregando conversa...");
+    overlay.style.display="flex";
     try{
+      if(await checkChatMaintenanceStatus()){showChatMaintenanceScreen(chatMaintenanceState);return;}
+      notice("Carregando conversa...");
       conversationChecked=false;
       const existing=await ensureConversation(false);known.clear();lastDrawSignature="";loadedMessages=[];messageCursor=null;statusCursor="";
       if(existing){await refresh(true,false);notice("");}
@@ -284,7 +348,10 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
       if(poll)clearInterval(poll);
       poll=setInterval(()=>{if(document.visibilityState==="visible"&&overlay.style.display==="flex")refresh(true,true).catch(e=>notice(e.message));},1500);
       $("tcChatDraft").focus();
-    }catch(e){notice(e.message);}
+    }catch(e){
+      if(e.code==="CHAT_MAINTENANCE"){showChatMaintenanceScreen(e.maintenance||chatMaintenanceState||{active:true});return;}
+      notice(e.message);
+    }
   }
   function close(){
     overlay.style.display="none";if(poll)clearInterval(poll);poll=null;
@@ -303,7 +370,16 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
       })});
       const response=await fetch(ticket.uploadUrl,{method:"PUT",headers:{"content-type":file.type.split(";")[0]},body:file});
       const result=await response.json().catch(()=>({}));
-      if(!response.ok||!result.success)throw new Error(result.error||"Falha no envio direto para o armazenamento do chat.");
+      if(!response.ok||!result.success){
+        if(result.code==="CHAT_MAINTENANCE"){
+          chatMaintenanceState={active:true,resetAt:result.maintenance&&result.maintenance.resetAt||null};
+          if(overlay.style.display==="flex")showChatMaintenanceScreen(chatMaintenanceState);
+          const maintenanceError=new Error("O atendimento está temporariamente indisponível.");
+          maintenanceError.code="CHAT_MAINTENANCE";maintenanceError.maintenance=chatMaintenanceState;
+          throw maintenanceError;
+        }
+        throw new Error(result.error||"Falha no envio direto para o armazenamento do chat.");
+      }
       return ticket.file;
     }catch(error){
       if(conversationCreatedForPendingSend)await discardPendingConversation();

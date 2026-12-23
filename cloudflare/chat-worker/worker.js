@@ -136,6 +136,75 @@ function diagnostic(request, details = {}) {
   else console.warn(line);
 }
 
+const CHAT_MAINTENANCE_STORAGE_KEY = "chat_d1_quota_maintenance";
+
+function detectD1QuotaType(error) {
+  const messages=[];
+  let current=error,depth=0;
+  while(current&&depth<4){
+    messages.push(String(current.message||current));
+    current=current.cause;
+    depth++;
+  }
+  const message=messages.join(" ");
+  if(/Your account has exceeded D1's free tier daily row read limit/i.test(message))return "rows_read";
+  if(/Your account has exceeded D1's free tier daily row write limit/i.test(message))return "rows_written";
+  return null;
+}
+function nextD1DailyReset(now=new Date()) {
+  return new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1)).toISOString();
+}
+let chatMaintenanceCache={state:null,checkedAt:0};
+async function readChatMaintenance(env,force=false) {
+  const now=Date.now();
+  if(chatMaintenanceCache.state&&chatMaintenanceCache.state.resetAt&&now>=Date.parse(chatMaintenanceCache.state.resetAt))chatMaintenanceCache={state:null,checkedAt:0};
+  if(!force&&now-chatMaintenanceCache.checkedAt<5000){
+    return chatMaintenanceCache.state&&chatMaintenanceCache.state.active?chatMaintenanceCache.state:null;
+  }
+  if(!env.CHAT_NOTIFICATIONS)return null;
+  try{
+    const response=await env.CHAT_NOTIFICATIONS.getByName("maintenance").fetch("https://chat-notifications.internal/maintenance/status");
+    if(!response.ok)return null;
+    const data=await response.json().catch(()=>({}));
+    const state=data.maintenance&&data.maintenance.active?data.maintenance:null;
+    chatMaintenanceCache={state,checkedAt:now};
+    return state;
+  }catch(_){return null;}
+}
+async function activateChatMaintenance(env,error) {
+  const quotaType=detectD1QuotaType(error);
+  if(!quotaType)return null;
+  const now=new Date();
+  const fallback={active:true,quotaTypes:[quotaType],detectedAt:now.toISOString(),resetAt:nextD1DailyReset(now)};
+  if(!env.CHAT_NOTIFICATIONS){
+    chatMaintenanceCache={state:fallback,checkedAt:now.getTime()};
+    return fallback;
+  }
+  try{
+    const response=await env.CHAT_NOTIFICATIONS.getByName("maintenance").fetch("https://chat-notifications.internal/maintenance/activate",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({quotaType,detectedAt:fallback.detectedAt,resetAt:fallback.resetAt})
+    });
+    const data=await response.json().catch(()=>({}));
+    const state=response.ok&&data.maintenance?data.maintenance:fallback;
+    chatMaintenanceCache={state,checkedAt:now.getTime()};
+    return state;
+  }catch(_){
+    chatMaintenanceCache={state:fallback,checkedAt:now.getTime()};
+    return fallback;
+  }
+}
+function chatMaintenanceResponse(maintenance,headers={},includeDetails=false) {
+  const state=maintenance||{active:true,quotaTypes:[],resetAt:null};
+  const visibleState=includeDetails?state:{active:true,resetAt:state.resetAt||null};
+  return json({
+    success:false,
+    error:"O atendimento está temporariamente indisponível.",
+    code:"CHAT_MAINTENANCE",
+    maintenance:visibleState
+  },503,headers);
+}
+
 function safeUploadError(error, ticket = null) {
   const errorName = String(error && error.name || "Error").slice(0, 120);
   let errorMessage = String(error && error.message || error || "Erro desconhecido");
@@ -234,7 +303,7 @@ async function getApplicationSession(request, env, front) {
   return row;
 }
 
-async function getSignedChatIdentity(request, env, front) {
+async function getSignedChatIdentity(request, env, front, persist=true) {
   const parts=String(request.headers.get("x-chat-identity-token")||"").split(".");
   if(parts.length!==2)throw new ChatError(401,"CHAT_IDENTITY_TOKEN_MISSING","Renove a identidade principal.","identity");
   let c;
@@ -247,8 +316,10 @@ async function getSignedChatIdentity(request, env, front) {
   if(c.purpose!=="chat-identity"||c.front!==front||!c.userId||!c.username||!c.role||!Number.isFinite(c.issuedAt)||!Number.isFinite(c.expiresAt)||c.issuedAt>now+30||c.expiresAt<=now||c.expiresAt-c.issuedAt>300||c.mustChangePassword)throw new ChatError(401,"CHAT_IDENTITY_TOKEN_EXPIRED","Renove a identidade principal.","identity");
   if((front==="chat_admin"&&c.role!=="super_admin")||(front==="units"&&(!UNIT_ROLES.has(c.role)||!c.unitCode||!c.unitName)))throw new ChatError(403,"CHAT_IDENTITY_ROLE_INVALID","Perfil sem acesso a esta área.","authorization");
   const u={id:String(c.userId),username:String(c.username),display_name:String(c.displayName||c.username),role:String(c.role),unit_code:c.unitCode?String(c.unitCode):null,unit_name:c.unitName?String(c.unitName):null,active:1,must_change_password:0,identity_expires_at:new Date(c.expiresAt*1000).toISOString()};
-  if(u.unit_code)await env.DB.prepare("INSERT INTO units(code,name,active) VALUES(?,?,1) ON CONFLICT(code) DO UPDATE SET name=excluded.name,active=1 WHERE units.name IS NOT excluded.name OR units.active<>1").bind(u.unit_code,u.unit_name||u.unit_code).run();
-  await env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,active,must_change_password) VALUES(?,?,?,?,?,1,0) ON CONFLICT(id) DO UPDATE SET username=excluded.username,display_name=excluded.display_name,role=excluded.role,unit_code=excluded.unit_code,active=1,must_change_password=0 WHERE users.username IS NOT excluded.username OR users.display_name IS NOT excluded.display_name OR users.role IS NOT excluded.role OR users.unit_code IS NOT excluded.unit_code OR users.active<>1 OR users.must_change_password<>0").bind(u.id,u.username,u.display_name,u.role,u.unit_code).run();
+  if(persist){
+    if(u.unit_code)await env.DB.prepare("INSERT INTO units(code,name,active) VALUES(?,?,1) ON CONFLICT(code) DO UPDATE SET name=excluded.name,active=1 WHERE units.name IS NOT excluded.name OR units.active<>1").bind(u.unit_code,u.unit_name||u.unit_code).run();
+    await env.DB.prepare("INSERT INTO users(id,username,display_name,role,unit_code,active,must_change_password) VALUES(?,?,?,?,?,1,0) ON CONFLICT(id) DO UPDATE SET username=excluded.username,display_name=excluded.display_name,role=excluded.role,unit_code=excluded.unit_code,active=1,must_change_password=0 WHERE users.username IS NOT excluded.username OR users.display_name IS NOT excluded.display_name OR users.role IS NOT excluded.role OR users.unit_code IS NOT excluded.unit_code OR users.active<>1 OR users.must_change_password<>0").bind(u.id,u.username,u.display_name,u.role,u.unit_code).run();
+  }
   return u;
 }
 async function bootstrapChatSession(request, env) {
@@ -508,6 +579,7 @@ async function receiveDirectUpload(request, env, token) {
       WHERE ticket_hash=? AND consumed_at IS NULL AND uploaded_at IS NULL AND upload_expires_at>?
     `).bind(nowIso(), tokenHash, nowIso()).run();
   } catch (error) {
+    if(detectD1QuotaType(error))throw error;
     const info = safeUploadError(error, ticket);
     diagnostic(request, {
       requestId, step: "ticket_consume", status: 502, code: "CHAT_UPLOAD_TICKET_CONSUME_FAILED",
@@ -674,6 +746,7 @@ async function receiveDirectUpload(request, env, token) {
         : selectedFailure.kind === "r2_put" ? "r2_put" : "stream_setup";
     const info = safeUploadError(actualError, ticket);
     const failed = await markUploadTicketFailed(env, tokenHash);
+    if(detectD1QuotaType(failed.errorMessage))throw new Error(failed.errorMessage);
     let cleanup = { outcome: "skipped_ticket_state_unconfirmed" };
     if (failed.outcome === "marked_failed") cleanup = await cleanupTicketObject(env, ticket, tokenHash);
     const isChatError = actualError instanceof ChatError;
@@ -703,8 +776,10 @@ async function receiveDirectUpload(request, env, token) {
     `).bind(nowIso(), tokenHash).run();
     if (Number(finalized.meta?.changes || 0) !== 1) throw new Error("CHAT_UPLOAD_TICKET_FINALIZE_NO_ROW");
   } catch (error) {
+    if(detectD1QuotaType(error))throw error;
     const info = safeUploadError(error, ticket);
     const failed = await markUploadTicketFailed(env, tokenHash);
+    if(detectD1QuotaType(failed.errorMessage))throw new Error(failed.errorMessage);
     let cleanup = { outcome: "skipped_ticket_state_unconfirmed" };
     let d1Outcome = failed.outcome;
     let reconciliationError = null;
@@ -729,9 +804,11 @@ async function receiveDirectUpload(request, env, token) {
           cleanup = await cleanupTicketObject(env, ticket, tokenHash);
         }
       } catch (reconcileFailure) {
+        if(detectD1QuotaType(reconcileFailure))throw reconcileFailure;
         reconciliationError = safeUploadError(reconcileFailure, ticket);
       }
     }
+    if(detectD1QuotaType(reconciliationError&&reconciliationError.errorMessage))throw new Error(reconciliationError.errorMessage);
     diagnostic(request, {
       requestId, step: "ticket_finalize", status: 502, code: "CHAT_UPLOAD_TICKET_FINALIZE_FAILED", level: "error",
       r2Outcome: "write_succeeded", d1Outcome, cleanupOutcome: cleanup.outcome,
@@ -1204,6 +1281,7 @@ async function handleChat(request, env, user, url, ctx) {
             AND conversation_id IN (SELECT value FROM json_each(?2))
         `).bind(nowIso(), JSON.stringify(conversationIds)).run();
       } catch (error) {
+        if(detectD1QuotaType(error))throw error;
         // Delivery indicators are best-effort for the inbox list. Keep the already-read
         // conversation list available; a later list poll can retry this idempotent UPDATE.
         const info = safeUploadError(error);
@@ -1296,6 +1374,7 @@ async function drainChatMediaCleanupQueue(env, request = null, limit = 500) {
   for(const job of result.results||[]){
     try{await env.CHAT_MEDIA.delete(job.object_key);await env.DB.prepare("DELETE FROM chat_media_cleanup_jobs WHERE id=?").bind(job.id).run();deletedObjects++;}
     catch(error){
+      if(detectD1QuotaType(error))throw error;
       failedObjects++;const info=safeUploadError(error);
       try{await env.DB.prepare(`UPDATE chat_media_cleanup_jobs SET attempts=attempts+1,last_error=?,last_attempt_at=? WHERE id=?`).bind(info.errorMessage.slice(0,500),nowIso(),job.id).run();}catch(_){}
       if(request)diagnostic(request,{step:"admin_conversation_media_object_delete",status:500,code:"CHAT_ADMIN_MEDIA_OBJECT_DELETE_FAILED",d1Outcome:"media_cleanup_retry_scheduled",d1ErrorName:info.errorName,d1ErrorMessage:info.errorMessage,level:"error"});
@@ -1320,6 +1399,33 @@ export class ChatNotificationHub extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if(url.pathname==="/maintenance/status"&&request.method==="GET"){
+      let maintenance=await this.ctx.storage.get(CHAT_MAINTENANCE_STORAGE_KEY);
+      if(maintenance&&maintenance.resetAt&&Date.now()>=Date.parse(maintenance.resetAt)){
+        await this.ctx.storage.delete(CHAT_MAINTENANCE_STORAGE_KEY);
+        maintenance=null;
+      }
+      return json({success:true,maintenance:maintenance||{active:false,quotaTypes:[],resetAt:null}});
+    }
+    if(url.pathname==="/maintenance/activate"&&request.method==="POST"){
+      const body=await request.json().catch(()=>({}));
+      const quotaType=["rows_read","rows_written"].includes(body.quotaType)?body.quotaType:null;
+      if(!quotaType)return json({success:false,error:"Cota D1 inválida."},400);
+      let maintenance=await this.ctx.storage.get(CHAT_MAINTENANCE_STORAGE_KEY);
+      if(maintenance&&maintenance.resetAt&&Date.now()>=Date.parse(maintenance.resetAt)){
+        await this.ctx.storage.delete(CHAT_MAINTENANCE_STORAGE_KEY);
+        maintenance=null;
+      }
+      const quotaTypes=new Set([...(maintenance&&maintenance.quotaTypes||[]),quotaType]);
+      const next={
+        active:true,
+        quotaTypes:[...quotaTypes],
+        detectedAt:maintenance&&maintenance.detectedAt||String(body.detectedAt||nowIso()),
+        resetAt:String(maintenance&&maintenance.resetAt||body.resetAt||"")
+      };
+      await this.ctx.storage.put(CHAT_MAINTENANCE_STORAGE_KEY,next);
+      return json({success:true,maintenance:next});
+    }
     if (url.pathname === "/broadcast" && request.method === "POST") {
       const event = await request.json().catch(() => ({}));
       if (event.type !== "new_message" || !event.conversationId || !event.messageId) {
@@ -1395,7 +1501,8 @@ export class ChatNotificationHub extends DurableObject {
         const identityMode=!!this.env.CHAT_IDENTITY_TOKEN_SECRET;
         const identityCol=identityMode?",cs.identity_expires_at":"",identityWhere=identityMode?" AND cs.identity_expires_at>?":"";
         session=await this.env.DB.prepare("SELECT cs.id"+identityCol+" FROM chat_sessions cs JOIN users u ON u.id=cs.user_id WHERE cs.id=? AND cs.user_id=? AND cs.front='chat_admin' AND cs.expires_at>?"+identityWhere+" AND u.active=1 AND u.role='super_admin' AND u.must_change_password=0").bind(...(identityMode?[String(claims.sessionId),String(claims.userId),nowIso(),nowIso()]:[String(claims.sessionId),String(claims.userId),nowIso()])).first();
-      } catch (_) {
+      } catch (error) {
+        await activateChatMaintenance(this.env,error);
         try { socket.close(1011, "Falha ao validar sessão"); } catch (_) {}
         return;
       }
@@ -1436,7 +1543,11 @@ export class ChatNotificationHub extends DurableObject {
 
 async function cleanupChat(env) {
   try { await drainChatMediaCleanupQueue(env, null, 500); }
-  catch(error){const info=safeUploadError(error);console.error(JSON.stringify({event:"chat_media_cleanup_retry",code:"CHAT_MEDIA_CLEANUP_QUEUE_READ_FAILED",errorName:info.errorName,errorMessage:info.errorMessage}));}
+  catch(error){
+    if(detectD1QuotaType(error))throw error;
+    const info=safeUploadError(error);
+    console.error(JSON.stringify({event:"chat_media_cleanup_retry",code:"CHAT_MEDIA_CLEANUP_QUEUE_READ_FAILED",errorName:info.errorName,errorMessage:info.errorMessage}));
+  }
   const expiredAttachments = await env.DB.prepare("SELECT object_key FROM chat_attachments WHERE expires_at<=? LIMIT 500").bind(nowIso()).all();
   for (const row of expiredAttachments.results || []) await env.CHAT_MEDIA.delete(row.object_key);
   await env.DB.prepare("DELETE FROM chat_messages WHERE expires_at<=?").bind(nowIso()).run();
@@ -1482,7 +1593,13 @@ async function cleanupChat(env) {
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(cleanupChat(env));
+    ctx.waitUntil((async()=>{
+      try{await cleanupChat(env);}
+      catch(error){
+        const maintenance=await activateChatMaintenance(env,error);
+        if(!maintenance)throw error;
+      }
+    })());
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -1494,18 +1611,35 @@ export default {
       if (!allowedOrigin(origin)) return new Response(null, { status: 403, headers: directCorsHeaders(origin) });
       return new Response(null, { status: 204, headers: directCorsHeaders(origin) });
     }
-    if (uploadMatch && request.method === "PUT") return await receiveDirectUpload(request, env, uploadMatch[1]);
+    if (uploadMatch && request.method === "PUT") {
+      const cors=directCorsHeaders(request.headers.get("origin")||"");
+      const active=await readChatMaintenance(env);
+      if(active)return chatMaintenanceResponse(active,cors,false);
+      try{return await receiveDirectUpload(request,env,uploadMatch[1]);}
+      catch(error){
+        const maintenance=await activateChatMaintenance(env,error);
+        if(maintenance)return chatMaintenanceResponse(maintenance,cors,false);
+        throw error;
+      }
+    }
     if (directMediaMatch && ["GET", "HEAD"].includes(request.method)) {
+      const cors=directCorsHeaders(request.headers.get("origin")||"");
+      const active=await readChatMaintenance(env);
+      if(active)return chatMaintenanceResponse(active,cors,false);
       try { return await serveDirectMedia(request, env, directMediaMatch[1]); }
       catch (error) {
+        const maintenance=await activateChatMaintenance(env,error);
+        if(maintenance)return chatMaintenanceResponse(maintenance,cors,false);
         diagnostic(request, { step: "direct_media", status: 500, code: "CHAT_MEDIA_STREAM_FAILED" });
-        return json({ success: false, error: "Não foi possível carregar a mídia.", code: "CHAT_MEDIA_STREAM_FAILED" }, 502, directCorsHeaders(request.headers.get("origin") || ""));
+        return json({ success: false, error: "Não foi possível carregar a mídia.", code: "CHAT_MEDIA_STREAM_FAILED" }, 502, cors);
       }
     }
 
     if (url.pathname === "/health" && request.method === "GET") return json({ success: true, service: "chat-api", database: !!env.DB, media: !!env.CHAT_MEDIA });
 
     if (url.pathname === "/api/chat/realtime") {
+      const maintenance=await readChatMaintenance(env);
+      if(maintenance)return chatMaintenanceResponse(maintenance,{},false);
       const origin = request.headers.get("origin") || "";
       if (!allowedOrigin(origin)) {
         return json({ success: false, error: "Origem não autorizada.", code: "CHAT_REALTIME_ORIGIN_FORBIDDEN" }, 403);
@@ -1523,6 +1657,16 @@ export default {
 
     let authenticatedUser = null;
     try {
+      if(url.pathname==="/api/chat/maintenance-status"&&request.method==="GET"){
+        const front=request.headers.get("x-app-front")||"";
+        if(!CHAT_FRONTS.has(front))throw new ChatError(400,"CHAT_FRONT_INVALID","Área de autenticação do chat inválida.","front");
+        const identity=await getSignedChatIdentity(request,env,front,false);
+        const maintenance=await readChatMaintenance(env,true);
+        if(!maintenance)return json({success:true,maintenance:{active:false,quotaTypes:[],resetAt:null}});
+        return chatMaintenanceResponse(maintenance,{},front==="chat_admin"&&identity.role==="super_admin");
+      }
+      const maintenance=await readChatMaintenance(env);
+      if(maintenance)return chatMaintenanceResponse(maintenance);
       if(url.pathname==="/api/chat/identity"&&request.method==="POST"){const front=request.headers.get("x-app-front")||"";if(!CHAT_FRONTS.has(front))throw new ChatError(400,"CHAT_FRONT_INVALID","Área de autenticação do chat inválida.","front");const appUser=await getApplicationSession(request,env,front);return json({success:true,user:userPayload(appUser)});}
       if (url.pathname === "/api/chat/session" && request.method === "POST") return await bootstrapChatSession(request, env);
       if (url.pathname === "/api/chat/logout" && request.method === "POST") {
@@ -1537,6 +1681,8 @@ export default {
       authenticatedUser = user;
       return await handleChat(request, env, user, url, ctx);
     } catch (error) {
+      const maintenance=await activateChatMaintenance(env,error);
+      if(maintenance)return chatMaintenanceResponse(maintenance);
       if (error instanceof ChatError) {
         return fail(error.status, error.code, error.message, error.phase, request, {
           profile: authenticatedUser?.role || null,
