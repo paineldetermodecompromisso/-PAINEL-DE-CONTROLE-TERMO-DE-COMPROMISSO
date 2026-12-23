@@ -110,6 +110,8 @@ test("chat quota panel follows the shared period selector and identifies the ind
     assert.match(page,new RegExp('id="'+id+'"'));
   assert.match(page,/renderChatQuota\(result\.chat/);
   assert.match(page,/quotaActivePeriod==="sevenDays"/);
+  assert.match(page,/Ciclo anterior · encerrado em "\+data\.cycle\.startLocal\+/);
+  assert.match(page,/quotaActivePeriod=button\.dataset\.quotaPeriod;\s*renderQuotaPeriod\(\);\s*if\(quotaAnalyticsData\)renderChatQuota\(quotaAnalyticsData\.chat\|\|\{\}\)/);
   assert.match(page,/MESMA SELEÇÃO DA CONTA PRINCIPAL/);
   assert.match(page,/COTA SEPARADA/);
   assert.match(page,/chat-quota-section/);

@@ -1222,7 +1222,7 @@ function renderQuotaPeriod(){
     readSub="limite diário: "+quotaFormatNumber(limits.rowsRead)+" linhas";
     writeSub="limite diário: "+quotaFormatNumber(limits.rowsWritten)+" linhas";
   }else if(quotaActivePeriod==="previous"){
-    description="Ciclo anterior · período diário encerrado às 21h de ontem.";
+    description="Ciclo anterior · encerrado em "+data.cycle.startLocal+".";
     readSub="comparado ao limite diário de "+quotaFormatNumber(limits.rowsRead);
     writeSub="comparado ao limite diário de "+quotaFormatNumber(limits.rowsWritten);
   }else{
@@ -1665,7 +1665,9 @@ el("refreshQuotaButton").addEventListener("click",loadQuotaAnalytics);
 el("saveQuotaTokenButton").addEventListener("click",saveQuotaAnalyticsToken);
 el("saveChatQuotaTokenButton").addEventListener("click",saveChatQuotaToken);
 document.querySelectorAll("[data-quota-period]").forEach(button=>button.addEventListener("click",()=>{
-  quotaActivePeriod=button.dataset.quotaPeriod;renderQuotaPeriod();
+  quotaActivePeriod=button.dataset.quotaPeriod;
+  renderQuotaPeriod();
+  if(quotaAnalyticsData)renderChatQuota(quotaAnalyticsData.chat||{});
 }));
 el("editUnitsCancel").addEventListener("click",closeEditUnits);
 el("editUnitsSave").addEventListener("click",submitEditUnits);
