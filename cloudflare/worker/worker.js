@@ -1151,39 +1151,97 @@ async function collectR2QuotaAnalytics(token,accountTag,bucketName,now=new Date(
 
 async function collectChatAccountQuotaAnalytics(token,now=new Date()){
   const accountTag=QUOTA_ACCOUNT_CHAT,today=now.toISOString().slice(0,10);
-  const startTime=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())).toISOString(),endTime=now.toISOString();
-  const startDate=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())-29*86400000).toISOString().slice(0,10);
-  const query="query ChatQuota($accountTag:String!,$today:Date!,$startDate:Date!,$start:Time!,$end:Time!,$namespaceId:String!){viewer{accounts(filter:{accountTag:$accountTag}){d1:d1AnalyticsAdaptiveGroups(limit:1000,filter:{date_geq:$today,date_leq:$today}){sum{rowsRead rowsWritten} dimensions{databaseId}} d1Storage:d1StorageAdaptiveGroups(limit:1000,filter:{date_geq:$startDate,date_leq:$today}){max{databaseSizeBytes} dimensions{databaseId datetime}} workers:workersInvocationsAdaptive(limit:10000,filter:{datetime_geq:$start,datetime_leq:$end,scriptName:\"painel-termo-chat-api\"}){sum{requests errors subrequests} dimensions{datetime status scriptName}} doInvocations:durableObjectsInvocationsAdaptiveGroups(limit:1000,filter:{date_geq:$today,date_leq:$today,scriptName:\"painel-termo-chat-api\",namespaceId:$namespaceId,isPreview:0}){sum{requests errors} dimensions{date}} doPeriodic:durableObjectsPeriodicGroups(limit:1000,filter:{date_geq:$today,date_leq:$today,namespaceId:$namespaceId}){sum{cpuTime duration rowsRead rowsWritten inboundWebsocketMsgCount outboundWebsocketMsgCount} dimensions{date}} doStorage:durableObjectsSqlStorageGroups(limit:100,filter:{date_geq:$startDate,date_leq:$today,namespaceId:$namespaceId}){max{storedBytes} dimensions{date}}}}}";
+  const dayStart=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()));
+  const dayDate=offset=>new Date(dayStart.getTime()+offset*86400000).toISOString().slice(0,10);
+  const yesterday=dayDate(-1),sevenStart=dayDate(-6),thirtyStart=dayDate(-29);
+  const startTime=new Date(dayStart.getTime()-29*86400000).toISOString(),endTime=now.toISOString();
+  const query="query ChatQuota($accountTag:String!,$today:Date!,$yesterday:Date!,$sevenStart:Date!,$thirtyStart:Date!,$start:Time!,$end:Time!,$namespaceId:String!){viewer{accounts(filter:{accountTag:$accountTag}){d1Current:d1AnalyticsAdaptiveGroups(limit:1000,filter:{date_geq:$today,date_leq:$today}){sum{rowsRead rowsWritten} dimensions{databaseId}} d1Previous:d1AnalyticsAdaptiveGroups(limit:1000,filter:{date_geq:$yesterday,date_leq:$yesterday}){sum{rowsRead rowsWritten} dimensions{databaseId}} d1Seven:d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:$sevenStart,date_leq:$today}){sum{rowsRead rowsWritten} dimensions{date databaseId}} d1Thirty:d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:$thirtyStart,date_leq:$today}){sum{rowsRead rowsWritten} dimensions{date databaseId}} d1Storage:d1StorageAdaptiveGroups(limit:1000,filter:{date_geq:$thirtyStart,date_leq:$today}){max{databaseSizeBytes} dimensions{databaseId datetime}} workers:workersInvocationsAdaptive(limit:10000,filter:{datetime_geq:$start,datetime_leq:$end,scriptName:\"painel-termo-chat-api\"}){sum{requests errors subrequests} dimensions{datetime status scriptName}} doInvocations:durableObjectsInvocationsAdaptiveGroups(limit:10000,filter:{date_geq:$thirtyStart,date_leq:$today,scriptName:\"painel-termo-chat-api\",namespaceId:$namespaceId,isPreview:0}){sum{requests errors} dimensions{date}} doPeriodic:durableObjectsPeriodicGroups(limit:10000,filter:{date_geq:$thirtyStart,date_leq:$today,namespaceId:$namespaceId}){sum{cpuTime duration rowsRead rowsWritten inboundWebsocketMsgCount outboundWebsocketMsgCount} dimensions{date}} doStorage:durableObjectsSqlStorageGroups(limit:1000,filter:{date_geq:$thirtyStart,date_leq:$today,namespaceId:$namespaceId}){max{storedBytes} dimensions{date}}}}}";
   const [metrics,r2]=await Promise.all([
-    cloudflareAnalyticsQuery(token,query,{accountTag,today,startDate,start:startTime,end:endTime,namespaceId:QUOTA_CHAT_DO_NAMESPACE}),
+    cloudflareAnalyticsQuery(token,query,{accountTag,today,yesterday,sevenStart,thirtyStart,start:startTime,end:endTime,namespaceId:QUOTA_CHAT_DO_NAMESPACE}),
     collectR2QuotaAnalytics(token,accountTag,"painel-termo-chat-media",now)
   ]);
   if(!metrics.available)return {available:false,configured:false,error:metrics.error||"O token não tem acesso à conta exclusiva do chat."};
   const data=metrics.data;
-  const sum=groups=>(groups||[]).reduce((total,item)=>{
-    for(const [key,value] of Object.entries(item.sum||{}))total[key]=(total[key]||0)+Number(value||0);
-    return total;
-  },{});
-  const d1=sum(data.d1),worker=sum(data.workers);
+  const sumD1=groups=>(groups||[]).reduce((total,item)=>{
+    total.rowsRead+=Number(item.sum&&item.sum.rowsRead||0);total.rowsWritten+=Number(item.sum&&item.sum.rowsWritten||0);return total;
+  },{rowsRead:0,rowsWritten:0});
+  const summarizeD1=(groups,dayCount)=>{
+    const byDay={};
+    for(const item of groups||[]){
+      const date=String(item.dimensions&&item.dimensions.date||"");if(!date)continue;
+      if(!byDay[date])byDay[date]={date,rowsRead:0,rowsWritten:0};
+      byDay[date].rowsRead+=Number(item.sum&&item.sum.rowsRead||0);
+      byDay[date].rowsWritten+=Number(item.sum&&item.sum.rowsWritten||0);
+    }
+    const days=Object.values(byDay);
+    const total=days.reduce((value,item)=>({rowsRead:value.rowsRead+item.rowsRead,rowsWritten:value.rowsWritten+item.rowsWritten}),{rowsRead:0,rowsWritten:0});
+    const peakRead=days.reduce((best,item)=>item.rowsRead>best.rowsRead?{date:item.date,rowsRead:item.rowsRead}:best,{date:"",rowsRead:0});
+    const peakWrite=days.reduce((best,item)=>item.rowsWritten>best.rowsWritten?{date:item.date,rowsWritten:item.rowsWritten}:best,{date:"",rowsWritten:0});
+    return {...total,averageReadPerDay:Math.round(total.rowsRead/dayCount),averageWritePerDay:Math.round(total.rowsWritten/dayCount),peakRead,peakWrite};
+  };
+  const d1Current=sumD1(data.d1Current),d1Previous=sumD1(data.d1Previous);
+  const d1Seven=summarizeD1(data.d1Seven,7),d1Thirty=summarizeD1(data.d1Thirty,30);
   const d1Storage=(data.d1Storage||[]).reduce((best,item)=>{
     const date=String(item.dimensions&&item.dimensions.datetime||"");
     return !best||date>best.date?{date,bytes:Number(item.max&&item.max.databaseSizeBytes||0)}:best;
   },null);
-  const doInvocations=sum(data.doInvocations),doPeriodic=sum(data.doPeriodic);
+
+  const workerByDay={},emptyWorker=()=>({requests:0,errors:0,subrequests:0});
+  for(const item of data.workers||[]){
+    const date=String(item.dimensions&&item.dimensions.datetime||"").slice(0,10);if(!date)continue;
+    if(!workerByDay[date])workerByDay[date]=emptyWorker();
+    for(const key of ["requests","errors","subrequests"])workerByDay[date][key]+=Number(item.sum&&item.sum[key]||0);
+  }
+  const workerForDate=date=>workerByDay[date]||emptyWorker();
+  const datesFrom=count=>Array.from({length:count},(_,index)=>dayDate(index-(count-1)));
+  const summarizeWorkers=days=>{
+    const total=days.reduce((acc,date)=>{const item=workerForDate(date);for(const key of ["requests","errors","subrequests"])acc[key]+=item[key];return acc;},emptyWorker());
+    const peak=days.reduce((best,date)=>{const item=workerForDate(date);return item.requests>best.requests?{date,requests:item.requests}:best;},{date:"",requests:0});
+    return {...total,averagePerDay:Math.round(total.requests/days.length),peak};
+  };
+  const workerCurrent=workerForDate(today),workerPrevious=workerForDate(yesterday);
+  const workerSeven=summarizeWorkers(datesFrom(7)),workerThirty=summarizeWorkers(datesFrom(30));
+
+  const doFields=["requests","errors","cpuTime","duration","rowsRead","rowsWritten","inboundWebsocketMsgCount","outboundWebsocketMsgCount"];
+  const emptyDo=()=>Object.fromEntries(doFields.map(key=>[key,0]));
+  const doByDay={},ensureDoDay=date=>{if(!doByDay[date])doByDay[date]=emptyDo();return doByDay[date];};
+  for(const item of data.doInvocations||[]){
+    const date=String(item.dimensions&&item.dimensions.date||"");if(!date)continue;
+    const day=ensureDoDay(date);day.requests+=Number(item.sum&&item.sum.requests||0);day.errors+=Number(item.sum&&item.sum.errors||0);
+  }
+  for(const item of data.doPeriodic||[]){
+    const date=String(item.dimensions&&item.dimensions.date||"");if(!date)continue;
+    const day=ensureDoDay(date);
+    for(const key of ["cpuTime","duration","rowsRead","rowsWritten","inboundWebsocketMsgCount","outboundWebsocketMsgCount"])day[key]+=Number(item.sum&&item.sum[key]||0);
+  }
+  const doForDate=date=>doByDay[date]||emptyDo();
+  const summarizeDo=days=>{
+    const total=days.reduce((acc,date)=>{const item=doForDate(date);for(const key of doFields)acc[key]+=item[key];return acc;},emptyDo());
+    const peak={};
+    for(const key of ["requests","duration","rowsRead","rowsWritten"]){
+      peak[key]=0;peak[key+"Date"]="";
+      for(const date of days){const value=doForDate(date)[key];if(value>peak[key]){peak[key]=value;peak[key+"Date"]=date;}}
+    }
+    const averagePerDay={};
+    for(const key of doFields)averagePerDay[key]=key==="duration"?total[key]/days.length:Math.round(total[key]/days.length);
+    return {...total,averagePerDay,peak};
+  };
+  const doCurrent=doForDate(today),doPrevious=doForDate(yesterday);
+  const doSeven=summarizeDo(datesFrom(7)),doThirty=summarizeDo(datesFrom(30));
   const doStorage=(data.doStorage||[]).reduce((best,item)=>{
     const date=String(item.dimensions&&item.dimensions.date||"");
     return !best||date>best.date?{date,bytes:Number(item.max&&item.max.storedBytes||0)}:best;
   },null);
   return {
     available:true,configured:true,accountId:accountTag,accountName:"Conta exclusiva do chat",generatedAt:nowIso(),
+    cycle:{startUtc:dayStart.toISOString(),endUtc:new Date(dayStart.getTime()+86400000).toISOString()},
     limits:{rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000,workerRequests:100000,durableObjects:{requests:100000,duration:13000,rowsRead:5000000,rowsWritten:100000,storageBytes:5000000000},kv:{read:100000,write:1000,delete:1000,list:1000,storageBytes:1073741824},r2:{classA:1000000,classB:10000000,storageBytes:10*1024*1024*1024}},
-    d1:{available:true,rowsRead:d1.rowsRead||0,rowsWritten:d1.rowsWritten||0,storageBytes:d1Storage?d1Storage.bytes:null,storageDate:d1Storage?d1Storage.date:null},
-    workers:{available:true,requests:worker.requests||0,errors:worker.errors||0,subrequests:worker.subrequests||0},
-    durableObjects:{available:true,requests:doInvocations.requests||0,errors:doInvocations.errors||0,duration:doPeriodic.duration||0,cpuTime:doPeriodic.cpuTime||0,rowsRead:doPeriodic.rowsRead||0,rowsWritten:doPeriodic.rowsWritten||0,inboundWebsocketMsgCount:doPeriodic.inboundWebsocketMsgCount||0,outboundWebsocketMsgCount:doPeriodic.outboundWebsocketMsgCount||0,storageBytes:doStorage?doStorage.bytes:null,storageDate:doStorage?doStorage.date:null},
+    d1:{available:true,rowsRead:d1Current.rowsRead,rowsWritten:d1Current.rowsWritten,current:d1Current,previous:d1Previous,sevenDays:d1Seven,thirtyDays:d1Thirty,storageBytes:d1Storage?d1Storage.bytes:null,storageDate:d1Storage?d1Storage.date:null},
+    workers:{available:true,requests:workerCurrent.requests,errors:workerCurrent.errors,subrequests:workerCurrent.subrequests,current:workerCurrent,previous:workerPrevious,sevenDays:workerSeven,thirtyDays:workerThirty},
+    durableObjects:{available:true,requests:doCurrent.requests,errors:doCurrent.errors,duration:doCurrent.duration,cpuTime:doCurrent.cpuTime,rowsRead:doCurrent.rowsRead,rowsWritten:doCurrent.rowsWritten,inboundWebsocketMsgCount:doCurrent.inboundWebsocketMsgCount,outboundWebsocketMsgCount:doCurrent.outboundWebsocketMsgCount,current:doCurrent,previous:doPrevious,sevenDays:doSeven,thirtyDays:doThirty,storageBytes:doStorage?doStorage.bytes:null,storageDate:doStorage?doStorage.date:null},
     kv:{available:false,error:"Nenhum namespace KV provisionado na conta exclusiva do chat."},r2
   };
 }
-
 async function compat(request, env, user, body) {
   const method = request.url.split("/api/compat/")[1]?.split("?")[0] || "";
   const args = Array.isArray(body.args) ? body.args : [];

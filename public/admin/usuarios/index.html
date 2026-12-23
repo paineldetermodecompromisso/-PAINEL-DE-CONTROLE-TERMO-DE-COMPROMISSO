@@ -212,6 +212,21 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 .preview-warning{background:#fff7e6;color:#8a4b08;border:1px solid #f7d59a;border-radius:9px;padding:10px;font-size:11px;line-height:1.5;margin-top:12px}
 .modal-overlay#excelPreviewOverlay{z-index:22000}
 @media(max-width:850px){.quota-grid{grid-template-columns:1fr}.quota-breakdown{grid-template-columns:1fr}.preview-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Separate Cloudflare account: visually distinct from the main server quota. */
+#chatQuotaSection.chat-quota-section{margin:26px 0 0!important;padding:20px!important;border:1px solid #a9c3e1!important;border-left:5px solid #1f6fd0!important;border-radius:16px!important;background:linear-gradient(145deg,#f2f7ff 0%,#e6effb 100%)!important;box-shadow:0 8px 24px rgba(18,58,104,.10)}
+#chatQuotaSection .chat-quota-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:15px;border-bottom:1px solid #cbdced}
+#chatQuotaSection .chat-quota-head-copy{min-width:0}
+#chatQuotaSection .chat-quota-kicker{display:block;margin-bottom:5px;color:#356a9f;font-size:9px;font-weight:900;letter-spacing:1.15px;text-transform:uppercase}
+#chatQuotaSection .chat-quota-head h2{margin:0;color:#123b68;font-size:16px;letter-spacing:.25px}
+#chatQuotaSection .chat-quota-head .quota-period-caption{margin-top:5px;color:#4e6682;font-size:10px;line-height:1.5}
+#chatQuotaSection .chat-quota-badge{flex:0 0 auto;padding:8px 11px;border:1px solid #9bb9dc;border-radius:8px;background:#dceafa;color:#154f86;font-size:9px;font-weight:900;letter-spacing:.55px}
+#chatQuotaSection .chat-quota-sync{display:inline-flex;align-items:center;max-width:100%;margin:13px 0 15px;padding:7px 10px;border:1px solid #bfd3e9;border-radius:7px;background:rgba(255,255,255,.78);color:#315d88;font-size:9px;font-weight:900;letter-spacing:.35px;line-height:1.4}
+#chatQuotaSection .quota-grid{margin-top:0}
+#chatQuotaSection .quota-metric{background:rgba(255,255,255,.88);border-color:#d3e0ef}
+#chatQuotaSection .quota-note{background:rgba(255,255,255,.72);border-color:#d1dfed}
+@media(max-width:640px){#chatQuotaSection.chat-quota-section{padding:15px!important}#chatQuotaSection .chat-quota-head{align-items:flex-start;flex-direction:column}#chatQuotaSection .chat-quota-badge{align-self:flex-start}}
+
 </style>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>window.APP_CONFIG={front:"admin"};</script>
@@ -416,8 +431,9 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
           </div>
           <div class="quota-note" id="quotaDoNote"></div>
         </div>
-        <div id="chatQuotaSection" style="margin-top:20px;border-top:1px solid #e4eaf1;padding-top:18px">
-          <div class="tool-heading"><div><h2 style="font-size:14px">CONTA EXCLUSIVA DO CHAT</h2><div class="quota-period-caption">Consumo isolado da segunda conta Cloudflare</div></div><span class="tool-tag">CONTA SEPARADA</span></div>
+        <div id="chatQuotaSection" class="chat-quota-section">
+          <div class="chat-quota-head"><div class="chat-quota-head-copy"><span class="chat-quota-kicker">INFRAESTRUTURA INDEPENDENTE</span><h2>CONTA EXCLUSIVA DO CHAT</h2><div class="quota-period-caption">Outra conta Cloudflare · cota própria, sem compartilhamento com a conta principal</div></div><span class="chat-quota-badge">COTA SEPARADA</span></div>
+          <div class="chat-quota-sync" id="chatQuotaPeriodCaption">PERÍODO SINCRONIZADO · CICLO ATUAL</div>
           <div class="quota-token-box" id="chatQuotaTokenBox" style="display:none">
             <h3>LIBERAR LEITURA DA CONTA DO CHAT</h3>
             <p class="tool-copy">O token atual não conseguiu consultar a segunda conta. Informe um API Token somente de leitura com <strong>Account Analytics Read</strong> na conta exclusiva do chat. Ele será criptografado no banco principal e não ficará visível depois de salvo.</p>
@@ -425,11 +441,11 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
             <div class="tool-feedback" id="chatQuotaTokenFeedback" role="status"></div>
           </div>
           <div class="quota-grid" id="chatQuotaGrid">
-            <div class="quota-metric"><h3>D1 · Linhas lidas hoje</h3><div class="quota-value" id="chatD1ReadValue">—</div><div class="quota-sub" id="chatD1ReadSub"></div><div class="quota-track"><div id="chatD1ReadBar" class="quota-fill"></div></div></div>
-            <div class="quota-metric"><h3>D1 · Linhas gravadas hoje</h3><div class="quota-value" id="chatD1WriteValue">—</div><div class="quota-sub" id="chatD1WriteSub"></div><div class="quota-track"><div id="chatD1WriteBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>D1 · Linhas lidas</h3><div class="quota-value" id="chatD1ReadValue">—</div><div class="quota-sub" id="chatD1ReadSub"></div><div class="quota-track"><div id="chatD1ReadBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>D1 · Linhas gravadas</h3><div class="quota-value" id="chatD1WriteValue">—</div><div class="quota-sub" id="chatD1WriteSub"></div><div class="quota-track"><div id="chatD1WriteBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>D1 · Armazenamento</h3><div class="quota-value" id="chatD1StorageValue">—</div><div class="quota-sub" id="chatD1StorageSub"></div><div class="quota-track"><div id="chatD1StorageBar" class="quota-fill"></div></div></div>
-            <div class="quota-metric"><h3>Worker · Requisições hoje</h3><div class="quota-value" id="chatWorkerValue">—</div><div class="quota-sub" id="chatWorkerSub"></div><div class="quota-track"><div id="chatWorkerBar" class="quota-fill"></div></div></div>
-            <div class="quota-metric"><h3>DO · Requisições hoje</h3><div class="quota-value" id="chatDORequestsValue">—</div><div class="quota-sub" id="chatDORequestsSub"></div><div class="quota-track"><div id="chatDORequestsBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>Worker · Requisições</h3><div class="quota-value" id="chatWorkerValue">—</div><div class="quota-sub" id="chatWorkerSub"></div><div class="quota-track"><div id="chatWorkerBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>DO · Requisições</h3><div class="quota-value" id="chatDORequestsValue">—</div><div class="quota-sub" id="chatDORequestsSub"></div><div class="quota-track"><div id="chatDORequestsBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>DO · Duração (GB-s)</h3><div class="quota-value" id="chatDODurationValue">—</div><div class="quota-sub" id="chatDODurationSub"></div><div class="quota-track"><div id="chatDODurationBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>SQLite · Linhas lidas</h3><div class="quota-value" id="chatDORowsReadValue">—</div><div class="quota-sub" id="chatDORowsReadSub"></div><div class="quota-track"><div id="chatDORowsReadBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>SQLite · Linhas gravadas</h3><div class="quota-value" id="chatDORowsWrittenValue">—</div><div class="quota-sub" id="chatDORowsWrittenSub"></div><div class="quota-track"><div id="chatDORowsWrittenBar" class="quota-fill"></div></div></div>
@@ -437,8 +453,8 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
             <div class="quota-metric"><h3>R2 · Classe A (mês)</h3><div class="quota-value" id="chatR2AValue">—</div><div class="quota-sub" id="chatR2ASub"></div><div class="quota-track"><div id="chatR2ABar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>R2 · Classe B (mês)</h3><div class="quota-value" id="chatR2BValue">—</div><div class="quota-sub" id="chatR2BSub"></div><div class="quota-track"><div id="chatR2BBar" class="quota-fill"></div></div></div>
             <div class="quota-metric"><h3>R2 · Armazenamento atual</h3><div class="quota-value" id="chatR2StorageValue">—</div><div class="quota-sub" id="chatR2StorageSub"></div><div class="quota-track"><div id="chatR2StorageBar" class="quota-fill"></div></div></div>
-            <div class="quota-metric"><h3>KV · Leituras hoje</h3><div class="quota-value" id="chatKVReadValue">—</div><div class="quota-sub" id="chatKVReadSub"></div><div class="quota-track"><div id="chatKVReadBar" class="quota-fill"></div></div></div>
-            <div class="quota-metric"><h3>KV · Gravações hoje</h3><div class="quota-value" id="chatKVWriteValue">—</div><div class="quota-sub" id="chatKVWriteSub"></div><div class="quota-track"><div id="chatKVWriteBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>KV · Leituras</h3><div class="quota-value" id="chatKVReadValue">—</div><div class="quota-sub" id="chatKVReadSub"></div><div class="quota-track"><div id="chatKVReadBar" class="quota-fill"></div></div></div>
+            <div class="quota-metric"><h3>KV · Gravações</h3><div class="quota-value" id="chatKVWriteValue">—</div><div class="quota-sub" id="chatKVWriteSub"></div><div class="quota-track"><div id="chatKVWriteBar" class="quota-fill"></div></div></div>
           </div>
           <div class="quota-note" id="chatQuotaNote">Consultando a conta exclusiva do chat…</div>
         </div>
@@ -1080,42 +1096,78 @@ function renderQuotaR2(data,prefix,limits){
 }
 function renderChatQuota(data){
   const chat=data||{},tokenBox=el("chatQuotaTokenBox"),grid=el("chatQuotaGrid"),note=el("chatQuotaNote");
+  const periodLabels={current:"CICLO ATUAL",previous:"CICLO ANTERIOR",sevenDays:"ÚLTIMOS 7 DIAS",thirtyDays:"ÚLTIMOS 30 DIAS"};
+  const periodLabel=periodLabels[quotaActivePeriod]||periodLabels.current;
+  const syncCaption=el("chatQuotaPeriodCaption");
+  if(syncCaption)syncCaption.textContent="PERÍODO SINCRONIZADO · "+periodLabel+" · MESMA SELEÇÃO DA CONTA PRINCIPAL";
   if(!chat.available){tokenBox.style.display="block";grid.style.display="none";note.textContent=chat.error||"Não foi possível consultar a conta exclusiva do chat.";return;}
   tokenBox.style.display="none";grid.style.display="grid";
+  const ranged=quotaActivePeriod==="sevenDays"||quotaActivePeriod==="thirtyDays";
+  const periodKey=quotaActivePeriod==="previous"?"previous":ranged?quotaActivePeriod:"current";
   const limits=chat.limits||{},d1=chat.d1||{},worker=chat.workers||{},durable=chat.durableObjects||{},kv=chat.kv||{};
-  setQuotaMetric("chatD1ReadValue","chatD1ReadSub","chatD1ReadBar",d1.rowsRead,limits.rowsRead,"linhas/dia");
-  setQuotaMetric("chatD1WriteValue","chatD1WriteSub","chatD1WriteBar",d1.rowsWritten,limits.rowsWritten,"linhas/dia");
+  const d1Period=d1[periodKey]||d1.current||{},workerPeriod=worker[periodKey]||worker.current||{},doPeriod=durable[periodKey]||durable.current||{};
+  const periodCount=quotaActivePeriod==="sevenDays"?7:30;
+  const formatDate=value=>value?(" ("+value+")"):"";
+  const renderRangeSub=(subId,average,peak,total,date,suffix)=>{el(subId).textContent="média/dia: "+quotaFormatNumber(average||0)+" · pico diário: "+quotaFormatNumber(peak||0)+formatDate(date)+" · total no período: "+quotaFormatNumber(total||0)+suffix;};
+
+  const readPeak=d1Period.peakRead||{},writePeak=d1Period.peakWrite||{};
+  const readValue=ranged?Number(readPeak.rowsRead||0):Number(d1Period.rowsRead||0);
+  const writeValue=ranged?Number(writePeak.rowsWritten||0):Number(d1Period.rowsWritten||0);
+  setQuotaMetric("chatD1ReadValue","chatD1ReadSub","chatD1ReadBar",readValue,limits.rowsRead,"linhas/dia");
+  setQuotaMetric("chatD1WriteValue","chatD1WriteSub","chatD1WriteBar",writeValue,limits.rowsWritten,"linhas/dia");
+  if(ranged){
+    renderRangeSub("chatD1ReadSub",d1Period.averageReadPerDay,readValue,d1Period.rowsRead,readPeak.date,"");
+    renderRangeSub("chatD1WriteSub",d1Period.averageWritePerDay,writeValue,d1Period.rowsWritten,writePeak.date,"");
+  }else{
+    el("chatD1ReadSub").textContent=quotaFormatNumber(readValue)+" de "+quotaFormatNumber(limits.rowsRead)+" linhas no "+(periodKey==="previous"?"ciclo anterior":"ciclo atual");
+    el("chatD1WriteSub").textContent=quotaFormatNumber(writeValue)+" de "+quotaFormatNumber(limits.rowsWritten)+" linhas no "+(periodKey==="previous"?"ciclo anterior":"ciclo atual");
+  }
+
   const d1Bytes=Number(d1.storageBytes||0),d1Limit=Number(limits.storageBytes||5000000000),d1Pct=d1Limit>0?d1Bytes/d1Limit*100:0;
   el("chatD1StorageValue").textContent=d1.storageBytes===null||d1.storageBytes===undefined?"—":quotaFormatBytes(d1Bytes);
-  el("chatD1StorageSub").textContent=d1.storageBytes===null||d1.storageBytes===undefined?"Aguardando a primeira medição do D1.":quotaFormatBytes(d1Bytes)+" de "+quotaFormatBytes(d1Limit)+" ("+d1Pct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"% · "+quotaStatusText(d1Bytes,d1Limit)+")"+(d1.storageDate?" · "+d1.storageDate:"");
+  el("chatD1StorageSub").textContent=d1.storageBytes===null||d1.storageBytes===undefined?"Aguardando a primeira medição do D1.":quotaFormatBytes(d1Bytes)+" de "+quotaFormatBytes(d1Limit)+" ("+d1Pct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%) · medição "+(d1.storageDate||"mais recente");
   el("chatD1StorageBar").style.width=Math.min(100,d1Pct)+"%";
-  setQuotaMetric("chatWorkerValue","chatWorkerSub","chatWorkerBar",worker.requests,limits.workerRequests,"requisições/dia");
-  const doLimits=limits.durableObjects||{};
-  setQuotaMetric("chatDORequestsValue","chatDORequestsSub","chatDORequestsBar",durable.requests,doLimits.requests,"requisições/dia");
-  setQuotaMetric("chatDODurationValue","chatDODurationSub","chatDODurationBar",durable.duration,doLimits.duration,"GB-s/dia");
-  setQuotaMetric("chatDORowsReadValue","chatDORowsReadSub","chatDORowsReadBar",durable.rowsRead,doLimits.rowsRead,"linhas");
-  setQuotaMetric("chatDORowsWrittenValue","chatDORowsWrittenSub","chatDORowsWrittenBar",durable.rowsWritten,doLimits.rowsWritten,"linhas");
+
+  const workerPeak=workerPeriod.peak||{},workerValue=ranged?Number(workerPeak.requests||0):Number(workerPeriod.requests||0);
+  setQuotaMetric("chatWorkerValue","chatWorkerSub","chatWorkerBar",workerValue,limits.workerRequests,"requisições/dia");
+  if(ranged)renderRangeSub("chatWorkerSub",workerPeriod.averagePerDay,workerValue,workerPeriod.requests,workerPeak.date," requisições");
+  else el("chatWorkerSub").textContent=quotaFormatNumber(workerValue)+" de "+quotaFormatNumber(limits.workerRequests)+" requisições no "+(periodKey==="previous"?"ciclo anterior":"ciclo atual");
+
+  const doLimits=limits.durableObjects||{},doPeak=doPeriod.peak||{},doAverage=doPeriod.averagePerDay||{};
+  const doMetrics=[
+    ["requests","chatDORequestsValue","chatDORequestsSub","chatDORequestsBar",doLimits.requests,"requisições/dia",""],
+    ["duration","chatDODurationValue","chatDODurationSub","chatDODurationBar",doLimits.duration,"GB-s/dia"," GB-s"],
+    ["rowsRead","chatDORowsReadValue","chatDORowsReadSub","chatDORowsReadBar",doLimits.rowsRead,"linhas/dia",""],
+    ["rowsWritten","chatDORowsWrittenValue","chatDORowsWrittenSub","chatDORowsWrittenBar",doLimits.rowsWritten,"linhas/dia",""]
+  ];
+  doMetrics.forEach(([key,valueId,subId,barId,limit,label,suffix])=>{
+    const value=ranged?Number(doPeak[key]||0):Number(doPeriod[key]||0);
+    setQuotaMetric(valueId,subId,barId,value,limit,label);
+    if(ranged)renderRangeSub(subId,doAverage[key],value,doPeriod[key],doPeak[key+"Date"],suffix);
+    else el(subId).textContent=quotaFormatNumber(value)+" de "+quotaFormatNumber(limit)+" "+label+" no "+(periodKey==="previous"?"ciclo anterior":"ciclo atual");
+  });
+
   const doLimit=Number(doLimits.storageBytes||5000000000),doHasStorage=durable.storageBytes!==null&&durable.storageBytes!==undefined;
   const doBytes=Number(doHasStorage?durable.storageBytes:0),doPct=doLimit>0?doBytes/doLimit*100:0;
   el("chatDOStorageValue").textContent=doHasStorage?quotaFormatBytes(doBytes):"—";
-  el("chatDOStorageSub").textContent=doHasStorage?quotaFormatBytes(doBytes)+" de "+quotaFormatBytes(doLimit)+" ("+doPct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%) · "+(durable.storageDate||"última medição"):"Aguardando a primeira medição de armazenamento.";
+  el("chatDOStorageSub").textContent=doHasStorage?quotaFormatBytes(doBytes)+" de "+quotaFormatBytes(doLimit)+" ("+doPct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%) · medição "+(durable.storageDate||"mais recente"):"Aguardando a primeira medição de armazenamento.";
   el("chatDOStorageBar").style.width=Math.min(100,doPct)+"%";
+
   renderQuotaR2(chat.r2,"chatR2",limits.r2||{});
   const kvLimits=limits.kv||{};
   if(kv.available){
-    for(const [key,label] of [["read","Read"],["write","Write"]]){
-      setQuotaMetric("chatKV"+label+"Value","chatKV"+label+"Sub","chatKV"+label+"Bar",kv[key],kvLimits[key],key==="read"?"leituras/dia":"gravações/dia");
-    }
+    const kvPeriod=kv[periodKey]||{};
+    for(const [key,label] of [["read","Read"],["write","Write"]])
+      setQuotaMetric("chatKV"+label+"Value","chatKV"+label+"Sub","chatKV"+label+"Bar",kvPeriod[key],kvLimits[key],key==="read"?"leituras/dia":"gravações/dia");
   }else{
-    for(const label of ["Read","Write"]){
-      el("chatKV"+label+"Value").textContent="—";
-      el("chatKV"+label+"Sub").textContent="Não provisionado nesta conta.";
-      el("chatKV"+label+"Bar").style.width="0";
-    }
+    for(const label of ["Read","Write"]){el("chatKV"+label+"Value").textContent="—";el("chatKV"+label+"Sub").textContent="Não provisionado nesta conta.";el("chatKV"+label+"Bar").style.width="0";}
   }
-  note.textContent="Atualizado em "+new Date(chat.generatedAt).toLocaleString("pt-BR")+". Worker medido: painel-termo-chat-api. R2: operações no mês atual; armazenamento mostra a ocupação medida mais recente (a métrica de cobrança é GB-mês). Analytics pode apresentar atraso. Alertas: 70% atenção, 85% alerta e 95% crítico.";
+  const cycle=quotaAnalyticsData&&quotaAnalyticsData.cycle||{};
+  const cycleText=cycle.startLocal&&cycle.nextResetLocal?"Ciclo diário sincronizado: "+cycle.startLocal+" até "+cycle.nextResetLocal+". ":"";
+  const rangeText=ranged?("Média por dia e pico diário em "+periodCount+" dias. "):"";
+  const cpuMs=Number(doPeriod.cpuTime||0)/1000,inbound=Number(doPeriod.inboundWebsocketMsgCount||0),outbound=Number(doPeriod.outboundWebsocketMsgCount||0);
+  note.textContent="Atualizado em "+new Date(chat.generatedAt).toLocaleString("pt-BR")+". "+cycleText+"D1, Worker e Durable Object seguem o período selecionado acima. "+rangeText+"CPU efetiva no período: "+cpuMs.toLocaleString("pt-BR",{maximumFractionDigits:2})+" ms. WebSocket: "+quotaFormatNumber(inbound)+" mensagens recebidas e "+quotaFormatNumber(outbound)+" enviadas. Armazenamento mostra a última medição disponível. R2 permanece mensal (Classes A/B), independentemente do período selecionado. Alertas: 70% atenção, 85% alerta e 95% crítico. Métricas Analytics podem apresentar atraso.";
 }
-
 function renderDurableObjectQuota(data){
   const usage=data.durableObjects||{},limits=(data.limits||{}).durableObjects||{};
   const ranged=quotaActivePeriod==="sevenDays"||quotaActivePeriod==="thirtyDays";
