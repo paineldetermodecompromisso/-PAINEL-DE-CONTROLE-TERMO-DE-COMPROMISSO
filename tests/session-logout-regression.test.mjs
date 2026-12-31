@@ -13,6 +13,8 @@ test("a ponte reconhece o prefixo institucional sem alterar os endpoints existen
   assert.ok(bridge.includes('"/api/chat/logout"'));
   assert.ok(bridge.includes('"x-app-front": front'));
   assert.ok(bridge.includes('"x-chat-front": front'));
+  assert.ok(bridge.includes('}, { front }, false);'));
+  assert.ok(bridge.includes('"content-type": "application/json"'));
 });
 
 test("o logout da unidade aguarda o chat e a sessão principal antes de limpar a interface", () => {

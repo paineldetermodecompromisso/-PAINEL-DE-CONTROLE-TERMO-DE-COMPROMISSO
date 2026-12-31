@@ -7,7 +7,13 @@ module.exports = async function handler(req, res) {
   const workerUrl = process.env.CF_CHAT_WORKER_URL;
   const proxySecret = process.env.CHAT_DESTINATION_PROXY_SECRET;
   if (!workerUrl || !proxySecret) return res.status(503).json({ success: false, error: "O serviço independente do chat ainda não foi configurado.", code: "CHAT_SERVICE_NOT_CONFIGURED" });
-  const front = String(req.headers["x-chat-front"] || "");
+  let body = req.body;
+  if (typeof body === "string") {
+    try { body = JSON.parse(body); } catch (_) { body = {}; }
+  }
+  const bodyFront = body && typeof body === "object" ? body.front : "";
+  const queryFront = req.query && typeof req.query.front === "string" ? req.query.front : "";
+  const front = String(req.headers["x-chat-front"] || bodyFront || queryFront || "");
   if (!["units", "chat_admin"].includes(front)) return res.status(400).json({ success: false, error: "Área de sessão do chat inválida.", code: "CHAT_FRONT_INVALID" });
   try {
     const headers = { "x-chat-proxy-secret": proxySecret, "x-chat-front": front };

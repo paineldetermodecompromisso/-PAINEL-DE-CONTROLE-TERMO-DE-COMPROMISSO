@@ -54,9 +54,10 @@
         return Promise.reject(new Error("Área de sessão do chat inválida."));
       }
       return postLogout("/api/chat/logout", {
+        "content-type": "application/json",
         "accept": "application/json",
         "x-chat-front": front
-      }, undefined, false);
+      }, { front }, false);
     }
   });
 })();
