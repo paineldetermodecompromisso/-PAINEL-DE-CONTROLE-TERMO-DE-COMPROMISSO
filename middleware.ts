@@ -1,5 +1,3 @@
-export const config = { runtime: "nodejs" };
-
 const GATEWAY_HEADER = "x-cp-central-system-proxy";
 
 function matchesSecret(received: string, expected: string): boolean {
