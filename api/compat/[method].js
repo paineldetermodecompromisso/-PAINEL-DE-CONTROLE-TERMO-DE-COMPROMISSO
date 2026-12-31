@@ -33,13 +33,24 @@ export default async function handler(req, res) {
     const passwordError = passwordPolicyError(passwordToValidate);
     if (passwordError) return res.status(400).json({ success:false, error:passwordError });
   }
-  const upstreamUrl = workerUrl.replace(/\/$/, "") + "/api/compat/" + encodeURIComponent(method);
+  // Logout must not pass through the compatibility adapter's getSession lookup.
+  // The main Worker already exposes /api/auth/logout, which invalidates only the
+  // session cookie sent by this browser and is safe to call repeatedly.
+  const logoutFront = String(payload.front || req.headers["x-app-front"] || "");
+  if (method === "logoutSession" && !["units", "admin", "chat_admin"].includes(logoutFront)) {
+    return res.status(400).json({ success:false, error:"Área de sessão inválida." });
+  }
+  const upstreamPath = method === "logoutSession"
+    ? "/api/auth/logout"
+    : "/api/compat/" + encodeURIComponent(method);
+  const upstreamUrl = workerUrl.replace(/\/$/, "") + upstreamPath;
   try {
     const headers = { "content-type":"application/json", "x-vercel-proxy-secret":proxySecret };
     if (req.headers.cookie) headers.cookie = req.headers.cookie;
     if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
     if (req.headers["x-forwarded-for"]) headers["x-forwarded-for"] = req.headers["x-forwarded-for"];
-    if (req.headers["x-app-front"]) headers["x-app-front"] = req.headers["x-app-front"];
+    if (method === "logoutSession") headers["x-app-front"] = logoutFront;
+    else if (req.headers["x-app-front"]) headers["x-app-front"] = req.headers["x-app-front"];
     const upstream = await fetch(upstreamUrl, { method:"POST", headers, body:JSON.stringify(payload) });
     const raw = await upstream.text();
     let data = null;
