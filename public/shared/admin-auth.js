@@ -855,7 +855,7 @@
 
   chatLink.addEventListener("click", () => {
     // A navegação é apenas um atalho: a Central do Chat exige sua própria autenticação.
-    window.location.assign("https://www.supervisaodemonitoramento.com.br/termo-de-compromisso/chat/");
+    window.open("https://www.supervisaodemonitoramento.com.br/termo-de-compromisso/chat/","_blank","noopener,noreferrer");
   });
 
   function showLogoutFeedback(message) {
