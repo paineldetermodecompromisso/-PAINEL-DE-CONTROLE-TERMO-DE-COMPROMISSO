@@ -202,6 +202,12 @@
   logout.textContent = "🚪 SAIR";
   logout.title = "Encerrar sessão";
 
+  const chatLink = document.createElement("button");
+  chatLink.type = "button";
+  chatLink.className = "auth-nav-button auth-nav-chat";
+  chatLink.textContent = "💬 CENTRAL DO CHAT";
+  chatLink.title = "Abrir a Central do Chat em outra página";
+
 
   const ADMIN_ACCOUNT_KEY = "painel_tc_admin_perfil_unidade_v1";
   const ADMIN_PASSWORD_KEY = "painel_tc_admin_senha_v1";
@@ -443,15 +449,18 @@
 
   function placeHeaderActions(user) {
     const canManage = !!(user && ["super_admin", "admin"].includes(user.role));
+    const canOpenChat = !!(user && user.role === "super_admin" && !window.APP_CHAT_ADMIN_ONLY);
     setAdminControlsVisible(canManage);
 
     const toolbar = document.querySelector(".top-bar-info-bloco");
     if (toolbar) {
       if (!toolbar.contains(usersLink)) toolbar.appendChild(usersLink);
+      if (!toolbar.contains(chatLink)) toolbar.appendChild(chatLink);
       if (!toolbar.contains(logout)) toolbar.appendChild(logout);
       mountAdminIdleTimer();
       usersLink.classList.remove("auth-page-logout");
       usersLink.style.display = canManage ? "inline-flex" : "none";
+      chatLink.style.display = canOpenChat ? "inline-flex" : "none";
       logout.classList.remove("auth-page-logout");
       logout.style.display = "inline-flex";
       return;
@@ -461,6 +470,7 @@
     const pageHeader = document.querySelector(".header");
     if (pageHeader) {
       if (usersLink.parentNode) usersLink.parentNode.removeChild(usersLink);
+      if (chatLink.parentNode) chatLink.parentNode.removeChild(chatLink);
       let actions = pageHeader.querySelector(".header-actions") || pageHeader.querySelector(".auth-page-actions");
       if (!actions) {
         actions = document.createElement("div");
@@ -472,14 +482,17 @@
       logout.classList.add("auth-page-logout");
       logout.style.display = "inline-flex";
       usersLink.style.display = "none";
+      chatLink.style.display = "none";
       setAdminControlsVisible(false);
       return;
     }
 
     document.body.appendChild(usersLink);
+    document.body.appendChild(chatLink);
     document.body.appendChild(logout);
     mountAdminIdleTimer();
     usersLink.style.display = canManage ? "inline-flex" : "none";
+    chatLink.style.display = canOpenChat ? "inline-flex" : "none";
     logout.style.display = "inline-flex";
   }
 
@@ -834,27 +847,56 @@
   });
 
   usersLink.addEventListener("click", () => {
-    window.location.href = "/admin/usuarios/";
+    const destination = window.APP_PATHS && typeof window.APP_PATHS.route === "function"
+      ? window.APP_PATHS.route("/admin/usuarios/")
+      : "/admin/usuarios/";
+    window.location.assign(destination);
   });
 
-  logout.addEventListener("click", () => {
-    if (idleTimeoutMs && !idleTerminationStarted) {
-      publishIdleMessage({type:"expired",userId:idleUserId,timestamp:Date.now()});
-    }
-    stopIdleSessionMonitor();
-    idleTerminationStarted = true;
+  chatLink.addEventListener("click", () => {
+    // A navegação é apenas um atalho: a Central do Chat exige sua própria autenticação.
+    window.location.assign("https://www.supervisaodemonitoramento.com.br/termo-de-compromisso/chat/");
+  });
+
+  function showLogoutFeedback(message) {
+    const previous = document.getElementById("tcAdminLogoutFeedback");
+    if (previous) previous.remove();
+    const feedback = document.createElement("div");
+    feedback.id = "tcAdminLogoutFeedback";
+    feedback.setAttribute("role", "alert");
+    feedback.style.cssText = "position:fixed;top:18px;right:18px;z-index:1000000;max-width:min(440px,calc(100vw - 36px));padding:13px 16px;border:1px solid #fecaca;border-radius:12px;background:#fff5f5;color:#991b1b;box-shadow:0 12px 30px rgba(20,35,55,.18);font:700 12px/1.5 Inter,Segoe UI,sans-serif";
+    feedback.textContent = message;
+    document.body.appendChild(feedback);
+    window.setTimeout(() => feedback.remove(), 6000);
+  }
+
+  logout.addEventListener("click", async () => {
+    if (logout.disabled || idleTerminationStarted) return;
     logout.disabled = true;
     logout.textContent = "SAINDO...";
-    const clearChatSession = window.APP_CHAT_ADMIN_ONLY
-      ? fetch("/api/chat/logout", { method: "POST", credentials: "same-origin", headers: { "x-chat-front": "chat_admin" } }).catch(() => null)
-      : Promise.resolve();
-    google.script.run
-      .withSuccessHandler(() => clearChatSession.finally(() => window.location.replace(window.APP_CHAT_ADMIN_ONLY ? "/chat/" : "/admin/")))
-      .withFailureHandler(() => {
-        logout.disabled = false;
-        logout.textContent = "🚪 SAIR";
-        alert("Não foi possível encerrar a sessão. Tente novamente.");
-      })
-      .logoutSession();
+    try {
+      if (!window.APP_SESSION) throw new Error("O serviço de encerramento de sessão não foi carregado.");
+      const chatOnly = !!window.APP_CHAT_ADMIN_ONLY;
+      const isSuperAdmin = !!(window.APP_AUTH_USER && window.APP_AUTH_USER.role === "super_admin");
+      if (chatOnly || isSuperAdmin) await window.APP_SESSION.logoutChat("chat_admin");
+      await window.APP_SESSION.logoutApplication(chatOnly ? "chat_admin" : "admin");
+
+      if (idleTimeoutMs && !idleTerminationStarted) {
+        publishIdleMessage({type:"expired",userId:idleUserId,timestamp:Date.now()});
+      }
+      stopIdleSessionMonitor();
+      idleTerminationStarted = true;
+      const route = chatOnly ? "/chat/" : "/admin/";
+      const destination = window.APP_PATHS && typeof window.APP_PATHS.route === "function"
+        ? window.APP_PATHS.route(route)
+        : route;
+      window.location.replace(destination);
+    } catch (error) {
+      console.error("[SESSÃO] Falha ao encerrar a sessão administrativa:", error);
+      idleTerminationStarted = false;
+      logout.disabled = false;
+      logout.textContent = "🚪 SAIR";
+      showLogoutFeedback("Não foi possível confirmar o encerramento da sessão no servidor. Verifique a conexão e tente novamente.");
+    }
   });
 })();

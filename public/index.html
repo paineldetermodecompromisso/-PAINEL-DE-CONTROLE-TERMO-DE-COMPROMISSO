@@ -1994,12 +1994,14 @@ function iniciarTimerLimpezaBusca(){if(searchCleanupTimer)clearTimeout(searchCle
 function iniciarTimerLimpezaModalBusca(){if(modalSearchCleanupTimer)clearTimeout(modalSearchCleanupTimer);if(modalCloseTimer)clearTimeout(modalCloseTimer);modalSearchCleanupTimer=setTimeout(()=>{const modalSearchInput=document.getElementById('modalSearchInput');if(modalSearchInput&&modalSearchInput.value.trim()!==''){modalSearchInput.value='';filtrarTabelaModal();modalCloseTimer=setTimeout(()=>{fecharModalListagem();},5000);}},60000);}
 
 function atualizarRotaLogin(){
-  const destino="/login/"+window.location.search+window.location.hash;
-  if(window.location.pathname!=="/login/")window.history.replaceState(window.history.state,"",destino);
+  const rota=window.APP_PATHS&&typeof window.APP_PATHS.route==="function"?window.APP_PATHS.route("/login/"):"/login/";
+  const destino=rota+window.location.search+window.location.hash;
+  if(window.location.pathname!==rota)window.history.replaceState(window.history.state,"",destino);
 }
 function atualizarRotaUnidades(){
-  const destino="/unidades/"+window.location.search+window.location.hash;
-  if(window.location.pathname!=="/unidades/")window.history.replaceState(window.history.state,"",destino);
+  const rota=window.APP_PATHS&&typeof window.APP_PATHS.route==="function"?window.APP_PATHS.route("/unidades/"):"/unidades/";
+  const destino=rota+window.location.search+window.location.hash;
+  if(window.location.pathname!==rota)window.history.replaceState(window.history.state,"",destino);
 }
 
 function inicializarSistema(){
@@ -2145,7 +2147,44 @@ function restaurarSessao(){
   }).authMe();
   return true;
 }
-function fazerLogout(){document.documentElement.classList.remove("session-restoring");fetch("/api/chat/logout",{method:"POST",credentials:"same-origin",headers:{"x-chat-front":"units"}}).catch(()=>{});google.script.run.logoutSession();fecharTodosModais();pararMonitoramentoInatividade();if(timerInterval)clearInterval(timerInterval);limparSessao();unidadeLogada="";atualizarRotaLogin();document.getElementById('mainContent').style.display='none';document.getElementById('loginContainer').style.display='flex';document.getElementById('loginError').style.display='none';document.getElementById('local').disabled=false;document.getElementById('local').value='';const si=document.getElementById('loginSenha');if(si)si.type='password';}
+let logoutUnidadeEmAndamento=false;
+async function fazerLogout(){
+  if(logoutUnidadeEmAndamento)return;
+  logoutUnidadeEmAndamento=true;
+  const botaoSair=document.getElementById("btnSair");
+  const textoOriginal=botaoSair?botaoSair.innerHTML:"🚪 Sair";
+  if(botaoSair){botaoSair.disabled=true;botaoSair.textContent="SAINDO...";}
+  try{
+    if(!window.APP_SESSION)throw new Error("O serviço de encerramento de sessão não foi carregado.");
+    await window.APP_SESSION.logoutChat("units");
+    await window.APP_SESSION.logoutApplication("units");
+    document.documentElement.classList.remove("session-restoring");
+    fecharTodosModais();
+    pararMonitoramentoInatividade();
+    if(timerInterval)clearInterval(timerInterval);
+    limparSessao();
+    unidadeLogada="";
+    atualizarRotaLogin();
+    document.getElementById('mainContent').style.display='none';
+    document.getElementById('loginContainer').style.display='flex';
+    document.getElementById('loginError').style.display='none';
+    document.getElementById('local').disabled=false;
+    document.getElementById('local').value='';
+    const si=document.getElementById('loginSenha');
+    if(si)si.type='password';
+  }catch(error){
+    console.error("[SESSÃO] Falha ao encerrar a sessão da unidade:",error);
+    if(botaoSair){botaoSair.disabled=false;botaoSair.innerHTML=textoOriginal;}
+    mostrarAlerta("Não foi possível confirmar o encerramento da sessão no servidor. Verifique a conexão e tente novamente.","error");
+    if(typeof inactivitySeconds==="number"&&inactivitySeconds<=0){
+      inactivitySeconds=300;
+      iniciarContagemInatividade();
+      atualizarDisplayInatividade();
+    }
+  }finally{
+    logoutUnidadeEmAndamento=false;
+  }
+}
 
 function formatarDataBrasil(d){if(!d)return'-';if(d.match(/^\d{2}\/\d{2}\/\d{4}$/))return d;if(d.match(/^\d{4}-\d{2}-\d{2}$/)){const p=d.split('-');return`${p[2]}/${p[1]}/${p[0]}`;}return d;}
 function setButtonLoading(id,l){const b=document.getElementById(id);if(!b)return;if(l){if(!b.originalText)b.originalText=b.innerHTML;b.classList.add('loading');b.disabled=true;}else{b.classList.remove('loading');b.disabled=false;if(b.originalText)b.innerHTML=b.originalText;}}

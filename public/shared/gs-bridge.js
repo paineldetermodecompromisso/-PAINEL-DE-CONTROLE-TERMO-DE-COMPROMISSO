@@ -1,4 +1,66 @@
 /* Compatibility bridge: preserves the Apps Script client call shape. */
+(function installApplicationNavigationAndLogout() {
+  const institutionalPrefix = "/termo-de-compromisso";
+  const currentPath = String(window.location.pathname || "/");
+  const basePath = currentPath === institutionalPrefix || currentPath.startsWith(institutionalPrefix + "/")
+    ? institutionalPrefix
+    : "";
+  window.APP_PATHS = Object.freeze({
+    basePath,
+    route(path) {
+      const value = String(path || "/");
+      const normalized = value.startsWith("/") ? value : "/" + value;
+      return basePath + normalized;
+    }
+  });
+
+  async function postLogout(url, headers, body, acceptExpiredSession = false) {
+    const response = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const raw = await response.text();
+    let result = null;
+    try { result = raw ? JSON.parse(raw) : null; }
+    catch (_) { throw new Error("O servidor devolveu uma resposta inválida ao encerrar a sessão."); }
+
+    if (acceptExpiredSession && response.status === 401 &&
+        result && result.error === "Sessão expirada. Faça login novamente.") {
+      return { success: true, alreadyLoggedOut: true };
+    }
+    if (!response.ok || !result || result.success !== true) {
+      throw new Error(result && (result.error || result.message) ||
+        "O servidor não confirmou o encerramento da sessão.");
+    }
+    return result;
+  }
+
+  window.APP_SESSION = Object.freeze({
+    logoutApplication(front) {
+      if (!["units", "admin", "chat_admin"].includes(front)) {
+        return Promise.reject(new Error("Área de sessão inválida."));
+      }
+      return postLogout("/api/compat/logoutSession", {
+        "content-type": "application/json",
+        "accept": "application/json",
+        "x-app-front": front
+      }, { front, args: [] }, true);
+    },
+    logoutChat(front) {
+      if (!["units", "chat_admin"].includes(front)) {
+        return Promise.reject(new Error("Área de sessão do chat inválida."));
+      }
+      return postLogout("/api/chat/logout", {
+        "accept": "application/json",
+        "x-chat-front": front
+      }, undefined, false);
+    }
+  });
+})();
+
 (function installGoogleScriptBridge() {
   const front = window.APP_CONFIG?.front === "chat_admin" ? "chat_admin" : window.APP_CONFIG?.front === "admin" ? "admin" : "units";
   window.google = window.google || {};
