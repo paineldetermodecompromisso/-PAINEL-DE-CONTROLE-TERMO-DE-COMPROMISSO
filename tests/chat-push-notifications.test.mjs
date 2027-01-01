@@ -147,14 +147,33 @@ test("Expired Push endpoints are removed after provider responses 404/410",async
   assert.equal(ctx.storage.values.size,0);
 });
 
+test("Push app base path follows the institutional subpath without broadening Service Worker scope",async()=>{
+  const client=await readFile(new URL("../public/shared/chat-push.js",import.meta.url),"utf8");
+  const helperStart=client.indexOf("  function resolveAppBasePath(");
+  const helperEnd=client.indexOf("\n  const appBasePath=",helperStart);
+  assert.ok(helperStart>=0&&helperEnd>helperStart,"The Push client must expose its app base-path resolver.");
+  const helperSource=client.slice(helperStart,helperEnd);
+  const resolveAppBasePath=new Function(helperSource+"; return resolveAppBasePath;")();
+  assert.equal(resolveAppBasePath("/termo-compromisso/unidades/","/shared/chat-push.js"),"/termo-compromisso/");
+  assert.equal(resolveAppBasePath("/termo-compromisso","/shared/chat-push.js"),"/termo-compromisso/");
+  assert.equal(resolveAppBasePath("/unidades/","/shared/chat-push.js"),"/");
+  assert.equal(resolveAppBasePath("/unidades/","/painel/shared/chat-push.js"),"/painel/");
+});
+
 test("Browser Push client and Service Worker are event-driven and do not add polling or D1 tables",async()=>{
   const client=await readFile(new URL("../public/shared/chat-push.js",import.meta.url),"utf8");
   const serviceWorker=await readFile(new URL("../public/chat-push-sw.js",import.meta.url),"utf8");
   const worker=await readFile(new URL("../cloudflare/chat-worker/worker.js",import.meta.url),"utf8");
-  assert.ok(client.includes('navigator.serviceWorker.register("/chat-push-sw.js",{scope:"/"})'));
+  assert.ok(client.includes('navigator.serviceWorker.register(serviceWorkerUrl,{scope:serviceWorkerScope})'));
+  assert.ok(client.includes('navigator.serviceWorker.getRegistration(serviceWorkerScope)'));
+  assert.ok(client.includes('navigator.permissions.query({name:"notifications"})'));
+  assert.ok(client.includes('window.addEventListener("focus",reconcileBrowserPermission)'));
+  assert.equal(client.includes('getRegistration("/")'),false);
   assert.ok(client.includes('"/api/chat/push-subscription"'));
   assert.ok(serviceWorker.includes('self.addEventListener("push"'));
   assert.ok(serviceWorker.includes("showNotification"));
+  assert.ok(serviceWorker.includes('new URL("unidades/",self.registration.scope).pathname'));
+  assert.ok(serviceWorker.includes('new URL("chat/",self.registration.scope).pathname'));
   assert.equal(client.includes("setInterval("),false);
   assert.equal(serviceWorker.includes("setInterval("),false);
   assert.ok(worker.includes('this.ctx.storage.list({prefix:"push:"})'));

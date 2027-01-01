@@ -1,4 +1,7 @@
-const CHAT_URLS={chat_admin:"/chat/",units:"/unidades/"};
+const CHAT_URLS={
+  chat_admin:new URL("chat/",self.registration.scope).pathname,
+  units:new URL("unidades/",self.registration.scope).pathname
+};
 self.addEventListener("install",event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate",event=>event.waitUntil(self.clients.claim()));
 self.addEventListener("push",event=>{
@@ -37,7 +40,7 @@ self.addEventListener("notificationclick",event=>{
   event.notification.close();
   event.waitUntil((async()=>{
     const path=event.notification.data&&event.notification.data.url;
-    const target=new URL(path||"/",self.location.origin).href;
+    const target=new URL(path||"unidades/",self.registration.scope).href;
     const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
     for(const client of windows){
       try{
