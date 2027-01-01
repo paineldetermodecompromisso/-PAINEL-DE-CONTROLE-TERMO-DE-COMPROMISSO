@@ -75,6 +75,7 @@ h2{margin:0 0 16px;font-size:16px;color:#1f6fd0}
 </style>
 <script>window.APP_CONFIG={front:"admin"};</script>
 <script src="/shared/gs-bridge.js"></script>
+<script>window.goToAdminDashboard=function(){const destination=window.APP_PATHS&&typeof window.APP_PATHS.route==="function"?window.APP_PATHS.route("/admin/"):"/admin/";window.location.assign(destination);};</script>
 <script>document.documentElement.classList.add("admin-auth-pending");</script>
 <style>
 html.admin-auth-pending,html.admin-auth-pending body{background:#1c4774!important}
@@ -93,7 +94,7 @@ html.admin-auth-pending body::before{content:"";position:fixed;inset:0;z-index:1
       <p>Controle de contas, perfis, senhas e escopo de acesso por unidade.</p>
     </div>
     <div class="header-actions">
-      <button class="btn secondary" type="button" onclick="location.href='/admin/'">VOLTAR AO PAINEL</button>
+      <button class="btn secondary" type="button" onclick="window.goToAdminDashboard()">VOLTAR AO PAINEL</button>
 
     </div>
   </header>
@@ -277,7 +278,7 @@ function loadUsers(){
 }
 function startPage(user){
   if(!["super_admin","admin"].includes(user.role)){
-    el("userPage").innerHTML='<section class="card"><h2>ACESSO NÃO AUTORIZADO</h2><p>Seu perfil não administra contas de usuários.</p><button class="btn primary" onclick="location.href=\'/admin/\'">VOLTAR</button></section>';
+    el("userPage").innerHTML='<section class="card"><h2>ACESSO NÃO AUTORIZADO</h2><p>Seu perfil não administra contas de usuários.</p><button class="btn primary" onclick="window.goToAdminDashboard()">VOLTAR</button></section>';
     el("userPage").style.display="block";return;
   }
   currentAdmin=user;

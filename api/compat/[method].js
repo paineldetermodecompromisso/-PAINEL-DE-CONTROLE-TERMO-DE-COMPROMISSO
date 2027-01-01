@@ -46,11 +46,20 @@ export default async function handler(req, res) {
   const upstreamUrl = workerUrl.replace(/\/$/, "") + upstreamPath;
   try {
     const headers = { "content-type":"application/json", "x-vercel-proxy-secret":proxySecret };
-    if (req.headers.cookie) headers.cookie = req.headers.cookie;
+    if (method === "logoutSession") {
+      const cookieName = logoutFront === "chat_admin" ? "__Host-termo_chat_admin_session" : "__Host-termo_session";
+      const sessionCookie = String(req.headers.cookie || "").split(";").map(part => part.trim()).find(part => {
+        const separator = part.indexOf("=");
+        return separator > 0 && part.slice(0, separator).trim() === cookieName;
+      });
+      if (sessionCookie) headers.cookie = sessionCookie;
+      headers["x-app-front"] = logoutFront;
+    } else {
+      if (req.headers.cookie) headers.cookie = req.headers.cookie;
+      if (req.headers["x-app-front"]) headers["x-app-front"] = req.headers["x-app-front"];
+    }
     if (req.headers["user-agent"]) headers["user-agent"] = req.headers["user-agent"];
     if (req.headers["x-forwarded-for"]) headers["x-forwarded-for"] = req.headers["x-forwarded-for"];
-    if (method === "logoutSession") headers["x-app-front"] = logoutFront;
-    else if (req.headers["x-app-front"]) headers["x-app-front"] = req.headers["x-app-front"];
     const upstream = await fetch(upstreamUrl, { method:"POST", headers, body:JSON.stringify(payload) });
     const raw = await upstream.text();
     let data = null;

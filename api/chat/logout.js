@@ -1,4 +1,4 @@
-const { chatCookieHeader } = require("./cookies");
+const { chatCookieHeader, resolveChatFront } = require("./cookies");
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -13,7 +13,7 @@ module.exports = async function handler(req, res) {
   }
   const bodyFront = body && typeof body === "object" ? body.front : "";
   const queryFront = req.query && typeof req.query.front === "string" ? req.query.front : "";
-  const front = String(req.headers["x-chat-front"] || bodyFront || queryFront || "");
+  const front = String(req.headers["x-chat-front"] || bodyFront || queryFront || resolveChatFront(req) || "");
   if (!["units", "chat_admin"].includes(front)) return res.status(400).json({ success: false, error: "Área de sessão do chat inválida.", code: "CHAT_FRONT_INVALID" });
   try {
     const headers = { "x-chat-proxy-secret": proxySecret, "x-chat-front": front };

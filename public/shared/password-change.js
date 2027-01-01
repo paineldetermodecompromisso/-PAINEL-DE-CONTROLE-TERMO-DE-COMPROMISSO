@@ -73,7 +73,36 @@
       if(typeof onClosed==="function")onClosed();
     },260);
   }
-  function logout(){const btn=byId("forcePasswordExit");btn.disabled=true;btn.textContent="SAINDO...";google.script.run.withSuccessHandler(()=>{hide();location.reload();}).withFailureHandler(()=>{btn.disabled=false;btn.textContent="SAIR";byId("forcePasswordError").textContent="Não foi possível encerrar a sessão. Tente novamente.";byId("forcePasswordError").style.display="block";}).logoutSession();}
+  async function logout(){
+    const btn=byId("forcePasswordExit");
+    const configuredFront=window.APP_CONFIG&&window.APP_CONFIG.front;
+    const front=["units","admin","chat_admin"].includes(configuredFront)
+      ?configuredFront
+      :(window.APP_CHAT_ADMIN_ONLY?"chat_admin":"units");
+    const route=front==="chat_admin"?"/chat/":front==="admin"?"/admin/":"/login/";
+    const destination=window.APP_PATHS&&typeof window.APP_PATHS.route==="function"
+      ?window.APP_PATHS.route(route)
+      :route;
+    const shouldLogoutChat=front==="units"||front==="chat_admin"||
+      (front==="admin"&&window.APP_AUTH_USER&&window.APP_AUTH_USER.role==="super_admin");
+    const chatFront=front==="admin"?"chat_admin":front;
+    btn.disabled=true;btn.textContent="SAINDO...";
+    byId("forcePasswordError").style.display="none";
+    try{
+      if(!window.APP_SESSION||typeof window.APP_SESSION.logoutApplication!=="function"){
+        throw new Error("O serviço de encerramento de sessão não foi carregado.");
+      }
+      if(shouldLogoutChat&&typeof window.APP_SESSION.logoutChat==="function"){
+        await window.APP_SESSION.logoutChat(chatFront);
+      }
+      await window.APP_SESSION.logoutApplication(front);
+      window.location.replace(destination);
+    }catch(error){
+      btn.disabled=false;btn.textContent="SAIR";
+      byId("forcePasswordError").textContent=error&&error.message?error.message:"Não foi possível encerrar a sessão. Tente novamente."; 
+      byId("forcePasswordError").style.display="block";
+    }
+  }
   byId("forcePasswordExit").addEventListener("click",()=>{if(forced)logout();else hide();});
   byId("forcePasswordCard").addEventListener("submit",event=>{
     event.preventDefault();if(busy)return;

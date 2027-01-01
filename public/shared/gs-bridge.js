@@ -10,7 +10,16 @@
     route(path) {
       const value = String(path || "/");
       const normalized = value.startsWith("/") ? value : "/" + value;
-      return basePath + normalized;
+      const suffixIndex = normalized.search(/[?#]/);
+      const pathname = suffixIndex < 0 ? normalized : normalized.slice(0, suffixIndex);
+      const suffix = suffixIndex < 0 ? "" : normalized.slice(suffixIndex);
+      let canonicalPath = pathname;
+      if (basePath) {
+        while (canonicalPath === basePath || canonicalPath.startsWith(basePath + "/")) {
+          canonicalPath = canonicalPath.slice(basePath.length) || "/";
+        }
+      }
+      return basePath + canonicalPath + suffix;
     }
   });
 

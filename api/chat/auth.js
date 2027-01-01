@@ -1,10 +1,10 @@
 const crypto = require("crypto");
-const { chatCookieHeader, applicationCookieHeader } = require("./cookies");
+const { chatCookieHeader, applicationCookieHeader, resolveChatFront } = require("./cookies");
 module.exports = async function handler(req, res) {
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ success:false,error:"Método não permitido.",code:"CHAT_AUTH_METHOD_NOT_ALLOWED" }); }
   const sourceUrl=process.env.CF_CHAT_IDENTITY_SOURCE_URL,sourceSecret=process.env.CHAT_WORKER_PROXY_SECRET;
   const workerUrl=process.env.CF_CHAT_WORKER_URL,destinationSecret=process.env.CHAT_DESTINATION_PROXY_SECRET,identitySecret=process.env.CHAT_IDENTITY_TOKEN_SECRET;
-  const front=String(req.headers["x-app-front"]||"");
+  const front=resolveChatFront(req);
   if(!["units","chat_admin"].includes(front))return res.status(400).json({success:false,error:"Área do chat inválida.",code:"CHAT_FRONT_INVALID"});
   if(!sourceUrl||!sourceSecret||!workerUrl||!destinationSecret||!identitySecret)return res.status(503).json({success:false,error:"A ponte segura entre as contas do chat ainda não foi configurada.",code:"CHAT_SERVICE_NOT_CONFIGURED"});
   try {
