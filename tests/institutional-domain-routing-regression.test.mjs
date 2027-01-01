@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
+import { webcrypto } from "node:crypto";
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const require = createRequire(import.meta.url);
 const { resolveChatFront, chatCookieHeader, applicationCookieHeader } = require("../api/chat/cookies.js");
@@ -14,6 +16,8 @@ const chatLogout = readFileSync(new URL("../api/chat/logout.js", import.meta.url
 const compat = readFileSync(new URL("../api/compat/[method].js", import.meta.url), "utf8");
 const mainUsers = readFileSync(new URL("../admin/usuarios/index.html", import.meta.url), "utf8");
 const publicUsers = readFileSync(new URL("../public/admin/usuarios/index.html", import.meta.url), "utf8");
+const mainWorkerSource = readFileSync(new URL("../cloudflare/worker/worker.js", import.meta.url), "utf8");
+const mainWorker = await import(`data:text/javascript;base64,${Buffer.from(mainWorkerSource).toString("base64")}`);
 
 function installPathHelper(pathname) {
   const browser = { location: { pathname }, google: {} };
@@ -126,5 +130,65 @@ test("a página de usuários retorna ao painel pela rota institucional nos dois 
     assert.match(html, /window\.goToAdminDashboard/);
     assert.match(html, /window\.APP_PATHS&&typeof window\.APP_PATHS\.route/);
     assert.doesNotMatch(html, /location\.href=\\*'\/admin\/\\*'/);
+  }
+});
+
+
+test("logout principal tolera cookie secundário com codificação inválida", async () => {
+  const deleted = [];
+  const request = new Request("https://worker.example/api/auth/logout", {
+    method: "POST",
+    headers: {
+      "x-vercel-proxy-secret": "test-secret",
+      "x-app-front": "units",
+      cookie: "__Host-termo_session=valid-session-token; unrelated=%E0%A4%A"
+    }
+  });
+  const DB = {
+    prepare(sql) {
+      assert.equal(sql, "DELETE FROM web_sessions WHERE token_hash=?");
+      return {
+        bind(hash) {
+          assert.equal(typeof hash, "string");
+          assert.equal(hash.length, 64);
+          return { run: async () => { deleted.push(hash); return { meta: { changes: 1 } }; } };
+        }
+      };
+    }
+  };
+  const response = await mainWorker.default.fetch(request, { VERCEL_PROXY_SECRET: "test-secret", DB });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { success: true, sessionRevoked: true });
+  assert.equal(deleted.length, 1);
+  assert.match(response.headers.get("set-cookie"), /__Host-termo_session=.*Max-Age=0/);
+});
+
+test("logout principal expira o cookie mesmo quando D1 falha ao revogar a sessão", async () => {
+  const request = new Request("https://worker.example/api/auth/logout", {
+    method: "POST",
+    headers: {
+      "x-vercel-proxy-secret": "test-secret",
+      "x-app-front": "units",
+      cookie: "__Host-termo_session=valid-session-token"
+    }
+  });
+  const DB = {
+    prepare() {
+      return {
+        bind() {
+          return { run: async () => { throw new Error("D1 temporariamente indisponível"); } };
+        }
+      };
+    }
+  };
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const response = await mainWorker.default.fetch(request, { VERCEL_PROXY_SECRET: "test-secret", DB });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true, sessionRevoked: false });
+    assert.match(response.headers.get("set-cookie"), /__Host-termo_session=.*Max-Age=0/);
+  } finally {
+    console.error = originalError;
   }
 });

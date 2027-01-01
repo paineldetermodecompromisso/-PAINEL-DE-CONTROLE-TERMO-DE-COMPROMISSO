@@ -54,10 +54,14 @@ async function passwordHash(password, salt, iterations = PBKDF2_ITERATIONS) {
   return hex(bits);
 }
 function randomHex(length = 32) { const b = new Uint8Array(length); crypto.getRandomValues(b); return hex(b); }
+function decodeCookieValue(value) {
+  try { return decodeURIComponent(value); }
+  catch { return value; }
+}
 function parseCookies(request) {
   const raw = request.headers.get("cookie") || "";
   return Object.fromEntries(raw.split(";").map((part) => part.trim()).filter(Boolean).map((part) => {
-    const i = part.indexOf("="); return [part.slice(0, i), decodeURIComponent(part.slice(i + 1))];
+    const i = part.indexOf("="); return [part.slice(0, i), decodeCookieValue(part.slice(i + 1))];
   }));
 }
 function sessionCookie(value, maxAge = SESSION_HOURS * 3600, front = "") {
@@ -405,8 +409,22 @@ async function logout(request, env, frontOverride = "") {
   const front = frontOverride || request.headers.get("x-app-front") || "";
   const cookieName = front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
   const token = parseCookies(request)[cookieName];
-  if (token) await env.DB.prepare("DELETE FROM web_sessions WHERE token_hash=?").bind(await sha256(token)).run();
-  return json({ success:true }, 200, { "set-cookie":sessionCookie("",0,front) });
+  let sessionRevoked = true;
+  if (token) {
+    try {
+      await env.DB.prepare("DELETE FROM web_sessions WHERE token_hash=?").bind(await sha256(token)).run();
+    } catch (error) {
+      sessionRevoked = false;
+      console.error(JSON.stringify({
+        message: "Session revocation failed during logout",
+        front,
+        error: error instanceof Error ? error.message : String(error),
+      }));
+    }
+  }
+  // Even if D1 is temporarily unavailable, expire the browser cookie so the
+  // user can leave the forced-password screen and return to the login page.
+  return json({ success:true, sessionRevoked }, 200, { "set-cookie":sessionCookie("",0,front) });
 }
 async function getUnits(env) {
   const r = await env.DB.prepare("SELECT code,name FROM units WHERE active=1 ORDER BY name").all();
