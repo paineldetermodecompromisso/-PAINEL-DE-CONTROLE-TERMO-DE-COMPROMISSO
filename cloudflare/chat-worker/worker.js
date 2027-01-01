@@ -660,6 +660,8 @@ function allowedOrigin(origin) {
     /^https:\/\/paineltermocompromisso-[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
     origin === "https://painel-termo-compromisso.vercel.app" ||
     /^https:\/\/painel-termo-compromisso-[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+    origin === "https://www.supervisaodemonitoramento.com.br" ||
+    origin === "https://supervisaodemonitoramento.com.br" ||
     origin === "http://localhost:3000";
 }
 function directCorsHeaders(origin) {
