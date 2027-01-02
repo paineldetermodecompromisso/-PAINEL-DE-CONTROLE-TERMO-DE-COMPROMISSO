@@ -14,6 +14,7 @@ class DB{
    "CREATE TABLE chat_conversations(id TEXT PRIMARY KEY,user_id TEXT UNIQUE,user_role TEXT,user_name TEXT,unit_code TEXT,created_at TEXT,updated_at TEXT,last_message_at TEXT,last_message_sender_role TEXT)",
    "CREATE TABLE chat_messages(id TEXT PRIMARY KEY,conversation_id TEXT REFERENCES chat_conversations(id) ON DELETE CASCADE,sender_user_id TEXT,sender_role TEXT,sender_name TEXT,message_type TEXT,body TEXT,sticker_id TEXT,created_at TEXT,delivered_at TEXT,read_at TEXT,expires_at TEXT,attachment_mode TEXT DEFAULT 'legacy')",
    "CREATE TABLE chat_admin_conversation_meta(conversation_id TEXT PRIMARY KEY REFERENCES chat_conversations(id) ON DELETE CASCADE,priority TEXT NOT NULL DEFAULT 'normal',status_override TEXT,updated_at TEXT NOT NULL,updated_by TEXT)",
+   "CREATE TABLE chat_admin_conversation_resolutions(conversation_id TEXT PRIMARY KEY REFERENCES chat_conversations(id) ON DELETE CASCADE,message_id TEXT NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,resolved_by TEXT NOT NULL,resolved_at TEXT NOT NULL)",
    "CREATE TABLE chat_admin_notes(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE,author_id TEXT NOT NULL,author_name TEXT NOT NULL,body TEXT NOT NULL,created_at TEXT NOT NULL)",
    "CREATE TABLE chat_admin_activity(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE,event_type TEXT NOT NULL,actor_id TEXT NOT NULL,actor_name TEXT NOT NULL,detail_json TEXT,created_at TEXT NOT NULL)",
    "CREATE TABLE chat_admin_quick_replies(id TEXT PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)"
@@ -97,5 +98,26 @@ console.log("PASS: management endpoints remain restricted to the authenticated s
  const payload=await response.json();assert.equal(response.status,200);assert.ok(Array.isArray(payload.activity));assert.equal(db.count("chat_messages"),2);
 }
 console.log("PASS: activity history is read-only and leaves chat messages unchanged");
+{
+ const db=new DB(),at=new Date().toISOString();
+ db.db.prepare("INSERT INTO chat_messages(id,conversation_id,sender_user_id,sender_role,sender_name,message_type,body,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?)").run("m-unit-latest","conv-1","unit-user","unit","Unidade A","text","Obrigado, recebido.",at,future);
+ db.db.prepare("UPDATE chat_conversations SET updated_at=?,last_message_at=?,last_message_sender_role='unit' WHERE id='conv-1'").run(at,at);
+ const response=await call(db,"/api/chat/admin/management",{method:"PATCH",body:{action:"mark_read",conversationId:"conv-1"}});
+ const payload=await response.json();assert.equal(response.status,200);assert.equal(payload.status,"respondido");assert.equal(payload.completion_type,"lida");
+ assert.equal(db.get("SELECT message_id FROM chat_admin_conversation_resolutions WHERE conversation_id='conv-1'").message_id,"m-unit-latest");
+ assert.ok(db.get("SELECT read_at FROM chat_messages WHERE id='m-unit-latest'").read_at);
+ const list=await (await call(db,"/api/chat/admin/conversations")).json();assert.equal(list.conversations[0].status,"respondido");assert.equal(list.overview.pending,0);assert.equal(list.overview.answered,1);
+ const completed=await (await call(db,"/api/chat/admin/completed-conversations")).json();assert.equal(completed.conversations.length,1);assert.equal(completed.conversations[0].completion_type,"lida");
+ const reopened=await call(db,"/api/chat/admin/management",{method:"PATCH",body:{action:"reopen",conversationId:"conv-1"}});assert.equal(reopened.status,200);
+ const afterReopen=await (await call(db,"/api/chat/admin/conversations")).json();assert.equal(afterReopen.conversations[0].status,"pendente");
+}
+console.log("PASS: mark read without replying and reopen");
+{
+ const db=new DB(),at=new Date().toISOString();
+ db.db.prepare("INSERT INTO chat_messages(id,conversation_id,sender_user_id,sender_role,sender_name,message_type,body,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?)").run("m-unit-new","conv-1","unit-user","unit","Unidade A","text","Nova mensagem.",at,future);
+ db.db.prepare("UPDATE chat_conversations SET updated_at=?,last_message_at=?,last_message_sender_role='unit' WHERE id='conv-1'").run(at,at);
+ const list=await (await call(db,"/api/chat/admin/conversations")).json();assert.equal(list.conversations[0].status,"pendente");assert.equal(list.overview.pending,1);
+}
+console.log("PASS: a new unit message reopens a previously read conversation");
 console.log("ALL CHAT ADMIN MANAGEMENT TESTS PASSED");
 

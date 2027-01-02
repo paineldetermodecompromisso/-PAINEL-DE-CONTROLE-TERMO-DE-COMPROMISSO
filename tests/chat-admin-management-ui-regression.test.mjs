@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const html=readFileSync(new URL("../public/chat/index.html",import.meta.url),"utf8");
 const worker=readFileSync(new URL("../cloudflare/chat-worker/worker.js",import.meta.url),"utf8");
-for(const id of ["overviewTotal","overviewPending","overviewAnswered","overviewUnread","overviewPriority","silentAlert","periodFilter","prioritySelect","reopenConversation","openAdminTools","adminNotesList","adminActivityList","quickReplySelect","saveQuickReply","deleteQuickReply"]){
+const unitWidget=readFileSync(new URL("../public/shared/chat-widget.js",import.meta.url),"utf8");
+for(const id of ["overviewTotal","overviewPending","overviewAnswered","overviewUnread","overviewPriority","silentAlert","periodFilter","prioritySelect","markConversationRead","reopenConversation","openAdminTools","adminNotesList","adminActivityList","quickReplySelect","saveQuickReply","deleteQuickReply"]){
  assert.match(html,new RegExp('id="'+id+'"'),"missing UI element "+id);
 }
 for(const route of ["/api/chat/admin/management?kind=details","/api/chat/admin/management?kind=notes","/api/chat/admin/management?kind=activity","/api/chat/admin/management?kind=replies"]){
@@ -50,6 +51,13 @@ assert.match(html,/function closeZoom\(\)/,"the image viewer must animate its cl
 assert.match(html,/lightbox\.addEventListener\("click",event=>\{if\(event\.target===lightbox\)closeZoom\(\);\}\)/,"clicking outside the enlarged image must close the viewer");
 assert.doesNotMatch(html,/lightbox\.innerHTML='<button[^>]*modal-close/,"the enlarged-image viewer must not render the X button");
 console.log("PASS: chat admin features are present and new-message alerts remain silent");
+assert.match(html,/async function markSelectedConversationRead\(\)/,"admin can mark a pending conversation as read without replying");
+assert.match(html,/action:"mark_read"/,"mark read is persisted by the Worker");
+assert.match(worker,/chat_admin_conversation_resolutions/,"resolution tracks the exact latest message");
+assert.match(worker,/type:"conversation_deleted"/,"deletion broadcasts to the unit side");
+assert.match(unitWidget,/function resetDeletedConversation\(conversationId\)/,"unit chat clears deleted history");
+assert.match(unitWidget,/payload\.type === "conversation_deleted"/,"unit chat reacts to deletion broadcast");
+
 
 
 assert.ok(html.includes('id="quickReplyManageToggle" class="quick-reply-manage-toggle" type="button" disabled aria-expanded="false"'), "model-action expansion must be disabled before selecting a conversation");

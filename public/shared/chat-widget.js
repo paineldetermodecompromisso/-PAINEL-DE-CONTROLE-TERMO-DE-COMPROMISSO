@@ -284,6 +284,18 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
       return !!(d&&d.discarded);
     }catch(_){return false;}
   }
+  function resetDeletedConversation(conversationId){
+    if(!conversation||String(conversation.id)!==String(conversationId))return false;
+    conversation=null;conversationChecked=true;conversationCreatedForPendingSend=false;
+    loadedMessages=[];messageCursor=null;statusCursor="";known.clear();lastDrawSignature="";
+    incomingAdminMessageCursor=null;incomingAdminMessageIds.clear();incomingAdminMessageBaselineReady=false;
+    setUnreadBadge(0);
+    if(overlay.style.display==="flex"){
+      draw([]);
+      notice("Esta conversa foi excluída pela Central. O histórico foi removido. Envie uma nova mensagem para iniciar outro atendimento.");
+    }
+    return true;
+  }
   function isAppSessionActive(){const main=document.getElementById("mainContent");return !!main&&getComputedStyle(main).display!=="none"&&localStorage.getItem("sistemaLogado")==="true";}
   function setUnreadBadge(value){const count=Math.max(0,Number(value)||0);unreadCount=count;const badge=launch.querySelector(".tc-chat-unread-badge");badge.textContent=count>99?"99+":String(count);launch.classList.toggle("has-unread",count>0);launch.setAttribute("aria-label",count>0?"Abrir chat — "+count+" mensagem(ns) não lida(s)":"Abrir chat com o administrador");}
   function collectNewAdminIncomingChatMessages(incoming,notifiedIds){
@@ -408,6 +420,10 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
           checkIncomingAdminMessages();
           return;
         }
+        if (payload.type === "conversation_deleted" && payload.conversationId) {
+          resetDeletedConversation(payload.conversationId);
+          return;
+        }
         if (payload.type === "new_message" && payload.conversationId) {
           if (conversation && String(conversation.id) !== String(payload.conversationId)) return;
           checkIncomingAdminMessages();
@@ -460,9 +476,12 @@ style.textContent += ".tc-chat-bubble.emoji-only{padding:9px 13px}.tc-chat-bubbl
       if(d.statusCursor)statusCursor=d.statusCursor;
       draw(loadedMessages);
       if(markRead)setUnreadBadge(0);
+    }catch(error){
+      if(error.code==="CHAT_CONVERSATION_NOT_FOUND"&&conversation){resetDeletedConversation(conversation.id);return;}
+      throw error;
     }finally{messagesInFlight=false;}
   }
-  async function open(){
+async function open(){
     if(overlay.style.display==="flex")return;
     overlay.style.display="flex";
     startUnitChatIdleTimer();

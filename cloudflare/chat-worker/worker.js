@@ -1262,7 +1262,7 @@ async function handleChat(request, env, user, url, ctx) {
         return json({success:true,details:row || null});
       }
       if (kind === "overview") {
-        const row = await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN COALESCE(meta.status_override,'')='pending' OR last.sender_role<>'super_admin' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN COALESCE(meta.status_override,'')<>'pending' AND last.sender_role='super_admin' THEN 1 ELSE 0 END) AS answered,SUM(CASE WHEN COALESCE(meta.priority,'normal') IN ('high','urgent') THEN 1 ELSE 0 END) AS priority,SUM(COALESCE(unread.count,0)) AS unread FROM chat_conversations c JOIN chat_messages last ON last.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id LEFT JOIN (SELECT conversation_id,COUNT(*) AS count FROM chat_messages WHERE sender_role IN ('unit','operator') AND read_at IS NULL GROUP BY conversation_id) unread ON unread.conversation_id=c.id WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL").first();
+        const row = await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN COALESCE(meta.status_override,'')='pending' THEN 1 WHEN resolution.message_id=last.id THEN 0 WHEN last.sender_role<>'super_admin' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN COALESCE(meta.status_override,'')='pending' THEN 0 WHEN resolution.message_id=last.id OR last.sender_role='super_admin' THEN 1 ELSE 0 END) AS answered,SUM(CASE WHEN COALESCE(meta.priority,'normal') IN ('high','urgent') THEN 1 ELSE 0 END) AS priority,SUM(COALESCE(unread.count,0)) AS unread FROM chat_conversations c JOIN chat_messages last ON last.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id LEFT JOIN chat_admin_conversation_resolutions resolution ON resolution.conversation_id=c.id LEFT JOIN (SELECT conversation_id,COUNT(*) AS count FROM chat_messages WHERE sender_role IN ('unit','operator') AND read_at IS NULL GROUP BY conversation_id) unread ON unread.conversation_id=c.id WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL").first();
         return json({success:true,overview:{total:Number(row?.total||0),pending:Number(row?.pending||0),answered:Number(row?.answered||0),priority:Number(row?.priority||0),unread:Number(row?.unread||0)}});
       }
       throw new ChatError(400, "CHAT_ADMIN_MANAGEMENT_KIND_INVALID", "Consulta administrativa inválida.", "validation");
@@ -1313,9 +1313,31 @@ async function handleChat(request, env, user, url, ctx) {
         ]);
         return json({success:true,priority});
       }
+      if(body.action==="mark_read"){
+        const [last,resolution,meta]=await Promise.all([
+          env.DB.prepare("SELECT id,sender_role,message_type FROM chat_messages WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(conversation.id).first(),
+          env.DB.prepare("SELECT message_id FROM chat_admin_conversation_resolutions WHERE conversation_id=?").bind(conversation.id).first(),
+          env.DB.prepare("SELECT status_override FROM chat_admin_conversation_meta WHERE conversation_id=?").bind(conversation.id).first()
+        ]);
+        if(!last)throw new ChatError(409,"CHAT_ADMIN_NO_MESSAGE_TO_MARK_READ","Esta conversa ainda não possui mensagem para marcar como lida.","state");
+        if(resolution?.message_id===last.id&&meta?.status_override!=="pending")return json({success:true,status:"respondido",completion_type:"lida",resolvedMessageId:last.id});
+        const pending=meta?.status_override==="pending"||(last.sender_role!=="super_admin"&&resolution?.message_id!==last.id);
+        if(!pending)throw new ChatError(409,"CHAT_ADMIN_CONVERSATION_NOT_PENDING","Somente conversas pendentes podem ser marcadas como lidas.","state");
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO chat_admin_conversation_resolutions(conversation_id,message_id,resolved_by,resolved_at) VALUES(?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET message_id=excluded.message_id,resolved_by=excluded.resolved_by,resolved_at=excluded.resolved_at").bind(conversation.id,last.id,user.id,at),
+          env.DB.prepare("UPDATE chat_admin_conversation_meta SET status_override=NULL,updated_at=?,updated_by=? WHERE conversation_id=?").bind(at,user.id,conversation.id),
+          env.DB.prepare("UPDATE chat_messages SET delivered_at=COALESCE(delivered_at,?),read_at=COALESCE(read_at,?) WHERE conversation_id=? AND sender_role IN ('unit','operator')").bind(at,at,conversation.id),
+          env.DB.prepare("INSERT INTO chat_admin_activity(id,conversation_id,event_type,actor_id,actor_name,detail_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),conversation.id,"conversation_marked_read",user.id,authorName,JSON.stringify({messageId:last.id,messageType:last.message_type}),at)
+        ]);
+        publishChatRealtimeEvent(env,ctx,"units",conversation.user_id,{type:"message_status",conversationId:conversation.id,messageId:last.id,createdAt:at});
+        return json({success:true,status:"respondido",completion_type:"lida",resolvedMessageId:last.id});
+      }
       if(body.action==="reopen"){
-        const last=await env.DB.prepare("SELECT sender_role FROM chat_messages WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(conversation.id).first();
-        if(!last||last.sender_role!=="super_admin")throw new ChatError(409,"CHAT_ADMIN_REOPEN_NOT_ANSWERED","Só é possível reabrir uma conversa respondida.","state");
+        const [last,resolution]=await Promise.all([
+          env.DB.prepare("SELECT id,sender_role FROM chat_messages WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(conversation.id).first(),
+          env.DB.prepare("SELECT message_id FROM chat_admin_conversation_resolutions WHERE conversation_id=?").bind(conversation.id).first()
+        ]);
+        if(!last||(last.sender_role!=="super_admin"&&resolution?.message_id!==last.id))throw new ChatError(409,"CHAT_ADMIN_REOPEN_NOT_ANSWERED","Só é possível reabrir uma conversa respondida ou marcada como lida.","state");
         await env.DB.batch([
           env.DB.prepare("INSERT INTO chat_admin_conversation_meta(conversation_id,priority,status_override,updated_at,updated_by) VALUES(?, 'normal','pending',?,?) ON CONFLICT(conversation_id) DO UPDATE SET status_override='pending',updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(conversation.id,at,user.id),
           env.DB.prepare("INSERT INTO chat_admin_activity(id,conversation_id,event_type,actor_id,actor_name,detail_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),conversation.id,"conversation_reopened",user.id,authorName,null,at),
@@ -1337,11 +1359,12 @@ async function handleChat(request, env, user, url, ctx) {
   if (path === "/api/chat/admin/completed-conversations" && request.method === "GET") {
     if (user.role !== "super_admin" || user.chat_front !== "chat_admin") throw new ChatError(403, "CHAT_ADMIN_ROLE_REQUIRED", "Acesso exclusivo ao superadministrador.", "authorization");
     const rows = await env.DB.prepare(`
-      SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,COALESCE(meta.priority,'normal') AS priority,'respondido' AS status
+      SELECT c.*,m.id AS last_message_id,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,COALESCE(meta.priority,'normal') AS priority,CASE WHEN resolution.message_id=m.id THEN 'lida' ELSE 'respondida' END AS completion_type,'respondido' AS status
       FROM chat_conversations c
       JOIN chat_messages m ON m.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1)
       LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id
-      WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL AND m.sender_role='super_admin' AND COALESCE(meta.status_override,'')<>'pending'
+      LEFT JOIN chat_admin_conversation_resolutions resolution ON resolution.conversation_id=c.id
+      WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL AND COALESCE(meta.status_override,'')<>'pending' AND (m.sender_role='super_admin' OR resolution.message_id=m.id)
       ORDER BY COALESCE(c.last_message_at,c.updated_at,c.created_at) DESC,c.id
     `).all();
     return json({ success: true, conversations: rows.results || [] });
@@ -1359,19 +1382,23 @@ async function handleChat(request, env, user, url, ctx) {
     if (!ids.length || ids.length > 500) throw new ChatError(400, "CHAT_DELETE_IDS_INVALID", "A seleção de conversas é inválida.", "validation");
     const idsJson = JSON.stringify(ids);
     const selectedRows = await env.DB.prepare(`
-      SELECT c.id,(SELECT sender_role FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) AS last_sender_role
+      SELECT c.id,c.user_id,last.id AS last_message_id,last.sender_role AS last_sender_role,COALESCE(meta.status_override,'') AS status_override,resolution.message_id AS resolved_message_id
       FROM chat_conversations c
+      JOIN chat_messages last ON last.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1)
+      LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id
+      LEFT JOIN chat_admin_conversation_resolutions resolution ON resolution.conversation_id=c.id
       WHERE c.id IN (SELECT value FROM json_each(?1)) AND c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL
-        AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id)
     `).bind(idsJson).all();
     const foundRows = selectedRows.results || [];
     if (foundRows.length !== ids.length) throw new ChatError(404, "CHAT_DELETE_CONVERSATION_NOT_FOUND", "Uma ou mais conversas não foram encontradas. Atualize a lista e tente novamente.", "conversation_authorization");
-    if (foundRows.some((row) => row.last_sender_role !== "super_admin")) throw new ChatError(409, "CHAT_DELETE_CONVERSATION_NOT_COMPLETED", "Somente conversas respondidas podem ser excluídas. Atualize a lista antes de tentar novamente.", "conversation_state");
+    if (foundRows.some((row) => row.status_override === "pending" || (row.last_sender_role !== "super_admin" && row.resolved_message_id !== row.last_message_id))) throw new ChatError(409, "CHAT_DELETE_CONVERSATION_NOT_COMPLETED", "Somente conversas respondidas ou marcadas como lidas podem ser excluídas. Atualize a lista antes de tentar novamente.", "conversation_state");
     const eligibleCountSql = `
       SELECT COUNT(*) FROM chat_conversations c
+      JOIN chat_messages last ON last.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1)
+      LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id
+      LEFT JOIN chat_admin_conversation_resolutions resolution ON resolution.conversation_id=c.id
       WHERE c.id IN (SELECT value FROM json_each(?1)) AND c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL
-        AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id)
-        AND (SELECT sender_role FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1)='super_admin'
+        AND COALESCE(meta.status_override,'')<>'pending' AND (last.sender_role='super_admin' OR resolution.message_id=last.id)
     `;
     const batch = await env.DB.batch([
       env.DB.prepare(`
@@ -1385,12 +1412,14 @@ async function handleChat(request, env, user, url, ctx) {
         DELETE FROM chat_conversations WHERE id IN (SELECT value FROM json_each(?1))
           AND user_role IN ('unit','operator') AND unit_code IS NOT NULL
           AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=chat_conversations.id)
-          AND (SELECT sender_role FROM chat_messages WHERE conversation_id=chat_conversations.id ORDER BY created_at DESC,id DESC LIMIT 1)='super_admin'
           AND (${eligibleCountSql})=?2
       `).bind(idsJson, ids.length),
     ]);
     const deletedCount = Number(batch?.[1]?.meta?.changes || 0);
     if (deletedCount !== ids.length) throw new ChatError(409, "CHAT_DELETE_CONVERSATION_CHANGED", "Uma conversa mudou de estado durante a exclusão. Nenhuma conversa foi removida; atualize a lista e tente novamente.", "conversation_state");
+    for (const row of foundRows) {
+      publishChatRealtimeEvent(env, ctx, "units", row.user_id, { type: "conversation_deleted", conversationId: row.id, deletedAt: nowIso() });
+    }
     let mediaCleanup = { pending: null };
     try { mediaCleanup = await drainChatMediaCleanupQueue(env, request, Math.max(100, ids.length * 20)); }
     catch (error) {
@@ -1406,7 +1435,7 @@ async function handleChat(request, env, user, url, ctx) {
     const searchTerm=String(url.searchParams.get("q")||"").trim().slice(0,100);
     const searchClause=searchTerm ? "AND (c.user_name LIKE ? OR c.unit_code LIKE ? OR u.username LIKE ? OR u.display_name LIKE ? OR units.name LIKE ? OR m.body LIKE ? OR EXISTS (SELECT 1 FROM chat_messages searched WHERE searched.conversation_id=c.id AND searched.body LIKE ?))" : "";
     const searchLike="%"+searchTerm+"%";
-    const listQuery="SELECT c.*,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,COALESCE(unread.unread_count,0) AS unread_count,COALESCE(meta.priority,'normal') AS priority,CASE WHEN COALESCE(meta.status_override,'')='pending' THEN 'pendente' WHEN m.sender_role='super_admin' THEN 'respondido' ELSE 'pendente' END AS status,u.username AS account_username,u.display_name AS account_display_name,units.name AS unit_name FROM chat_conversations c LEFT JOIN chat_messages m ON m.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) LEFT JOIN (SELECT conversation_id,COUNT(*) AS unread_count FROM chat_messages WHERE sender_role IN ('unit','operator') AND read_at IS NULL GROUP BY conversation_id) unread ON unread.conversation_id=c.id LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id LEFT JOIN users u ON u.id=c.user_id LEFT JOIN units ON units.code=c.unit_code WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL AND EXISTS (SELECT 1 FROM chat_messages existing_message WHERE existing_message.conversation_id=c.id) "+searchClause+" ORDER BY CASE WHEN COALESCE(meta.priority,'normal')='urgent' THEN 0 WHEN COALESCE(meta.priority,'normal')='high' THEN 1 ELSE 2 END,COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500";
+    const listQuery="SELECT c.*,m.id AS last_message_id,m.body AS last_body,m.message_type AS last_type,m.sender_name AS last_sender,m.sender_role AS last_sender_role,COALESCE(unread.unread_count,0) AS unread_count,COALESCE(meta.priority,'normal') AS priority,CASE WHEN COALESCE(meta.status_override,'')='pending' THEN 'pendente' WHEN resolution.message_id=m.id THEN 'respondido' WHEN m.sender_role='super_admin' THEN 'respondido' ELSE 'pendente' END AS status,u.username AS account_username,u.display_name AS account_display_name,units.name AS unit_name FROM chat_conversations c LEFT JOIN chat_messages m ON m.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) LEFT JOIN (SELECT conversation_id,COUNT(*) AS unread_count FROM chat_messages WHERE sender_role IN ('unit','operator') AND read_at IS NULL GROUP BY conversation_id) unread ON unread.conversation_id=c.id LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id LEFT JOIN chat_admin_conversation_resolutions resolution ON resolution.conversation_id=c.id LEFT JOIN users u ON u.id=c.user_id LEFT JOIN units ON units.code=c.unit_code WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL AND EXISTS (SELECT 1 FROM chat_messages existing_message WHERE existing_message.conversation_id=c.id) "+searchClause+" ORDER BY CASE WHEN COALESCE(meta.priority,'normal')='urgent' THEN 0 WHEN COALESCE(meta.priority,'normal')='high' THEN 1 ELSE 2 END,COALESCE(c.last_message_at,c.created_at) DESC LIMIT 500";
     const rows = searchTerm ? await env.DB.prepare(listQuery).bind(searchLike,searchLike,searchLike,searchLike,searchLike,searchLike,searchLike).all() : await env.DB.prepare(listQuery).all();
     const conversations = rows.results || [];
     const conversationIds = conversations
@@ -1435,7 +1464,7 @@ async function handleChat(request, env, user, url, ctx) {
         });
       }
     }
-    const overview = await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN COALESCE(meta.status_override,'')='pending' OR last.sender_role<>'super_admin' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN COALESCE(meta.status_override,'')<>'pending' AND last.sender_role='super_admin' THEN 1 ELSE 0 END) AS answered,SUM(CASE WHEN COALESCE(meta.priority,'normal') IN ('high','urgent') THEN 1 ELSE 0 END) AS priority,SUM(COALESCE(unread.unread_count,0)) AS unread FROM chat_conversations c JOIN chat_messages last ON last.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id LEFT JOIN (SELECT conversation_id,COUNT(*) AS unread_count FROM chat_messages WHERE sender_role IN ('unit','operator') AND read_at IS NULL GROUP BY conversation_id) unread ON unread.conversation_id=c.id WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL").first();
+    const overview = await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN COALESCE(meta.status_override,'')='pending' THEN 1 WHEN resolution.message_id=last.id THEN 0 WHEN last.sender_role<>'super_admin' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN COALESCE(meta.status_override,'')='pending' THEN 0 WHEN resolution.message_id=last.id OR last.sender_role='super_admin' THEN 1 ELSE 0 END) AS answered,SUM(CASE WHEN COALESCE(meta.priority,'normal') IN ('high','urgent') THEN 1 ELSE 0 END) AS priority,SUM(COALESCE(unread.unread_count,0)) AS unread FROM chat_conversations c JOIN chat_messages last ON last.id=(SELECT id FROM chat_messages WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) LEFT JOIN chat_admin_conversation_meta meta ON meta.conversation_id=c.id LEFT JOIN chat_admin_conversation_resolutions resolution ON resolution.conversation_id=c.id LEFT JOIN (SELECT conversation_id,COUNT(*) AS unread_count FROM chat_messages WHERE sender_role IN ('unit','operator') AND read_at IS NULL GROUP BY conversation_id) unread ON unread.conversation_id=c.id WHERE c.user_role IN ('unit','operator') AND c.unit_code IS NOT NULL").first();
     return json({ success: true, conversations, overview:{total:Number(overview?.total||0),pending:Number(overview?.pending||0),answered:Number(overview?.answered||0),priority:Number(overview?.priority||0),unread:Number(overview?.unread||0)} });
 
   }
