@@ -39,3 +39,21 @@ test("Normal unit login continues to enforce the initial password-change flow",(
   assert.match(index,/result\.user&&result\.user\.masterUnitSession/);
   assert.doesNotMatch(index,/senha\.addEventListener\('input',persistir\)/);
 });
+test("Master unit login suppresses the unit support notice",()=>{
+  assert.match(index,/if\(!sessaoRestaurada&&!window\.APP_AUTH_USER\?\.masterUnitSession\)\{setTimeout\(function\(\)\{mostrarModalInfo\('LOGIN REALIZADO COM SUCESSO!'/);
+  assert.match(index,/ATENÇÃO — NOVO CANAL DE SUPORTE/);
+});
+
+test("Every new unit session starts a fresh five-minute inactivity countdown",()=>{
+  assert.match(index,/function iniciarMonitoramentoInatividade\(\)\{resetInactivityTimer\(\);iniciarContagemInatividade\(\)/);
+  assert.match(index,/function resetInactivityTimer\(\)\{inactivitySeconds=300;/);
+});
+
+test("Master banner is pinned edge-to-edge with dark background and outlined yellow text",()=>{
+  assert.match(index,/position:fixed;z-index:20050;top:0;left:0;right:0/);
+  assert.match(index,/border-radius:0;background:linear-gradient\(110deg,#222 0%,#303030 50%,#222 100%\)/);
+  assert.match(index,/-webkit-text-stroke:\.5px #a51d29/);
+  assert.match(index,/filter:grayscale\(\.15\) sepia\(1\) saturate\(5\) hue-rotate\(315deg\)/);
+  assert.match(index,/body\.master-unit-session-active\{padding-top:/);
+  assert.match(index,/window\.APP_AUTH_USER=null;\s*renderMasterUnitSessionBanner\(\)/);
+});

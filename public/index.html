@@ -2007,27 +2007,53 @@ function atualizarRotaUnidades(){
 }
 
 function renderMasterUnitSessionBanner(){
-  const user=window.APP_AUTH_USER,main=document.getElementById("mainContent");
+  const user=window.APP_AUTH_USER;
   const previous=document.getElementById("masterUnitSessionBanner");
-  if(!user||!user.masterUnitSession){if(previous)previous.remove();return;}
-  if(!main)return;
+  if(!user||!user.masterUnitSession){
+    if(previous)previous.remove();
+    document.body.classList.remove("master-unit-session-active");
+    document.body.style.removeProperty("--master-unit-banner-height");
+    return;
+  }
   if(!document.getElementById("masterUnitSessionBannerStyle")){
-    const style=document.createElement("style");style.id="masterUnitSessionBannerStyle";
+    const style=document.createElement("style");
+    style.id="masterUnitSessionBannerStyle";
     style.textContent=[
-      "#masterUnitSessionBanner{width:100%;min-width:0;min-height:54px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:12px;padding:11px 18px;margin:0 0 14px;border:1px solid #e3bd53;border-radius:12px;background:linear-gradient(135deg,#fff4c7 0%,#ffe49a 100%);color:#a51f24;box-shadow:0 5px 16px rgba(112,77,15,.12);text-align:center;font-size:clamp(12px,1.25vw,15px);font-weight:850;line-height:1.4;letter-spacing:.015em}",
-      "#masterUnitSessionBanner .master-unit-shield{flex:0 0 auto;font-size:24px;line-height:1;filter:drop-shadow(0 1px 1px rgba(95,28,28,.2))}",
-      "#masterUnitSessionBanner .master-unit-message{display:block;min-width:0}",
-      "@media(max-width:600px){#masterUnitSessionBanner{gap:7px;padding:10px 8px;font-size:11px;border-radius:9px}#masterUnitSessionBanner .master-unit-shield{font-size:19px}}"
-    ].join("");document.head.appendChild(style);
+      "body.master-unit-session-active{padding-top:calc(20px + var(--master-unit-banner-height,56px))!important}",
+      "#masterUnitSessionBanner{position:fixed;z-index:20050;top:0;left:0;right:0;width:auto;max-width:none;min-width:0;min-height:56px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px clamp(8px,2vw,24px);margin:0;border:0;border-bottom:2px solid #941e29;border-radius:0;background:linear-gradient(110deg,#222 0%,#303030 50%,#222 100%);color:#f3d04d;box-shadow:0 4px 16px rgba(0,0,0,.32);text-align:center;font-size:clamp(10px,1.15vw,14px);font-weight:850;line-height:1.35;letter-spacing:.015em}",
+      "#masterUnitSessionBanner .master-unit-shield{flex:0 0 auto;font-size:24px;line-height:1;filter:grayscale(.15) sepia(1) saturate(5) hue-rotate(315deg) drop-shadow(0 1px 2px rgba(150,18,30,.65))}",
+      "#masterUnitSessionBanner .master-unit-message{display:block;min-width:0;color:#f3d04d;-webkit-text-stroke:.5px #a51d29;paint-order:stroke fill;text-shadow:0 1px 2px rgba(130,5,15,.95),0 0 8px rgba(180,20,32,.28)}",
+      "@media(max-width:600px){#masterUnitSessionBanner{gap:7px;min-height:52px;padding:8px 7px;font-size:10px}#masterUnitSessionBanner .master-unit-shield{font-size:19px}}"
+    ].join("");
+    document.head.appendChild(style);
   }
   const banner=previous||document.createElement("div");
-  banner.id="masterUnitSessionBanner";banner.setAttribute("role","status");banner.setAttribute("aria-live","polite");banner.replaceChildren();
-  const left=document.createElement("span");left.className="master-unit-shield";left.textContent="🛡️";
-  const message=document.createElement("strong");message.className="master-unit-message";
+  banner.id="masterUnitSessionBanner";
+  banner.setAttribute("role","status");
+  banner.setAttribute("aria-live","polite");
+  banner.replaceChildren();
+  const left=document.createElement("span");
+  left.className="master-unit-shield";
+  left.textContent="🛡️";
+  const message=document.createElement("strong");
+  message.className="master-unit-message";
   const unitName=String(user.unitName||unidadeLogada||"UNIDADE").trim().toLocaleUpperCase("pt-BR");
   message.textContent="VOCÊ ESTÁ LOGADO NA UNIDADE: "+unitName+" — COM A CONTA ADMINISTRADOR MASTER — YURI CRUZ";
-  const right=document.createElement("span");right.className="master-unit-shield";right.textContent="🛡️";
-  banner.append(left,message,right);if(banner.parentElement!==main)main.insertBefore(banner,main.firstChild);
+  const right=document.createElement("span");
+  right.className="master-unit-shield";
+  right.textContent="🛡️";
+  banner.append(left,message,right);
+  if(banner.parentElement!==document.body)document.body.insertBefore(banner,document.body.firstChild);
+  document.body.classList.add("master-unit-session-active");
+  const syncBannerOffset=()=>{
+    const active=document.getElementById("masterUnitSessionBanner");
+    if(active)document.body.style.setProperty("--master-unit-banner-height",Math.ceil(active.getBoundingClientRect().height)+"px");
+  };
+  syncBannerOffset();
+  if(!window.__tcMasterUnitBannerResizeBound){
+    window.__tcMasterUnitBannerResizeBound=true;
+    window.addEventListener("resize",syncBannerOffset,{passive:true});
+  }
 }
 
 function inicializarSistema(){
@@ -2036,7 +2062,7 @@ function inicializarSistema(){
   renderMasterUnitSessionBanner();
   if(window.APP_AUTH_USER&&["unit","operator"].includes(window.APP_AUTH_USER.role)&&window.APP_AUTH_USER.unitCode&&!window.APP_AUTH_USER.masterUnitSession&&!document.getElementById("tcChatLaunch")){const s=document.createElement("script");s.src="/shared/chat-widget.js";s.async=true;document.body.appendChild(s);}
   fecharTodosModais();
-  document.getElementById('loginContainer').style.display='none';document.getElementById('mainContent').style.display='flex';if(window.APP_PASSWORD&&window.APP_PASSWORD.attachSelfService)window.APP_PASSWORD.attachSelfService();document.getElementById('unidadeLogadaDisplay').innerHTML=unidadeLogada;document.getElementById('local').value=unidadeLogada;document.getElementById('local').disabled=true;['nome','situacao','dataInicial','dataPrimeiroTermo','finalizado','servidor','observacoes'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=true;});document.getElementsByName('tipoTermo').forEach(r=>{r.disabled=true;r.checked=false;});document.getElementsByName('tipoMonitorado').forEach(r=>{r.disabled=true;r.checked=false;});const ss=document.getElementById('finalizado');if(ss){ss.disabled=true;ss.value='PENDENTE';}carregarDados();iniciarTimer();setupEnterNavigation();iniciarMonitoramentoInatividade();const ci=document.getElementById('id');if(ci){ci.addEventListener('blur',verificarDuplicidadeAoSair);ci.addEventListener('keypress',function(e){if(e.key==='Enter'){e.preventDefault();verificarDuplicidadeAoSair();}});}document.getElementById('btnSimDuplicidade').onclick=function(){if(registroDuplicadoEncontrado){document.getElementById('modalDuplicidade').style.display='none';editarRegistro(registroDuplicadoEncontrado.rowNumber);registroDuplicadoEncontrado=null;}aguardandoConfirmacaoDuplicidade=false;};document.getElementById('btnNaoDuplicidade').onclick=function(){document.getElementById('modalDuplicidade').style.display='none';registroDuplicadoEncontrado=null;aguardandoConfirmacaoDuplicidade=false;document.getElementById('id').value='';verificarHabilitarNome();document.getElementById('id').focus();};if(!sessaoRestaurada){setTimeout(function(){mostrarModalInfo('LOGIN REALIZADO COM SUCESSO!',`<div class="info-text"><span class="atencao-vermelho">⚠️ ATENÇÃO ⚠️</span><p>Antes de prosseguir, verifique cuidadosamente as informações inseridas no sistema.</p><p>• Confira se todos os dados foram preenchidos corretamente.</p><p>• Certifique-se de que as datas informadas estão corretas.</p><p>• Revise todas as informações antes de salvar.</p><p>• Utilize as funcionalidades do sistema de forma responsável.</p></div><div class="info-highlight"><strong>ATENÇÃO — NOVO CANAL DE SUPORTE</strong><br>O atendimento de suporte <strong>não é mais realizado por telefone</strong>. A partir de agora, todas as dúvidas, dificuldades ou solicitações de suporte deverão ser encaminhadas pelo:<br><strong>CHAT OPERACIONAL</strong><br>Para solicitar atendimento, acesse o Chat Operacional, disponível no painel, e envie sua mensagem diretamente ao Analista <strong>YURI CRUZ</strong>.<br><strong>Este é o canal oficial de comunicação e atendimento das Unidades.</strong></div>`,'success',true);},500);}sessaoRestaurada=false;}
+  document.getElementById('loginContainer').style.display='none';document.getElementById('mainContent').style.display='flex';if(window.APP_PASSWORD&&window.APP_PASSWORD.attachSelfService)window.APP_PASSWORD.attachSelfService();document.getElementById('unidadeLogadaDisplay').innerHTML=unidadeLogada;document.getElementById('local').value=unidadeLogada;document.getElementById('local').disabled=true;['nome','situacao','dataInicial','dataPrimeiroTermo','finalizado','servidor','observacoes'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=true;});document.getElementsByName('tipoTermo').forEach(r=>{r.disabled=true;r.checked=false;});document.getElementsByName('tipoMonitorado').forEach(r=>{r.disabled=true;r.checked=false;});const ss=document.getElementById('finalizado');if(ss){ss.disabled=true;ss.value='PENDENTE';}carregarDados();iniciarTimer();setupEnterNavigation();iniciarMonitoramentoInatividade();const ci=document.getElementById('id');if(ci){ci.addEventListener('blur',verificarDuplicidadeAoSair);ci.addEventListener('keypress',function(e){if(e.key==='Enter'){e.preventDefault();verificarDuplicidadeAoSair();}});}document.getElementById('btnSimDuplicidade').onclick=function(){if(registroDuplicadoEncontrado){document.getElementById('modalDuplicidade').style.display='none';editarRegistro(registroDuplicadoEncontrado.rowNumber);registroDuplicadoEncontrado=null;}aguardandoConfirmacaoDuplicidade=false;};document.getElementById('btnNaoDuplicidade').onclick=function(){document.getElementById('modalDuplicidade').style.display='none';registroDuplicadoEncontrado=null;aguardandoConfirmacaoDuplicidade=false;document.getElementById('id').value='';verificarHabilitarNome();document.getElementById('id').focus();};if(!sessaoRestaurada&&!window.APP_AUTH_USER?.masterUnitSession){setTimeout(function(){mostrarModalInfo('LOGIN REALIZADO COM SUCESSO!',`<div class="info-text"><span class="atencao-vermelho">⚠️ ATENÇÃO ⚠️</span><p>Antes de prosseguir, verifique cuidadosamente as informações inseridas no sistema.</p><p>• Confira se todos os dados foram preenchidos corretamente.</p><p>• Certifique-se de que as datas informadas estão corretas.</p><p>• Revise todas as informações antes de salvar.</p><p>• Utilize as funcionalidades do sistema de forma responsável.</p></div><div class="info-highlight"><strong>ATENÇÃO — NOVO CANAL DE SUPORTE</strong><br>O atendimento de suporte <strong>não é mais realizado por telefone</strong>. A partir de agora, todas as dúvidas, dificuldades ou solicitações de suporte deverão ser encaminhadas pelo:<br><strong>CHAT OPERACIONAL</strong><br>Para solicitar atendimento, acesse o Chat Operacional, disponível no painel, e envie sua mensagem diretamente ao Analista <strong>YURI CRUZ</strong>.<br><strong>Este é o canal oficial de comunicação e atendimento das Unidades.</strong></div>`,'success',true);},500);}sessaoRestaurada=false;}
 
 let loginEmAndamento=false,loginAnimInicio=0,loginAnimSeguranca=null;
 let loginFeedbackTimer=null,loginFeedbackExitTimer=null;
@@ -2142,7 +2168,7 @@ function pararInactivityTimer(){if(inactivityTimer){clearInterval(inactivityTime
 function fazerLogoutPorInatividade(){fecharTodosModais();if(document.getElementById('mainContent').style.display==='flex'){mostrarAlerta('Sessão expirada!','error');fazerLogout();}}
 
 function adicionarListenersAcoesReais(){['btnSalvar','btnLimparCampos','btnCancelar','btnForcarEnvio','btnLimparCache','btnSair','btnGerarPDF','btnLimparFiltro','btnMostrarListagem','btnGerarPDFFiltrado','id','nome','servidor','observacoes','searchInput','pdfBusca','dataPrimeiroTermo','situacao','finalizado','local','modalFiltroTipoTermoSelect','modalFiltroStatusSelect','modalFiltroTipoMonitoradoSelect','btnOrientacoesPDF','btnBaixarTermo'].forEach(id=>{const el=document.getElementById(id);if(el){el.addEventListener('click',()=>resetInactivityTimer());if(el.tagName==='INPUT'||el.tagName==='TEXTAREA'){el.addEventListener('keydown',()=>resetInactivityTimer());el.addEventListener('input',()=>resetInactivityTimer());}if(el.tagName==='SELECT')el.addEventListener('change',()=>resetInactivityTimer());}});document.querySelectorAll('.stat-card').forEach(c=>c.addEventListener('click',()=>resetInactivityTimer()));const ml=document.getElementById('modalListagem');if(ml)ml.addEventListener('click',e=>{if(e.target.closest('.icon-btn')||e.target.closest('.ver-obs-btn')||e.target.closest('.btn-limpar-filtro')||e.target.closest('.modal-search-input')||e.target.closest('#modalFiltroTipoTermoSelect')||e.target.closest('#modalFiltroStatusSelect')||e.target.closest('#modalFiltroTipoMonitoradoSelect'))resetInactivityTimer();});const me=document.getElementById('modalEdicao');if(me)me.addEventListener('click',e=>{if(e.target.closest('.btn')||e.target.closest('input')||e.target.closest('select')||e.target.closest('textarea'))resetInactivityTimer();});const mo=document.getElementById('obsModal');if(mo)mo.addEventListener('click',e=>{if(e.target.closest('.close-obs-modal')||e.target.closest('.btn-editar-visualizar')||e.target.closest('.btn-gerar-termo'))resetInactivityTimer();});const mt=document.getElementById('modalTransferir');if(mt)mt.addEventListener('click',e=>{resetInactivityTimer();});const mgt=document.getElementById('modalGerarTermo');if(mgt)mgt.addEventListener('click',e=>{resetInactivityTimer();});const mop=document.getElementById('modalOrientacaoPDF');if(mop)mop.addEventListener('click',e=>{resetInactivityTimer();});}
-function iniciarMonitoramentoInatividade(){iniciarContagemInatividade();adicionarListenersAcoesReais();if(!window.__tcGlobalActivityBound){window.__tcGlobalActivityBound=true;const activity=()=>{const main=document.getElementById('mainContent');if(main&&main.style.display==='flex')resetInactivityTimer();};['mousemove','pointerdown','keydown','touchstart','scroll','input','change'].forEach(ev=>document.addEventListener(ev,activity,{passive:true,capture:true}));}}
+function iniciarMonitoramentoInatividade(){resetInactivityTimer();iniciarContagemInatividade();adicionarListenersAcoesReais();if(!window.__tcGlobalActivityBound){window.__tcGlobalActivityBound=true;const activity=()=>{const main=document.getElementById('mainContent');if(main&&main.style.display==='flex')resetInactivityTimer();};['mousemove','pointerdown','keydown','touchstart','scroll','input','change'].forEach(ev=>document.addEventListener(ev,activity,{passive:true,capture:true}));}}
 function pararMonitoramentoInatividade(){pararInactivityTimer();}
 
 function salvarSessao(u){localStorage.setItem('sistemaLogado','true');localStorage.setItem('unidadeLogada',u);localStorage.setItem('timestampLogin',Date.now());}
@@ -2187,6 +2213,8 @@ async function fazerLogout(){
     if(!window.APP_SESSION)throw new Error("O serviço de encerramento de sessão não foi carregado.");
     if(!window.APP_AUTH_USER?.masterUnitSession)await window.APP_SESSION.logoutChat("units");
     await window.APP_SESSION.logoutApplication("units");
+    window.APP_AUTH_USER=null;
+    renderMasterUnitSessionBanner();
     document.documentElement.classList.remove("session-restoring");
     fecharTodosModais();
     pararMonitoramentoInatividade();
