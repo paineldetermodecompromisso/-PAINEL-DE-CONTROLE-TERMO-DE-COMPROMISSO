@@ -75,16 +75,16 @@
   }
   async function logout(){
     const btn=byId("forcePasswordExit");
+    const isMasterUnit=!!(window.APP_AUTH_USER&&window.APP_AUTH_USER.masterUnitSession);
     const configuredFront=window.APP_CONFIG&&window.APP_CONFIG.front;
-    const front=["units","admin","chat_admin"].includes(configuredFront)
-      ?configuredFront
-      :(window.APP_CHAT_ADMIN_ONLY?"chat_admin":"units");
+    const front=isMasterUnit?"master_unit":
+      (["units","admin","chat_admin"].includes(configuredFront)?configuredFront:(window.APP_CHAT_ADMIN_ONLY?"chat_admin":"units"));
     const route=front==="chat_admin"?"/chat/":front==="admin"?"/admin/":"/login/";
     const destination=window.APP_PATHS&&typeof window.APP_PATHS.route==="function"
       ?window.APP_PATHS.route(route)
       :route;
-    const shouldLogoutChat=front==="units"||front==="chat_admin"||
-      (front==="admin"&&window.APP_AUTH_USER&&window.APP_AUTH_USER.role==="super_admin");
+    const shouldLogoutChat=!isMasterUnit&&(front==="units"||front==="chat_admin"||
+      (front==="admin"&&window.APP_AUTH_USER&&window.APP_AUTH_USER.role==="super_admin"));
     const chatFront=front==="admin"?"chat_admin":front;
     btn.disabled=true;btn.textContent="SAINDO...";
     byId("forcePasswordError").style.display="none";
@@ -153,6 +153,10 @@
     setTimeout(()=>byId(forced?"forceNewPassword":"forceCurrentPassword").focus(),50);
   }
   function attachSelfService(){
+    if(window.APP_AUTH_USER&&window.APP_AUTH_USER.masterUnitSession){
+      const button=byId("passwordSelfService");if(button)button.remove();
+      return false;
+    }
     const logout=byId("btnSair")||document.querySelector(".auth-nav-logout")||document.querySelector(".auth-page-logout");
     if(!logout||!logout.parentElement)return false;
     let stack=byId("passwordSelfServiceStack");

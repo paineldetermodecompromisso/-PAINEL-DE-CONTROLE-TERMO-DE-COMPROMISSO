@@ -49,16 +49,14 @@
 
   window.APP_SESSION = Object.freeze({
     logoutApplication(front) {
-      if (!["units", "admin", "chat_admin"].includes(front)) {
-        return Promise.reject(new Error("Área de sessão inválida."));
-      }
+      const resolvedFront=front==="units"&&window.APP_AUTH_USER?.masterUnitSession?"master_unit":front;
+      if (!["units", "admin", "chat_admin", "master_unit"].includes(resolvedFront)) return Promise.reject(new Error("Área de sessão inválida."));
       return postLogout("/api/compat/logoutSession", {
-        "content-type": "application/json",
-        "accept": "application/json",
-        "x-app-front": front
-      }, { front, args: [] }, true);
+        "content-type": "application/json", "accept": "application/json", "x-app-front": resolvedFront
+      }, { front:resolvedFront, args: [] }, true);
     },
     logoutChat(front) {
+      if (window.APP_AUTH_USER?.masterUnitSession) return Promise.resolve({success:true,skipped:true});
       if (!["units", "chat_admin"].includes(front)) {
         return Promise.reject(new Error("Área de sessão do chat inválida."));
       }

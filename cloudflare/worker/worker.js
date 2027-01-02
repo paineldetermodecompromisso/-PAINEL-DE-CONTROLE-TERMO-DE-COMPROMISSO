@@ -1,5 +1,6 @@
 const SESSION_COOKIE = "__Host-termo_session";
 const CHAT_ADMIN_SESSION_COOKIE = "__Host-termo_chat_admin_session";
+const MASTER_UNIT_SESSION_COOKIE = "__Host-termo_master_unit_session";
 const SESSION_HOURS = 8;
 const ROLE_IDLE_TIMEOUT_MS = Object.freeze({
   sme: 10 * 60 * 1000,
@@ -65,7 +66,8 @@ function parseCookies(request) {
   }));
 }
 function sessionCookie(value, maxAge = SESSION_HOURS * 3600, front = "") {
-  const name = front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
+  const name = front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE
+    : front === "master_unit" ? MASTER_UNIT_SESSION_COOKIE : SESSION_COOKIE;
   return `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
 }
 async function readJson(request) {
@@ -82,6 +84,7 @@ async function getSession(request, env, explicitCookieName = "") {
   const path = new URL(request.url).pathname;
   const names = explicitCookieName ? [explicitCookieName]
     : front === "chat_admin" ? [CHAT_ADMIN_SESSION_COOKIE]
+    : front === "units" && cookies[MASTER_UNIT_SESSION_COOKIE] ? [MASTER_UNIT_SESSION_COOKIE]
     : front === "units" || front === "admin" ? [SESSION_COOKIE]
     : [SESSION_COOKIE];
   for (const name of names) {
@@ -89,12 +92,20 @@ async function getSession(request, env, explicitCookieName = "") {
     if (!token) continue;
     const tokenHash = await sha256(token);
     const row = await env.DB.prepare(`
-      SELECT s.id AS session_id, s.expires_at, s.last_seen_at, u.id, u.username, u.display_name, u.role,
-             u.unit_code, u.active, u.must_change_password
+      SELECT s.id AS session_id, s.expires_at, s.last_seen_at, s.session_mode, s.unit_context_code,
+             u.id, u.username, u.display_name, u.role, u.unit_code, u.active, u.must_change_password
       FROM web_sessions s JOIN users u ON u.id=s.user_id
       WHERE s.token_hash=? AND s.expires_at>? AND u.active=1
     `).bind(tokenHash, nowIso()).first();
     if (!row) continue;
+    if (row.session_mode === "master_unit") {
+      if (front !== "units" || !row.unit_context_code) continue;
+      row.auth_role = row.role;
+      row.role = "operator";
+      row.unit_code = row.unit_context_code;
+      row.must_change_password = 0;
+      row.master_unit_session = true;
+    }
     const lastSeenAt = Date.parse(row.last_seen_at || "");
     const idleTimeoutMs = ROLE_IDLE_TIMEOUT_MS[row.role] || 0;
     if (idleTimeoutMs > 0 && (!Number.isFinite(lastSeenAt) || Date.now() - lastSeenAt >= idleTimeoutMs)) {
@@ -112,6 +123,7 @@ async function getSession(request, env, explicitCookieName = "") {
 }
 async function canAccessUnit(env, user, unitCode) {
   if (!unitCode) return false;
+  if (user.master_unit_session) return user.unit_code === unitCode;
   if (ROLE_ADMIN.has(user.role)) return true;
   if (user.role === "sme") {
     const activeUnit = await env.DB.prepare("SELECT 1 AS allowed FROM units WHERE code=? AND active=1")
@@ -125,6 +137,7 @@ async function canAccessUnit(env, user, unitCode) {
   return !!grant;
 }
 async function getAccessibleUnits(env, user) {
+  if (user.master_unit_session) return user.unit_code ? [user.unit_code] : [];
   if (ROLE_ADMIN.has(user.role) || user.role === "sme") {
     const all = await env.DB.prepare("SELECT code FROM units WHERE active=1 ORDER BY name").all();
     return (all.results || []).map(row => row.code);
@@ -146,8 +159,11 @@ async function findAccessibleTermForMatricula(env, user, matricula) {
     .bind(matricula,...codes).first();
 }
 async function audit(env, user, action, entityType, entityId = null, unitCode = null, metadata = {}) {
+  const auditMetadata = user?.master_unit_session
+    ? { ...metadata, session_mode:"master_unit", auth_role:user.auth_role || "super_admin" }
+    : metadata;
   await env.DB.prepare(`INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id,unit_code,metadata_json)
-    VALUES(?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), user?.id || null, action, entityType, entityId, unitCode, JSON.stringify(metadata)).run();
+    VALUES(?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), user?.id || null, action, entityType, entityId, unitCode, JSON.stringify(auditMetadata)).run();
 }
 async function unitCodeFromName(env, name) {
   const row = await env.DB.prepare("SELECT code FROM units WHERE upper(name)=upper(?) AND active=1").bind(String(name || "").trim()).first();
@@ -256,11 +272,12 @@ async function recordLoginFailure(env, identifier) {
     VALUES(?,?,?,?) ON CONFLICT(identifier_hash) DO UPDATE SET attempts=excluded.attempts,window_started_at=excluded.window_started_at,locked_until=excluded.locked_until`)
     .bind(key, attempts, withinWindow ? row.window_started_at : nowIso(), lockUntil).run();
 }
-async function createLoginSession(env, request, user) {
+async function createLoginSession(env, request, user, sessionOptions = {}) {
   const token = randomHex(32);
-  await env.DB.prepare("INSERT INTO web_sessions(id,user_id,token_hash,expires_at,ip_hash,user_agent_hash) VALUES(?,?,?,?,?,?)")
+  await env.DB.prepare("INSERT INTO web_sessions(id,user_id,token_hash,expires_at,ip_hash,user_agent_hash,session_mode,unit_context_code) VALUES(?,?,?,?,?,?,?,?)")
     .bind(crypto.randomUUID(), user.id, await sha256(token), new Date(Date.now()+SESSION_HOURS*3600*1000).toISOString(),
-      await sha256(request.headers.get("cf-connecting-ip") || ""), await sha256(request.headers.get("user-agent") || "")).run();
+      await sha256(request.headers.get("cf-connecting-ip") || ""), await sha256(request.headers.get("user-agent") || ""),
+      sessionOptions.sessionMode || null, sessionOptions.unitContextCode || null).run();
   await env.DB.prepare("UPDATE users SET failed_attempts=0,locked_until=NULL,last_login_at=?,updated_at=? WHERE id=?")
     .bind(nowIso(), nowIso(), user.id).run();
   return token;
@@ -318,96 +335,74 @@ async function listAdminLoginOptions(env,front="admin") {
 
 async function handleLogin(request,env,body) {
   const front=body.front==="chat_admin"?"chat_admin":body.front==="admin"?"admin":"units";
-  const unitName=body.unit||"";
-  const password=String(body.password||body.senha||"");
-  let unitCode=null;
-  let user=null;
-  let identity="";
+  const unitName=body.unit||"",password=String(body.password||body.senha||"");
+  let unitCode=null,user=null,identity="",masterUnitSession=false;
   if(!password)return json({success:false,error:"Informe a senha."},400);
-
   if(front==="units"){
-    unitCode=await unitCodeFromName(env,unitName);
-    if(!unitCode)return json({success:false,error:"Unidade não reconhecida."},403);
+    unitCode=await unitCodeFromName(env,unitName);if(!unitCode)return json({success:false,error:"Unidade não reconhecida."},403);
     identity="unit:"+unitCode;
     user=await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role IN ('unit','operator') ORDER BY CASE role WHEN 'unit' THEN 0 ELSE 1 END LIMIT 1").bind(unitCode).first();
-  }else{
-    const role=String(body.role||"").trim();
-    const selectedUserId=String(body.userId||"").trim();
-    const allowedLoginRoles=new Set(["super_admin","admin","sme","cme","supervisor","supervisor_cme","director"]);
-    if(!allowedLoginRoles.has(role)){
-      return json({success:false,error:"Selecione um perfil válido."},400);
-    }
-    if(selectedUserId){
-      identity="admin:user:"+selectedUserId;
-      user=await env.DB.prepare("SELECT * FROM users WHERE id=? AND role=? AND active=1").bind(selectedUserId,role).first();
-      unitCode=user?.unit_code||null;
-      if(user&&role==="director"&&!unitCode)return json({success:false,error:"Selecione uma unidade válida para o Diretor."},400);
-    }else{
-      unitCode=String(body.unitCode||"").trim()||null;
-      const unitRequired=role==="director";
-      if((unitRequired&&!unitCode)||(!unitRequired&&unitCode)){
-        return json({success:false,error:"Selecione um perfil e uma unidade válidos."},400);
+    const unitKey=await sha256(identity.toLowerCase());
+    const unitAttempts=await env.DB.prepare("SELECT locked_until FROM login_attempts WHERE identifier_hash=?").bind(unitKey).first();
+    const unitLocked=!!(unitAttempts?.locked_until&&Date.parse(unitAttempts.locked_until)>Date.now());
+    let unitPasswordValid=false;
+    if(!unitLocked&&user){
+      unitPasswordValid=await constantTimeEqual(await passwordHash(password,user.password_salt,user.password_iterations||PBKDF2_ITERATIONS),user.password_hash);
+      if(!unitPasswordValid&&user.role==="unit"){
+        const operator=await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role='operator' LIMIT 1").bind(unitCode).first();
+        if(operator&&await constantTimeEqual(await passwordHash(password,operator.password_salt,operator.password_iterations||PBKDF2_ITERATIONS),operator.password_hash)){user=operator;unitPasswordValid=true;}
       }
-      identity="admin:"+role+":"+(unitCode||"global");
-      user=await env.DB.prepare("SELECT * FROM users WHERE role=? AND unit_code IS ? AND active=1 LIMIT 1").bind(role,unitCode).first();
     }
-    if(front==="chat_admin"&&(role!=="super_admin"||unitCode)){
-      return json({success:false,error:"Acesso exclusivo ao superadministrador."},403);
+    if(!unitPasswordValid){
+      const masterUser=await env.DB.prepare("SELECT * FROM users WHERE role='super_admin' AND active=1 ORDER BY id LIMIT 1").first();
+      if(!masterUser){if(unitLocked)return json({success:false,error:"Acesso temporariamente bloqueado. Tente novamente mais tarde."},429);await recordLoginFailure(env,identity);return json({success:false,error:user?"Senha incorreta.":"Perfil não cadastrado ou sem permissão para esta área."},401);}
+      const masterIdentity="admin:user:"+masterUser.id,masterKey=await sha256(masterIdentity.toLowerCase());
+      const masterAttempts=await env.DB.prepare("SELECT locked_until FROM login_attempts WHERE identifier_hash=?").bind(masterKey).first();
+      if(masterAttempts?.locked_until&&Date.parse(masterAttempts.locked_until)>Date.now())return json({success:false,error:"Acesso temporariamente bloqueado. Tente novamente mais tarde."},429);
+      const masterPasswordValid=await constantTimeEqual(await passwordHash(password,masterUser.password_salt,masterUser.password_iterations||PBKDF2_ITERATIONS),masterUser.password_hash);
+      if(masterPasswordValid){user=masterUser;masterUnitSession=true;}
+      else{if(!unitLocked)await recordLoginFailure(env,identity);await recordLoginFailure(env,masterIdentity);return json({success:false,error:unitLocked?"Acesso temporariamente bloqueado. Tente novamente mais tarde.":"Senha incorreta."},unitLocked?429:401);}
     }
+  }else{
+    const role=String(body.role||"").trim(),selectedUserId=String(body.userId||"").trim();
+    const allowedLoginRoles=new Set(["super_admin","admin","sme","cme","supervisor","supervisor_cme","director"]);
+    if(!allowedLoginRoles.has(role))return json({success:false,error:"Selecione um perfil válido."},400);
+    if(selectedUserId){identity="admin:user:"+selectedUserId;user=await env.DB.prepare("SELECT * FROM users WHERE id=? AND role=? AND active=1").bind(selectedUserId,role).first();unitCode=user?.unit_code||null;if(user&&role==="director"&&!unitCode)return json({success:false,error:"Selecione uma unidade válida para o Diretor."},400);}
+    else{unitCode=String(body.unitCode||"").trim()||null;const unitRequired=role==="director";if((unitRequired&&!unitCode)||(!unitRequired&&unitCode))return json({success:false,error:"Selecione um perfil e uma unidade válidos."},400);identity="admin:"+role+":"+(unitCode||"global");user=await env.DB.prepare("SELECT * FROM users WHERE role=? AND unit_code IS ? AND active=1 LIMIT 1").bind(role,unitCode).first();}
+    if(front==="chat_admin"&&(role!=="super_admin"||unitCode))return json({success:false,error:"Acesso exclusivo ao superadministrador."},403);
     if(user&&(front==="chat_admin"?user.role!=="super_admin":!ROLE_SUPERVISION.has(user.role)))user=null;
+    if(!user){await recordLoginFailure(env,identity);return json({success:false,error:"Perfil não cadastrado ou sem permissão para esta área."},401);}
+    const key=await sha256(identity.toLowerCase()),attempts=await env.DB.prepare("SELECT locked_until FROM login_attempts WHERE identifier_hash=?").bind(key).first();
+    if(attempts?.locked_until&&Date.parse(attempts.locked_until)>Date.now())return json({success:false,error:"Acesso temporariamente bloqueado. Tente novamente mais tarde."},429);
+    if(!await constantTimeEqual(await passwordHash(password,user.password_salt,user.password_iterations||PBKDF2_ITERATIONS),user.password_hash)){await recordLoginFailure(env,identity);return json({success:false,error:"Senha incorreta."},401);}
   }
-  if(!user){
-    await recordLoginFailure(env,identity);
-    return json({success:false,error:"Perfil não cadastrado ou sem permissão para esta área."},401);
-  }
-  const key=await sha256(identity.toLowerCase());
-  const attempts=await env.DB.prepare("SELECT locked_until FROM login_attempts WHERE identifier_hash=?").bind(key).first();
-  if(attempts?.locked_until&&Date.parse(attempts.locked_until)>Date.now()){
-    return json({success:false,error:"Acesso temporariamente bloqueado. Tente novamente mais tarde."},429);
-  }
-  let passwordValid=await constantTimeEqual(await passwordHash(password,user.password_salt,user.password_iterations||PBKDF2_ITERATIONS),user.password_hash);
-  if(!passwordValid&&front==="units"&&user.role==="unit"){
-    const operator=await env.DB.prepare("SELECT * FROM users WHERE unit_code=? AND active=1 AND role='operator' LIMIT 1").bind(unitCode).first();
-    if(operator&&await constantTimeEqual(await passwordHash(password,operator.password_salt,operator.password_iterations||PBKDF2_ITERATIONS),operator.password_hash)){
-      user=operator;passwordValid=true;
-    }
-  }
-  if(!passwordValid){
-    await recordLoginFailure(env,identity);
-    return json({success:false,error:"Senha incorreta."},401);
-  }
-  if(front==="units"&&user.unit_code!==unitCode&&!ROLE_ADMIN.has(user.role)){
-    return json({success:false,error:"Esta conta não está autorizada para a unidade selecionada."},403);
-  }
+  if(front==="units"&&!masterUnitSession&&user.unit_code!==unitCode&&!ROLE_ADMIN.has(user.role))return json({success:false,error:"Esta conta não está autorizada para a unidade selecionada."},403);
   if(front==="admin"&&!ROLE_SUPERVISION.has(user.role))return json({success:false,error:"Acesso não autorizado ao Controle Geral."},403);
   if(front==="chat_admin"&&user.role!=="super_admin")return json({success:false,error:"Acesso exclusivo ao superadministrador."},403);
-
-  try{
-    const encryptedPassword=await encryptStoredPassword(env,password);
-    await env.DB.prepare("UPDATE users SET password_ciphertext=?,password_nonce=?,password_changed_at=COALESCE(password_changed_at,?) WHERE id=?")
-      .bind(encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),user.id).run();
-    if(user.unit_code&&["unit","operator"].includes(user.role)){
-      const baseline=await env.DB.prepare("SELECT default_password_hash,default_password_salt,default_password_iterations FROM units WHERE code=?").bind(user.unit_code).first();
-      if(baseline&&await constantTimeEqual(await passwordHash(password,baseline.default_password_salt,baseline.default_password_iterations||PBKDF2_ITERATIONS),baseline.default_password_hash)){
-        await env.DB.prepare("UPDATE units SET default_password_ciphertext=?,default_password_nonce=?,updated_at=? WHERE code=?")
-          .bind(encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),user.unit_code).run();
+  if(!masterUnitSession){
+    try{
+      const encryptedPassword=await encryptStoredPassword(env,password);
+      await env.DB.prepare("UPDATE users SET password_ciphertext=?,password_nonce=?,password_changed_at=COALESCE(password_changed_at,?) WHERE id=?").bind(encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),user.id).run();
+      if(user.unit_code&&["unit","operator"].includes(user.role)){
+        const baseline=await env.DB.prepare("SELECT default_password_hash,default_password_salt,default_password_iterations FROM units WHERE code=?").bind(user.unit_code).first();
+        if(baseline&&await constantTimeEqual(await passwordHash(password,baseline.default_password_salt,baseline.default_password_iterations||PBKDF2_ITERATIONS),baseline.default_password_hash))await env.DB.prepare("UPDATE units SET default_password_ciphertext=?,default_password_nonce=?,updated_at=? WHERE code=?").bind(encryptedPassword.password_ciphertext,encryptedPassword.password_nonce,nowIso(),user.unit_code).run();
       }
-    }
-  }catch(error){
-    console.error("Password recovery encryption unavailable:",error instanceof Error?error.message:"encryption error");
+    }catch(error){console.error("Password recovery encryption unavailable:",error instanceof Error?error.message:"encryption error");}
   }
-  const token=await createLoginSession(env,request,user);
-  await audit(env,user,"LOGIN","session",null,user.unit_code,{front,role:user.role,unitCode:user.unit_code});
-  const unitDisplayName=await unitNameFromCode(env,user.unit_code);
-  const userInfo={
-    id:user.id,username:user.username,displayName:await profileDisplayName(env,user),role:user.role,
-    unitCode:user.unit_code,unitName:unitDisplayName,mustChangePassword:!!user.must_change_password
-  };
-  return json({success:true,user:userInfo},200,{"set-cookie":sessionCookie(token,SESSION_HOURS*3600,front)});
+  const sessionOptions=masterUnitSession?{sessionMode:"master_unit",unitContextCode:unitCode}:undefined;
+  const token=await createLoginSession(env,request,user,sessionOptions);
+  const sessionUser=masterUnitSession?{...user,auth_role:user.role,role:"operator",unit_code:unitCode,must_change_password:0,master_unit_session:true}:user;
+  await audit(env,sessionUser,"LOGIN","session",null,masterUnitSession?unitCode:user.unit_code,{front,role:masterUnitSession?"super_admin":user.role,unitCode:masterUnitSession?unitCode:user.unit_code,...(masterUnitSession?{session_mode:"master_unit"}:{})});
+  const effectiveUnitCode=masterUnitSession?unitCode:user.unit_code;
+  const userInfo={id:user.id,username:user.username,displayName:masterUnitSession?"ADMINISTRADOR MASTER - YURI CRUZ":await profileDisplayName(env,user),role:masterUnitSession?"operator":user.role,unitCode:effectiveUnitCode,unitName:await unitNameFromCode(env,effectiveUnitCode),mustChangePassword:masterUnitSession?false:!!user.must_change_password,...(masterUnitSession?{masterUnitSession:true,authRole:"super_admin"}:{})};
+  const response=json({success:true,user:userInfo},200,{"set-cookie":sessionCookie(token,SESSION_HOURS*3600,masterUnitSession?"master_unit":front)});
+  if(front==="units"&&!masterUnitSession)response.headers.append("set-cookie",sessionCookie("",0,"master_unit"));
+  return response;
 }
 async function logout(request, env, frontOverride = "") {
   const front = frontOverride || request.headers.get("x-app-front") || "";
-  const cookieName = front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
+  const cookieName = front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE
+    : front === "master_unit" ? MASTER_UNIT_SESSION_COOKIE : SESSION_COOKIE;
   const token = parseCookies(request)[cookieName];
   let sessionRevoked = true;
   if (token) {
@@ -1938,6 +1933,7 @@ async function compat(request, env, user, body) {
     return success({success:true,message:active ? "Conta reativada." : "Conta desativada. O acesso foi bloqueado e o histórico foi preservado."});
   }
   if (method === "changePassword") {
+    if (user.master_unit_session) return fail("A senha do Administrador Master deve ser alterada pelo Controle Geral.",403);
     const [currentPassword,newPassword] = args;
     const nextPassword = String(newPassword ?? "");
     if (nextPassword.length < 4) return fail("A nova senha deve ter pelo menos 4 caracteres.");
@@ -1955,11 +1951,14 @@ async function compat(request, env, user, body) {
   }
   if (method === "authMe") {
     return success({ success:true, user:{
-      id:user.id, username:user.username, displayName:await profileDisplayName(env,user), role:user.role,
+      id:user.id, username:user.username,
+      displayName:user.master_unit_session?"ADMINISTRADOR MASTER - YURI CRUZ":await profileDisplayName(env,user), role:user.role,
       unitCode:user.unit_code, unitName:await unitNameFromCode(env,user.unit_code),
       mustChangePassword:!!user.must_change_password,
       idleTimeoutMs:ROLE_IDLE_TIMEOUT_MS[user.role] || 0,
-      lastActivityAt:user.last_seen_at || null
+      lastActivityAt:user.last_seen_at || null,
+      masterUnitSession:!!user.master_unit_session,
+      authRole:user.auth_role || user.role
     } });
   }
   if (method === "logoutSession") return await logout(request,env,front);
@@ -2088,6 +2087,7 @@ async function compat(request, env, user, body) {
     return success({success:true,message:method === "excluirRegistro" ? "Registro " + current.matricula + " excluído com sucesso!" : "Registro limpo com sucesso!"});
   }
   if (method === "transferirRegistro") {
+    if (user.master_unit_session) return fail("No modo Administrador Master por unidade, transferências entre unidades não estão disponíveis.",403);
     const [id,originName,destName,server,history]=args;
     const origin=await unitCodeFromName(env,originName), destination=await unitCodeFromName(env,destName);
     if (!origin || !destination || !(await canAccessUnit(env,user,origin))) return fail("Acesso negado para a unidade de origem.",403);
@@ -2195,7 +2195,13 @@ export default {
       if (url.pathname === "/api/auth/me" && request.method === "GET") {
         const user=await getSession(request,env);
         if (!user) return json({success:false,error:"Sessão expirada."},401);
-        return json({success:true,user:{id:user.id,username:user.username,displayName:await profileDisplayName(env,user),role:user.role,unitCode:user.unit_code,unitName:await unitNameFromCode(env,user.unit_code),mustChangePassword:!!user.must_change_password}});
+        return json({success:true,user:{
+          id:user.id,username:user.username,
+          displayName:user.master_unit_session?"ADMINISTRADOR MASTER - YURI CRUZ":await profileDisplayName(env,user),
+          role:user.role,unitCode:user.unit_code,unitName:await unitNameFromCode(env,user.unit_code),
+          mustChangePassword:!!user.must_change_password,masterUnitSession:!!user.master_unit_session,
+          authRole:user.auth_role||user.role
+        }});
       }
       if (url.pathname.startsWith("/api/chat/")) {
         return json({success:false,error:"O chat utiliza o serviço independente.",code:"CHAT_SERVICE_MOVED"},410);
@@ -2218,13 +2224,18 @@ export default {
             role:account.role,unitCode:account.unitCode||null,userId:account.userId||null,password
           });
         }
-        const cookieName=body.front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : SESSION_COOKIE;
+        const cookieName=body.front === "chat_admin" ? CHAT_ADMIN_SESSION_COOKIE : body.front === "admin" ? SESSION_COOKIE : "";
         const user=await getSession(request,env,cookieName);
-        if (!user) return json(
-          {success:false,error:"Sessão expirada. Faça login novamente."},
-          401,
-          {"set-cookie":sessionCookie("",0,body.front === "chat_admin" ? "chat_admin" : "")}
-        );
+        if (!user) {
+          const cookies=parseCookies(request);
+          const expiredFront=body.front === "chat_admin" ? "chat_admin"
+            : body.front === "units" && cookies[MASTER_UNIT_SESSION_COOKIE] ? "master_unit" : "";
+          return json(
+            {success:false,error:"Sessão expirada. Faça login novamente."},
+            401,
+            {"set-cookie":sessionCookie("",0,expiredFront)}
+          );
+        }
         if (user.must_change_password && !["changePassword","authMe","logoutSession","recordActivity"].includes(method)) {
           return json({success:false,error:"Atualize sua senha provisória para continuar."},428);
         }

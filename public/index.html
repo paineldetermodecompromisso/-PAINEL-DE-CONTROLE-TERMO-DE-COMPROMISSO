@@ -1903,11 +1903,13 @@ function inicializarPreferenciasLoginUnidade(){
     if(unidadeSalva){unidade.value=unidadeSalva;lembrarUnidade.checked=true;}
     if(senhaSalva){senha.value=senhaSalva;lembrarSenha.checked=true;}
   }catch(e){}
-  const persistir=()=>salvarPreferenciasLoginUnidade(unidade.value,senha.value);
-  lembrarUnidade.addEventListener('change',persistir);
-  lembrarSenha.addEventListener('change',persistir);
-  unidade.addEventListener('change',persistir);
-  senha.addEventListener('input',persistir);
+  const persistirUnidade=()=>{
+    try{if(lembrarUnidade.checked&&unidade.value)localStorage.setItem(LOGIN_UNIDADE_KEY,unidade.value);else localStorage.removeItem(LOGIN_UNIDADE_KEY);}
+    catch(e){console.warn('Não foi possível salvar a unidade neste dispositivo.',e);}
+  };
+  lembrarUnidade.addEventListener('change',persistirUnidade);
+  lembrarSenha.addEventListener('change',()=>{if(!lembrarSenha.checked){try{localStorage.removeItem(LOGIN_SENHA_KEY);}catch(e){}}});
+  unidade.addEventListener('change',persistirUnidade);
 }
 window.salvarPreferenciasLoginUnidade=salvarPreferenciasLoginUnidade;
 inicializarPreferenciasLoginUnidade();
@@ -2004,10 +2006,35 @@ function atualizarRotaUnidades(){
   if(window.location.pathname!==rota)window.history.replaceState(window.history.state,"",destino);
 }
 
+function renderMasterUnitSessionBanner(){
+  const user=window.APP_AUTH_USER,main=document.getElementById("mainContent");
+  const previous=document.getElementById("masterUnitSessionBanner");
+  if(!user||!user.masterUnitSession){if(previous)previous.remove();return;}
+  if(!main)return;
+  if(!document.getElementById("masterUnitSessionBannerStyle")){
+    const style=document.createElement("style");style.id="masterUnitSessionBannerStyle";
+    style.textContent=[
+      "#masterUnitSessionBanner{width:100%;min-width:0;min-height:54px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:12px;padding:11px 18px;margin:0 0 14px;border:1px solid #e3bd53;border-radius:12px;background:linear-gradient(135deg,#fff4c7 0%,#ffe49a 100%);color:#a51f24;box-shadow:0 5px 16px rgba(112,77,15,.12);text-align:center;font-size:clamp(12px,1.25vw,15px);font-weight:850;line-height:1.4;letter-spacing:.015em}",
+      "#masterUnitSessionBanner .master-unit-shield{flex:0 0 auto;font-size:24px;line-height:1;filter:drop-shadow(0 1px 1px rgba(95,28,28,.2))}",
+      "#masterUnitSessionBanner .master-unit-message{display:block;min-width:0}",
+      "@media(max-width:600px){#masterUnitSessionBanner{gap:7px;padding:10px 8px;font-size:11px;border-radius:9px}#masterUnitSessionBanner .master-unit-shield{font-size:19px}}"
+    ].join("");document.head.appendChild(style);
+  }
+  const banner=previous||document.createElement("div");
+  banner.id="masterUnitSessionBanner";banner.setAttribute("role","status");banner.setAttribute("aria-live","polite");banner.replaceChildren();
+  const left=document.createElement("span");left.className="master-unit-shield";left.textContent="🛡️";
+  const message=document.createElement("strong");message.className="master-unit-message";
+  const unitName=String(user.unitName||unidadeLogada||"UNIDADE").trim().toLocaleUpperCase("pt-BR");
+  message.textContent="VOCÊ ESTÁ LOGADO NA UNIDADE: "+unitName+" — COM A CONTA ADMINISTRADOR MASTER — YURI CRUZ";
+  const right=document.createElement("span");right.className="master-unit-shield";right.textContent="🛡️";
+  banner.append(left,message,right);if(banner.parentElement!==main)main.insertBefore(banner,main.firstChild);
+}
+
 function inicializarSistema(){
   atualizarRotaUnidades();
   document.documentElement.classList.remove("session-restoring");
-  if(window.APP_AUTH_USER&&["unit","operator"].includes(window.APP_AUTH_USER.role)&&window.APP_AUTH_USER.unitCode&&!document.getElementById("tcChatLaunch")){const s=document.createElement("script");s.src="/shared/chat-widget.js";s.async=true;document.body.appendChild(s);}
+  renderMasterUnitSessionBanner();
+  if(window.APP_AUTH_USER&&["unit","operator"].includes(window.APP_AUTH_USER.role)&&window.APP_AUTH_USER.unitCode&&!window.APP_AUTH_USER.masterUnitSession&&!document.getElementById("tcChatLaunch")){const s=document.createElement("script");s.src="/shared/chat-widget.js";s.async=true;document.body.appendChild(s);}
   fecharTodosModais();
   document.getElementById('loginContainer').style.display='none';document.getElementById('mainContent').style.display='flex';if(window.APP_PASSWORD&&window.APP_PASSWORD.attachSelfService)window.APP_PASSWORD.attachSelfService();document.getElementById('unidadeLogadaDisplay').innerHTML=unidadeLogada;document.getElementById('local').value=unidadeLogada;document.getElementById('local').disabled=true;['nome','situacao','dataInicial','dataPrimeiroTermo','finalizado','servidor','observacoes'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=true;});document.getElementsByName('tipoTermo').forEach(r=>{r.disabled=true;r.checked=false;});document.getElementsByName('tipoMonitorado').forEach(r=>{r.disabled=true;r.checked=false;});const ss=document.getElementById('finalizado');if(ss){ss.disabled=true;ss.value='PENDENTE';}carregarDados();iniciarTimer();setupEnterNavigation();iniciarMonitoramentoInatividade();const ci=document.getElementById('id');if(ci){ci.addEventListener('blur',verificarDuplicidadeAoSair);ci.addEventListener('keypress',function(e){if(e.key==='Enter'){e.preventDefault();verificarDuplicidadeAoSair();}});}document.getElementById('btnSimDuplicidade').onclick=function(){if(registroDuplicadoEncontrado){document.getElementById('modalDuplicidade').style.display='none';editarRegistro(registroDuplicadoEncontrado.rowNumber);registroDuplicadoEncontrado=null;}aguardandoConfirmacaoDuplicidade=false;};document.getElementById('btnNaoDuplicidade').onclick=function(){document.getElementById('modalDuplicidade').style.display='none';registroDuplicadoEncontrado=null;aguardandoConfirmacaoDuplicidade=false;document.getElementById('id').value='';verificarHabilitarNome();document.getElementById('id').focus();};if(!sessaoRestaurada){setTimeout(function(){mostrarModalInfo('LOGIN REALIZADO COM SUCESSO!',`<div class="info-text"><span class="atencao-vermelho">⚠️ ATENÇÃO ⚠️</span><p>Antes de prosseguir, verifique cuidadosamente as informações inseridas no sistema.</p><p>• Confira se todos os dados foram preenchidos corretamente.</p><p>• Certifique-se de que as datas informadas estão corretas.</p><p>• Revise todas as informações antes de salvar.</p><p>• Utilize as funcionalidades do sistema de forma responsável.</p></div><div class="info-highlight"><strong>ATENÇÃO — NOVO CANAL DE SUPORTE</strong><br>O atendimento de suporte <strong>não é mais realizado por telefone</strong>. A partir de agora, todas as dúvidas, dificuldades ou solicitações de suporte deverão ser encaminhadas pelo:<br><strong>CHAT OPERACIONAL</strong><br>Para solicitar atendimento, acesse o Chat Operacional, disponível no painel, e envie sua mensagem diretamente ao Analista <strong>YURI CRUZ</strong>.<br><strong>Este é o canal oficial de comunicação e atendimento das Unidades.</strong></div>`,'success',true);},500);}sessaoRestaurada=false;}
 
@@ -2073,7 +2100,9 @@ function fazerLogin(){
   };
   const sucesso=function(result){
     if(result&&result.user) window.APP_AUTH_USER=result.user;
-    if(window.salvarPreferenciasLoginUnidade) window.salvarPreferenciasLoginUnidade(u,s);
+    if(result&&result.user&&result.user.masterUnitSession){
+      try{if(localStorage.getItem(LOGIN_SENHA_KEY)===s){localStorage.removeItem(LOGIN_SENHA_KEY);const check=document.getElementById("lembrarSenhaUnidade");if(check)check.checked=false;}}catch(e){}
+    }else if(window.salvarPreferenciasLoginUnidade)window.salvarPreferenciasLoginUnidade(u,s);
     loginAnimSucesso(function(){
       unidadeLogada=u;
       salvarSessao(u);
@@ -2156,7 +2185,7 @@ async function fazerLogout(){
   if(botaoSair){botaoSair.disabled=true;botaoSair.textContent="SAINDO...";}
   try{
     if(!window.APP_SESSION)throw new Error("O serviço de encerramento de sessão não foi carregado.");
-    await window.APP_SESSION.logoutChat("units");
+    if(!window.APP_AUTH_USER?.masterUnitSession)await window.APP_SESSION.logoutChat("units");
     await window.APP_SESSION.logoutApplication("units");
     document.documentElement.classList.remove("session-restoring");
     fecharTodosModais();

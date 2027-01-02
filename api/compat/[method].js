@@ -37,7 +37,7 @@ export default async function handler(req, res) {
   // The main Worker already exposes /api/auth/logout, which invalidates only the
   // session cookie sent by this browser and is safe to call repeatedly.
   const logoutFront = String(payload.front || req.headers["x-app-front"] || "");
-  if (method === "logoutSession" && !["units", "admin", "chat_admin"].includes(logoutFront)) {
+  if (method === "logoutSession" && !["units", "admin", "chat_admin", "master_unit"].includes(logoutFront)) {
     return res.status(400).json({ success:false, error:"Área de sessão inválida." });
   }
   const upstreamPath = method === "logoutSession"
@@ -47,7 +47,8 @@ export default async function handler(req, res) {
   try {
     const headers = { "content-type":"application/json", "x-vercel-proxy-secret":proxySecret };
     if (method === "logoutSession") {
-      const cookieName = logoutFront === "chat_admin" ? "__Host-termo_chat_admin_session" : "__Host-termo_session";
+      const cookieName = logoutFront === "chat_admin" ? "__Host-termo_chat_admin_session"
+        : logoutFront === "master_unit" ? "__Host-termo_master_unit_session" : "__Host-termo_session";
       const sessionCookie = String(req.headers.cookie || "").split(";").map(part => part.trim()).find(part => {
         const separator = part.indexOf("=");
         return separator > 0 && part.slice(0, separator).trim() === cookieName;
@@ -72,8 +73,9 @@ export default async function handler(req, res) {
       res.setHeader("Cache-Control", "no-store");
       return res.status(403).json({ success:false, error:"A Central do Chat é exclusiva da conta superadministradora." });
     }
-    const setCookie = upstream.headers.get("set-cookie");
-    if (setCookie) res.setHeader("Set-Cookie", setCookie);
+    const setCookies = typeof upstream.headers.getSetCookie === "function" ? upstream.headers.getSetCookie() : [upstream.headers.get("set-cookie")].filter(Boolean);
+    if (setCookies.length === 1) res.setHeader("Set-Cookie", setCookies[0]);
+    else if (setCookies.length > 1) res.setHeader("Set-Cookie", setCookies);
     res.setHeader("Cache-Control", "no-store");
     res.status(upstream.status);
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
