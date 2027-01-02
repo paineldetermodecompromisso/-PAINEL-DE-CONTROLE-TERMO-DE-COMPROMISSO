@@ -187,7 +187,7 @@
   const backButton = document.getElementById("adminAuthBack");
   if (backButton) {
     if (window.APP_CHAT_ADMIN_ONLY) backButton.style.display = "none";
-    else backButton.addEventListener("click", () => window.location.assign("/"));
+    else backButton.addEventListener("click", () => window.location.assign(window.APP_PATHS && typeof window.APP_PATHS.route === "function" ? window.APP_PATHS.route("/login/") : "/login/"));
   }
 
   const usersLink = document.createElement("button");
